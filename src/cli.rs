@@ -62,6 +62,9 @@ pub struct Cli {
     /// Penanda nomor ayat: paren=(١) bawaan, ornament=﴿١﴾ (QURANIFY_AYAH_MARKER)
     #[arg(long, global = true, value_parser = ["paren", "ornament"])]
     pub ayah_marker: Option<String>,
+    /// Matikan tetikus di TUI agar teks terminal bisa diseleksi (atau QURANIFY_MOUSE=0)
+    #[arg(long, global = true)]
+    pub no_mouse: bool,
     #[command(subcommand)]
     pub command: Option<Cmd>,
 }
@@ -234,7 +237,10 @@ pub fn run(cli: Cli) -> i32 {
     let overrides = rtl_overrides(&cli);
     rtl::set_current(RtlOptions::from_process_env(&overrides, &settings));
     match cli.command {
-        None | Some(Cmd::Tui) => crate::tui::run(overrides),
+        None | Some(Cmd::Tui) => {
+            let mouse = crate::paths::resolve_mouse(cli.no_mouse, settings.mouse);
+            crate::tui::run(overrides, mouse)
+        }
         Some(Cmd::ListQari(a)) => runtime().block_on(cmd_list_qari(a)),
         Some(Cmd::ListQuranify(a)) => runtime().block_on(cmd_list_quranify(a)),
         Some(Cmd::Download(a)) => runtime().block_on(cmd_download(a)),
@@ -1087,5 +1093,8 @@ mod tests {
         assert!(Cli::try_parse_from(["quranify", "play", "--reciter", "x"]).is_err());
         let c = Cli::try_parse_from(["quranify"]).unwrap();
         assert!(c.command.is_none());
+        let c = Cli::try_parse_from(["quranify", "--no-mouse", "tui"]).unwrap();
+        assert!(c.no_mouse);
+        assert!(!crate::paths::resolve_mouse(c.no_mouse, true));
     }
 }

@@ -88,6 +88,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("loading", "Memuat…", "Loading…"),
     ("complete_only", "Hanya lengkap (114)", "Complete only (114)"),
     ("selected", "dipilih", "selected"),
+    ("mouse", "Tetikus", "Mouse"),
+    ("mouse_off", "Tetikus mati (Shift+seret tetap memilih teks)", "Mouse off (Shift+drag still selects text)"),
 ];
 
 /// Label untuk kunci; jatuh ke Indonesia lalu kunci itu sendiri.

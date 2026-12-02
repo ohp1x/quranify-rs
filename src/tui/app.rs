@@ -7,9 +7,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use serde_json::json;
 
+use super::mouse::{HitKind, Hits, ListId, DOUBLE_CLICK_MS};
 use super::qf::{Browse, Ctx, RowAction, View};
 use crate::download::{dedup_jobs, plan_moshaf_jobs, run_jobs, Counts, Progress};
 use crate::http::{client, DlStatus};
@@ -133,7 +134,7 @@ pub struct Input {
     pub prompt: String,
 }
 
-pub const SETTING_KEYS: [&str; 9] = [
+pub const SETTING_KEYS: [&str; 10] = [
     "out_dir",
     "workers",
     "min_free_gb",
@@ -143,6 +144,7 @@ pub const SETTING_KEYS: [&str; 9] = [
     "show_harakat",
     "ayah_marker",
     "ui_lang",
+    "mouse",
 ];
 
 pub struct App {
@@ -174,7 +176,12 @@ pub struct App {
     pub rt: Option<tokio::runtime::Handle>,
     pub tx: Sender<AppMsg>,
     pub rx: Receiver<AppMsg>,
+    pub hits: Hits,
+    /// Tetikus aktif (setelah CLI/lingkungan/pengaturan).
+    pub mouse: bool,
     last_status: Instant,
+    last_click: Option<(ListId, usize, Instant)>,
+    drag_progress: bool,
 }
 
 pub const CATALOG_TYPES: [&str; 6] = [
@@ -198,6 +205,7 @@ impl App {
         rtl::set_current(rtl);
         let library = Library::load_from(&library_path);
         let lang = Lang::parse(&settings.ui_lang);
+        let mouse = settings.mouse;
         let mut app = App {
             tab: Tab::Quranify,
             lang,
@@ -232,7 +240,11 @@ impl App {
             rt,
             tx,
             rx,
+            hits: Hits::new(),
+            mouse,
             last_status: Instant::now() - Duration::from_secs(5),
+            last_click: None,
+            drag_progress: false,
         };
         app.refresh_browse(false);
         app
@@ -788,6 +800,7 @@ impl App {
             "arabic_script" => s.arabic_script.clone(),
             "show_harakat" => on_off(s.show_harakat),
             "ayah_marker" => s.ayah_marker.clone(),
+            "mouse" => on_off(self.mouse),
             _ => s.ui_lang.clone(),
         }
     }
@@ -812,6 +825,12 @@ impl App {
 
     fn activate_setting(&mut self) {
         let i = self.settings_sel;
+        if SETTING_KEYS[i] == "mouse" {
+            self.mouse = !self.mouse;
+            self.settings.mouse = self.mouse;
+            self.apply_settings();
+            return;
+        }
         let s = &mut self.settings;
         match SETTING_KEYS[i] {
             "out_dir" | "min_free_gb" => {
@@ -1368,6 +1387,306 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    pub fn mouse_enabled(&self) -> bool {
+        self.mouse
+    }
+
+    /// Klik / gulir / seret tetikus (abaikan jika tetikus mati atau Shift ditekan).
+    pub fn on_mouse(&mut self, ev: MouseEvent) {
+        if !self.mouse || ev.modifiers.contains(KeyModifiers::SHIFT) {
+            return;
+        }
+        let (x, y) = (ev.column, ev.row);
+        match ev.kind {
+            MouseEventKind::Down(MouseButton::Left) => self.mouse_down(x, y),
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if self.drag_progress {
+                    self.seek_at(x);
+                }
+            }
+            MouseEventKind::Moved if self.drag_progress => self.seek_at(x),
+            MouseEventKind::Up(_) => self.drag_progress = false,
+            MouseEventKind::ScrollDown => self.mouse_scroll(x, y, true),
+            MouseEventKind::ScrollUp => self.mouse_scroll(x, y, false),
+            _ => {}
+        }
+    }
+
+    fn seek_at(&mut self, x: u16) {
+        if let Some(ratio) = self.hits.progress_ratio_at(x) {
+            if let Some(c) = self.player.as_mut() {
+                if let Some(d) = c.engine.status().duration {
+                    c.engine.seek_absolute(d * ratio);
+                    self.last_status = Instant::now() - Duration::from_secs(1);
+                }
+            }
+        }
+    }
+
+    fn mouse_down(&mut self, x: u16, y: u16) {
+        let Some(kind) = self.hits.at(x, y) else {
+            self.drag_progress = false;
+            return;
+        };
+        if matches!(kind, HitKind::Progress { .. }) {
+            self.drag_progress = true;
+            self.seek_at(x);
+            return;
+        }
+        self.drag_progress = false;
+        match kind {
+            HitKind::Logo => {
+                self.tab = Tab::Quranify;
+                self.browse.stack.clear();
+                self.browse.query.clear();
+                self.open_view(View::Home);
+                // open_view pushes; for Home we want a clean stack
+                self.browse.stack.clear();
+            }
+            HitKind::Tab(i) => {
+                if let Some(tab) = Tab::ALL.get(i).copied() {
+                    self.tab = tab;
+                    self.on_tab_enter();
+                }
+            }
+            HitKind::CatalogType(i) if i < CATALOG_TYPES.len() => {
+                self.catalog_type = i;
+                self.catalog_sel = 0;
+                self.tab = Tab::Catalog;
+            }
+            HitKind::Back => {
+                let mut b = std::mem::take(&mut self.browse);
+                b.back(&self.ctx());
+                self.browse = b;
+            }
+            HitKind::Crumb(i) => self.click_crumb(i),
+            HitKind::Search => self.focus_search(),
+            HitKind::FilterGroup => self.click_filter("group"),
+            HitKind::FilterCountry => self.click_filter("country"),
+            HitKind::FilterRiwayah => self.click_filter("riwayah"),
+            HitKind::Favorite => self.toggle_favorite(),
+            HitKind::TableRow { list, index } => self.click_row(list, index),
+            HitKind::Table(_) | HitKind::TextPane => {}
+            HitKind::MiniPrev => {
+                self.player_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+            }
+            HitKind::MiniPlay => {
+                self.player_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+            }
+            HitKind::MiniNext => {
+                self.player_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+            }
+            HitKind::MiniStop => {
+                self.player_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
+            }
+            HitKind::MiniRepeat => {
+                self.player_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+            }
+            HitKind::MiniContinuous => {
+                self.player_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+            }
+            HitKind::MiniVolDown => {
+                self.player_key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE));
+            }
+            HitKind::MiniVolUp => {
+                self.player_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+            }
+            HitKind::Progress { .. } | HitKind::CatalogType(_) => {}
+        }
+    }
+
+    fn click_crumb(&mut self, i: usize) {
+        self.tab = Tab::Quranify;
+        if i == 0 {
+            self.browse.stack.clear();
+            self.browse.query.clear();
+            let mut b = std::mem::take(&mut self.browse);
+            b.open(View::Home, &self.ctx(), false);
+            self.browse = b;
+            return;
+        }
+        let mut b = std::mem::take(&mut self.browse);
+        b.back(&self.ctx());
+        self.browse = b;
+    }
+
+    fn click_filter(&mut self, kind: &str) {
+        self.tab = Tab::Quranify;
+        let mut b = std::mem::take(&mut self.browse);
+        b.cycle_filter(kind, &self.ctx());
+        self.browse = b;
+    }
+
+    fn focus_search(&mut self) {
+        match self.tab {
+            Tab::Qari => {
+                self.input = Some(Input {
+                    target: InputTarget::QariSearch,
+                    buffer: self.qari.query.clone(),
+                    prompt: t("search", self.lang).into(),
+                });
+            }
+            _ => {
+                self.tab = Tab::Quranify;
+                if !matches!(
+                    self.browse.view,
+                    View::Reciters | View::Surahs | View::Collections | View::Surah(_)
+                ) {
+                    self.open_view(View::Reciters);
+                }
+                self.input = Some(Input {
+                    target: InputTarget::QfSearch,
+                    buffer: self.browse.query.clone(),
+                    prompt: t("search", self.lang).into(),
+                });
+            }
+        }
+    }
+
+    fn click_row(&mut self, list: ListId, index: usize) {
+        let already = self.row_selected(list, index);
+        let again = self
+            .last_click
+            .as_ref()
+            .is_some_and(|(l, i, t)| *l == list && *i == index && t.elapsed().as_millis() <= DOUBLE_CLICK_MS);
+        self.select_row(list, index);
+        if already || again || list == ListId::Settings {
+            self.activate_row(list);
+            self.last_click = None;
+        } else {
+            self.last_click = Some((list, index, Instant::now()));
+        }
+    }
+
+    fn row_selected(&self, list: ListId, index: usize) -> bool {
+        match list {
+            ListId::Quranify => self.browse.selected == index,
+            ListId::Qari => self.qari.selected == index,
+            ListId::Surah => self.surah.selected == index,
+            ListId::PlayerQueue => self.player_sel == index,
+            ListId::Catalog => self.catalog_sel == index,
+            ListId::Queue => self.queue.selected == index,
+            ListId::Settings => self.settings_sel == index,
+        }
+    }
+
+    fn select_row(&mut self, list: ListId, index: usize) {
+        match list {
+            ListId::Quranify if index < self.browse.rows.len() => self.browse.selected = index,
+            ListId::Qari if index < self.qari_list().len() => self.qari.selected = index,
+            ListId::Surah if index < 114 => self.surah.selected = index,
+            ListId::PlayerQueue => {
+                let n = self.player.as_ref().map(|c| c.playlist.tracks.len()).unwrap_or(0);
+                if index < n {
+                    self.player_sel = index;
+                }
+            }
+            ListId::Catalog if index < super::ui::catalog_rows(self).len() => self.catalog_sel = index,
+            ListId::Queue if index < self.queue.items.len() => self.queue.selected = index,
+            ListId::Settings if index < SETTING_KEYS.len() => self.settings_sel = index,
+            _ => {}
+        }
+    }
+
+    fn activate_row(&mut self, list: ListId) {
+        match list {
+            ListId::Quranify => self.activate_qf(false),
+            ListId::Qari | ListId::Surah | ListId::PlayerQueue | ListId::Catalog => {
+                self.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            }
+            ListId::Settings => self.activate_setting(),
+            ListId::Queue => {}
+        }
+    }
+
+    fn mouse_scroll(&mut self, x: u16, y: u16, down: bool) {
+        match self.hits.at(x, y) {
+            Some(HitKind::TextPane) => {
+                if down {
+                    self.text.scroll = self.text.scroll.saturating_add(1);
+                } else {
+                    self.text.scroll = self.text.scroll.saturating_sub(1);
+                }
+            }
+            Some(HitKind::Table(list) | HitKind::TableRow { list, .. }) => {
+                self.scroll_list(list, down);
+            }
+            _ => {
+                if self.tab == Tab::Text || self.tab == Tab::Player {
+                    if down {
+                        self.text.scroll = self.text.scroll.saturating_add(1);
+                    } else {
+                        self.text.scroll = self.text.scroll.saturating_sub(1);
+                    }
+                } else {
+                    let list = match self.tab {
+                        Tab::Quranify => ListId::Quranify,
+                        Tab::Qari => ListId::Qari,
+                        Tab::Surah => ListId::Surah,
+                        Tab::Catalog => ListId::Catalog,
+                        Tab::Queue => ListId::Queue,
+                        Tab::Settings => ListId::Settings,
+                        _ => return,
+                    };
+                    self.scroll_list(list, down);
+                }
+            }
+        }
+    }
+
+    fn scroll_list(&mut self, list: ListId, down: bool) {
+        let delta: i64 = if down { 1 } else { -1 };
+        match list {
+            ListId::Quranify => self.browse.move_sel(delta),
+            ListId::Qari => {
+                let len = self.qari_list().len();
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.qari.selected,
+                    len,
+                );
+            }
+            ListId::Surah => {
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.surah.selected,
+                    114,
+                );
+            }
+            ListId::PlayerQueue => {
+                let len = self.player.as_ref().map(|c| c.playlist.tracks.len()).unwrap_or(0);
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.player_sel,
+                    len,
+                );
+            }
+            ListId::Catalog => {
+                let len = super::ui::catalog_rows(self).len();
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.catalog_sel,
+                    len,
+                );
+            }
+            ListId::Queue => {
+                let len = self.queue.items.len();
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.queue.selected,
+                    len,
+                );
+            }
+            ListId::Settings => {
+                Self::list_nav(
+                    if down { KeyCode::Down } else { KeyCode::Up },
+                    &mut self.settings_sel,
+                    SETTING_KEYS.len(),
+                );
+            }
+        }
     }
 
     pub fn close(&mut self) {

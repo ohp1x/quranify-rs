@@ -91,7 +91,7 @@ Unduhan bisa dilanjutkan: berkas ditulis ke `NNN.mp3.part`, diverifikasi dengan 
 
 Kode keluar: `0` sukses, `1` gagal, `2` argumen salah, `3` konten perlu login/premium Quranify.
 
-Opsi global: `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--version`.
+Opsi global: `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--version`.
 
 Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan versi Python); favorit & riwayat di `library.json` (metadata saja, tanpa URL/audio); cache di `~/.cache/quranify-dl/`.
 
@@ -128,7 +128,33 @@ Halaman reciter menampilkan riwayat dan daftar surah (Latin, Arab, arti Indonesi
 
 **Qari** (MP3Quran): `/` cari, `Spasi` tandai, `l` hanya lengkap, `Enter` pilih → tab Surah, `d` unduh yang ditandai.
 **Surah**: `Enter`/`p` putar, `Spasi` tandai, `e` rentang (mis. `1,36,67-114`), `m` moshaf, `d` unduh, `t` buka teks.
-**Pemutar**: antrean + teks Arab surah yang diputar beserta terjemahan. **Katalog**: `[` `]` ganti tipe. **Teks**: `[` `]` surah, `↑↓` gulir. **Antrian**: progres unduhan, `x` hentikan. **Pengaturan**: `Enter` ubah (tersimpan otomatis).
+**Pemutar**: antrean + teks Arab surah yang diputar beserta terjemahan. **Katalog**: `[` `]` ganti tipe. **Teks**: `[` `]` surah, `↑↓` gulir. **Antrian**: progres unduhan, `x` hentikan. **Pengaturan**: `Enter` ubah (tersimpan otomatis), termasuk opsi tetikus.
+
+### Tetikus
+
+Tangkapan tetikus aktif secara bawaan (bisa dimatikan, lihat di bawah). Yang bisa diklik:
+
+| Klik | Aksi |
+| --- | --- |
+| Tab (F1–F8) atau logo `quranify` | pindah tab / kembali ke Beranda |
+| Baris daftar/tabel | pilih; klik lagi (atau klik ganda) membuka/memutar |
+| `[<<]` atau rempah `Beranda › …` | kembali / loncat ke Beranda |
+| `[/ Cari…]` | fokus pencarian |
+| `[Grup]` `[Negara]` `[Riwayat]` | ganti filter |
+| `[ ]` / `[*]` | tambah/hapus favorit |
+| Mini-pemutar `[<<]` `[>]`/`[||]` `[>>]` `[#]` `[R]` `[C]` `[-]` `[+]` | sebelumnya, jeda/lanjut, berikutnya, stop, ulang, beruntun, volume |
+| Bilah progres | klik atau seret untuk loncat (seek) |
+| Roda gulir | gulir daftar atau panel teks Arab |
+| Pengaturan | klik kotak centang/pilihan untuk mengubah |
+
+Di **kebanyakan terminal**, **Shift+seret** tetap menyeleksi teks (terminal menahan peristiwa tetikus dari aplikasi). Untuk menyeleksi teks tanpa Shift, matikan tangkapan tetikus:
+
+```bash
+quranify --no-mouse
+QURANIFY_MOUSE=0 quranify
+```
+
+Atau matikan **Tetikus** di tab Pengaturan (disimpan di `settings.json`).
 
 ![Reciter](docs/screenshots/reciter.png)
 ![Pemutar](docs/screenshots/player.png)

@@ -29,7 +29,7 @@ fn app(dir: &std::path::Path) -> App {
     App::new(settings, RtlOverrides::default(), dir.join("library.json"), None)
 }
 
-fn screen(app: &App) -> String {
+fn screen(app: &mut App) -> String {
     let mut term = Terminal::new(TestBackend::new(140, 42)).unwrap();
     term.draw(|f| draw(f, app)).unwrap();
     let buf = term.backend().buffer().clone();
@@ -67,7 +67,7 @@ fn home_reciter_and_player_render() {
     let mut a = app(dir.path());
     assert_eq!(a.tab, Tab::Quranify);
     assert_eq!(a.browse.view, View::Home);
-    let s = screen(&a);
+    let s = screen(&mut a);
     assert!(s.contains("Beranda"), "{s}");
     assert!(s.contains("Reciter teratas"));
     assert!(s.contains("Tidak ada tilawah"));
@@ -84,7 +84,7 @@ fn home_reciter_and_player_render() {
     assert!(a.browse.track_rows() >= 1 && a.browse.track_rows() < 89);
     key(&mut a, KeyCode::Enter);
     assert_eq!(a.browse.view, View::Reciter(92));
-    let s = screen(&a);
+    let s = screen(&mut a);
     assert!(s.contains("Yasser"));
     assert!(s.contains("Al-Fatihah") || s.contains("Al-Faatiha") || s.contains("Fatiha"));
 
@@ -105,7 +105,7 @@ fn home_reciter_and_player_render() {
     a.set_verses(1, fatihah_verses());
     key(&mut a, KeyCode::F(4));
     assert_eq!(a.tab, Tab::Player);
-    let s = screen(&a);
+    let s = screen(&mut a);
     assert!(s.contains("Yasser"));
     assert!(s.contains("(١)") || s.contains("(۱)"), "{s}");
     assert!(s.contains("Terjemahan ayat 1"));
@@ -115,7 +115,7 @@ fn home_reciter_and_player_render() {
     // Tab lain tetap bisa dirender
     for f in 1..=8 {
         key(&mut a, KeyCode::F(f));
-        let _ = screen(&a);
+        let _ = screen(&mut a);
     }
     key(&mut a, KeyCode::Char('q'));
     assert!(a.quit);
@@ -145,6 +145,6 @@ fn surah_view_and_gated_story() {
     // tab bahasa Inggris
     key(&mut a, KeyCode::Char('H'));
     key(&mut a, KeyCode::Char('L'));
-    let s = screen(&a);
+    let s = screen(&mut a);
     assert!(s.contains("Home") && s.contains("Top reciters"), "{s}");
 }

@@ -8,11 +8,15 @@ use ratatui::Frame;
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Tab, CATALOG_TYPES, SETTING_KEYS};
+use super::mouse::{
+    Hit, Hits, ListId, BTN_CONT, BTN_NEXT_L, BTN_PAUSE, BTN_PLAY, BTN_PREV_L, BTN_REPEAT, BTN_STOP,
+    BTN_VOLDN, BTN_VOLUP,
+};
 use super::qf::surah_meaning;
 use crate::http::fmt_bytes;
 use crate::labels::{t, Lang};
 use crate::player::engine::PlayState;
-use crate::player::{fmt_time, progress_bar};
+use crate::player::progress_bar;
 use crate::quranify::catalog;
 use crate::rtl::{self, format_arabic_ayah, AyahFormat, RtlOptions};
 use crate::textcache::Verse;
@@ -32,37 +36,39 @@ fn header_style() -> Style {
     Style::default().fg(GOLD).add_modifier(Modifier::BOLD)
 }
 
-pub fn draw(f: &mut Frame, app: &App) {
+pub fn draw(f: &mut Frame, app: &mut App) {
+    let mut hits = Hits::new();
     let area = f.area();
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(1),
             Constraint::Min(5),
-            Constraint::Length(4),
+            Constraint::Length(5),
             Constraint::Length(2),
         ])
         .split(area);
-    draw_tabs(f, app, chunks[0]);
+    draw_tabs(f, app, chunks[0], &mut hits);
     match app.tab {
-        Tab::Quranify => draw_quranify(f, app, chunks[1]),
-        Tab::Qari => draw_qari(f, app, chunks[1]),
-        Tab::Surah => draw_surah(f, app, chunks[1]),
-        Tab::Player => draw_player(f, app, chunks[1]),
-        Tab::Catalog => draw_catalog(f, app, chunks[1]),
-        Tab::Text => draw_text(f, app, chunks[1]),
-        Tab::Queue => draw_queue(f, app, chunks[1]),
-        Tab::Settings => draw_settings(f, app, chunks[1]),
+        Tab::Quranify => draw_quranify(f, app, chunks[1], &mut hits),
+        Tab::Qari => draw_qari(f, app, chunks[1], &mut hits),
+        Tab::Surah => draw_surah(f, app, chunks[1], &mut hits),
+        Tab::Player => draw_player(f, app, chunks[1], &mut hits),
+        Tab::Catalog => draw_catalog(f, app, chunks[1], &mut hits),
+        Tab::Text => draw_text(f, app, chunks[1], &mut hits),
+        Tab::Queue => draw_queue(f, app, chunks[1], &mut hits),
+        Tab::Settings => draw_settings(f, app, chunks[1], &mut hits),
     }
-    draw_mini(f, app, chunks[2]);
-    draw_footer(f, app, chunks[3]);
+    draw_mini(f, app, chunks[2], &mut hits);
+    draw_footer(f, app, chunks[3], &mut hits);
+    app.hits = hits;
 }
 
-fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
-    let titles: Vec<Line> = Tab::ALL
+fn draw_tabs(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    let titles: Vec<String> = Tab::ALL
         .iter()
         .enumerate()
-        .map(|(i, tab)| Line::from(format!("F{} {}", i + 1, t(tab.key(), app.lang))))
+        .map(|(i, tab)| format!("F{} {}", i + 1, t(tab.key(), app.lang)))
         .collect();
     let split = Layout::default()
         .direction(Direction::Horizontal)
@@ -78,8 +84,9 @@ fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
         )),
         split[0],
     );
+    hits.push(split[0], Hit::Logo);
     f.render_widget(
-        Tabs::new(titles)
+        Tabs::new(titles.iter().map(|s| s.as_str()).collect::<Vec<_>>())
             .select(app.tab.index())
             .style(Style::default().fg(DIM))
             .highlight_style(
@@ -90,6 +97,22 @@ fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
             .divider("│"),
         split[1],
     );
+    // Padding kiri/kanan 1 sel + pembagi "│" (lebar 1), sesuai bawaan ratatui Tabs.
+    let mut x = split[1].x;
+    let y = split[1].y;
+    let right = split[1].x.saturating_add(split[1].width);
+    for (i, title) in titles.iter().enumerate() {
+        let w = 1 + chip_width(title) + 1;
+        if x >= right {
+            break;
+        }
+        let vis = w.min(right.saturating_sub(x));
+        hits.push(Rect::new(x, y, vis, 1), Hit::Tab(i));
+        x = x.saturating_add(w);
+        if i + 1 < titles.len() {
+            x = x.saturating_add(1); // divider
+        }
+    }
 }
 
 fn table<'a>(header: Vec<String>, rows: Vec<Row<'a>>, widths: Vec<Constraint>, title: String) -> Table<'a> {
@@ -103,6 +126,53 @@ fn table<'a>(header: Vec<String>, rows: Vec<Row<'a>>, widths: Vec<Constraint>, t
         )
         .row_highlight_style(sel_style())
         .highlight_symbol("▶ ")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_click_table(
+    f: &mut Frame,
+    area: Rect,
+    widget: Table<'_>,
+    selected: usize,
+    rows: usize,
+    hits: &mut Hits,
+    list: ListId,
+    skip: Vec<usize>,
+) {
+    let mut state = TableState::default().with_selected(Some(selected));
+    f.render_stateful_widget(widget, area, &mut state);
+    hits.push(
+        area,
+        Hit::Table {
+            list,
+            offset: state.offset(),
+            has_header: true,
+            rows,
+            skip,
+        },
+    );
+}
+
+fn chip_width(text: &str) -> u16 {
+    UnicodeWidthStr::width(text) as u16
+}
+
+fn put_chip(
+    hits: &mut Hits,
+    spans: &mut Vec<Span<'static>>,
+    x: &mut u16,
+    y: u16,
+    text: String,
+    style: Style,
+    hit: Hit,
+) {
+    let w = chip_width(&text);
+    if w == 0 {
+        return;
+    }
+    hits.push(Rect::new(*x, y, w, 1), hit);
+    spans.push(Span::styled(text, style));
+    *x = x.saturating_add(w);
 }
 
 fn widths_for(view: &str, n: usize) -> Vec<Constraint> {
@@ -140,26 +210,117 @@ fn widths_for(view: &str, n: usize) -> Vec<Constraint> {
     }
 }
 
-fn draw_quranify(f: &mut Frame, app: &App, area: Rect) {
+fn draw_quranify(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let b = &app.browse;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(2), Constraint::Min(3)])
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+        ])
         .split(area);
-    let mut crumb = vec![Span::styled(format!(" {}", b.crumb), Style::default().fg(ACCENT))];
-    if !b.query.is_empty() {
-        crumb.push(Span::styled(
-            format!("   /{}", b.query),
-            Style::default().fg(GOLD),
-        ));
+
+    // Baris 0: [<<]  remah  …  [/ Cari]  [*]
+    let y = chunks[0].y;
+    let mut x = chunks[0].x;
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let chip = Style::default().fg(GOLD);
+    let link = Style::default().fg(ACCENT);
+    put_chip(hits, &mut spans, &mut x, y, "[<<]".into(), chip, Hit::Back);
+    spans.push(Span::raw(" "));
+    x = x.saturating_add(1);
+    let parts: Vec<String> = b.crumb.split(" › ").map(|s| s.to_string()).collect();
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            let sep = " › ";
+            spans.push(Span::styled(sep.to_string(), Style::default().fg(DIM)));
+            x = x.saturating_add(chip_width(sep));
+        }
+        put_chip(hits, &mut spans, &mut x, y, part.clone(), link, Hit::Crumb(i));
     }
-    f.render_widget(Paragraph::new(Line::from(crumb)), chunks[0]);
+    if !b.query.is_empty() {
+        let q = format!("  /{}", b.query);
+        spans.push(Span::styled(q.clone(), Style::default().fg(GOLD)));
+        x = x.saturating_add(chip_width(&q));
+    }
+    // tombol kanan
+    let fav_on = app
+        .browse
+        .favorite_target(&super::qf::Ctx {
+            cat: catalog(),
+            lib: &app.library,
+            lang: app.lang,
+            rtl: app.rtl,
+        })
+        .map(|(k, id, _)| app.library.is_favorite(&k, &id))
+        .unwrap_or(false);
+    let search_l = format!("[/ {}]", t("search", app.lang).trim_end_matches('…'));
+    let fav_l = if fav_on { "[*]" } else { "[ ]" }.to_string();
+    let right_w = chip_width(&search_l) + 1 + chip_width(&fav_l);
+    let right_x = chunks[0]
+        .x
+        .saturating_add(chunks[0].width)
+        .saturating_sub(right_w + 1);
+    if right_x > x + 1 {
+        let pad = " ".repeat((right_x.saturating_sub(x)) as usize);
+        spans.push(Span::raw(pad));
+        x = right_x;
+    } else {
+        spans.push(Span::raw("  "));
+        x = x.saturating_add(2);
+    }
+    put_chip(hits, &mut spans, &mut x, y, search_l, chip, Hit::Search);
+    spans.push(Span::raw(" "));
+    x = x.saturating_add(1);
+    put_chip(hits, &mut spans, &mut x, y, fav_l, chip, Hit::Favorite);
+    f.render_widget(Paragraph::new(Line::from(spans)), chunks[0]);
+
     f.render_widget(
         Paragraph::new(format!(" {}", b.header))
             .style(Style::default().add_modifier(Modifier::BOLD))
             .wrap(Wrap { trim: true }),
         chunks[1],
     );
+
+    // Filter
+    let fy = chunks[2].y;
+    let mut fx = chunks[2].x.saturating_add(1);
+    let mut fspans = Vec::new();
+    let group = app.browse.filters.group.as_deref().unwrap_or(t("all", app.lang));
+    let country = app
+        .browse
+        .filters
+        .country
+        .as_deref()
+        .unwrap_or(t("all", app.lang));
+    let riw = app
+        .browse
+        .filters
+        .riwayah
+        .as_deref()
+        .unwrap_or(t("all", app.lang));
+    for (label, val, hit) in [
+        (t("group", app.lang), group, Hit::FilterGroup),
+        (t("country", app.lang), country, Hit::FilterCountry),
+        (t("riwayah", app.lang), riw, Hit::FilterRiwayah),
+    ] {
+        let text = format!("[{label}: {val}]");
+        put_chip(
+            hits,
+            &mut fspans,
+            &mut fx,
+            fy,
+            text,
+            Style::default().fg(ACCENT),
+            hit,
+        );
+        fspans.push(Span::raw(" "));
+        fx = fx.saturating_add(1);
+    }
+    f.render_widget(Paragraph::new(Line::from(fspans)), chunks[2]);
+
     let rows: Vec<Row> = b
         .rows
         .iter()
@@ -171,26 +332,57 @@ fn draw_quranify(f: &mut Frame, app: &App, area: Rect) {
             }
         })
         .collect();
-    let mut state = TableState::default().with_selected(Some(b.selected));
+    let row_count = b.rows.len();
     let title = format!(" {} ", t(b.view.name(), app.lang));
     let title = if title.contains('?') {
         format!(" {} ", b.view.name())
     } else {
         title
     };
-    f.render_stateful_widget(
+    render_click_table(
+        f,
+        chunks[3],
         table(
             b.columns.clone(),
             rows,
             widths_for(b.view.name(), b.columns.len()),
             title,
         ),
-        chunks[2],
-        &mut state,
+        b.selected,
+        row_count,
+        hits,
+        ListId::Quranify,
+        b.rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| r.section.then_some(i))
+            .collect(),
     );
 }
 
-fn draw_qari(f: &mut Frame, app: &App, area: Rect) {
+fn draw_qari(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Min(3)])
+        .split(area);
+    let mut x = chunks[0].x.saturating_add(1);
+    let mut spans = Vec::new();
+    let sl = format!("[/ {}]", t("search", app.lang).trim_end_matches('…'));
+    put_chip(
+        hits,
+        &mut spans,
+        &mut x,
+        chunks[0].y,
+        sl,
+        Style::default().fg(GOLD),
+        Hit::Search,
+    );
+    if !app.qari.query.is_empty() {
+        let q = format!("  {}", app.qari.query);
+        spans.push(Span::styled(q.clone(), Style::default().fg(GOLD)));
+    }
+    f.render_widget(Paragraph::new(Line::from(spans)), chunks[0]);
+    let area = chunks[1];
     let list = app.qari_list();
     let rows: Vec<Row> = list
         .iter()
@@ -238,8 +430,10 @@ fn draw_qari(f: &mut Frame, app: &App, area: Rect) {
             String::new()
         }
     );
-    let mut state = TableState::default().with_selected(Some(app.qari.selected));
-    f.render_stateful_widget(
+    let nrows = rows.len();
+    render_click_table(
+        f,
+        area,
         table(
             vec![
                 "".into(),
@@ -260,12 +454,15 @@ fn draw_qari(f: &mut Frame, app: &App, area: Rect) {
             ],
             title,
         ),
-        area,
-        &mut state,
+        app.qari.selected,
+        nrows,
+        hits,
+        ListId::Qari,
+        vec![],
     );
 }
 
-fn draw_surah(f: &mut Frame, app: &App, area: Rect) {
+fn draw_surah(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let cat = catalog();
     let moshaf = app.surah_moshaf();
     let rows: Vec<Row> = cat
@@ -303,8 +500,9 @@ fn draw_surah(f: &mut Frame, app: &App, area: Rect) {
         app.surah.marked.len(),
         t("selected", app.lang)
     );
-    let mut state = TableState::default().with_selected(Some(app.surah.selected));
-    f.render_stateful_widget(
+    render_click_table(
+        f,
+        area,
         table(
             vec![
                 "".into(),
@@ -327,8 +525,11 @@ fn draw_surah(f: &mut Frame, app: &App, area: Rect) {
             ],
             title,
         ),
-        area,
-        &mut state,
+        app.surah.selected,
+        cat.surahs.len(),
+        hits,
+        ListId::Surah,
+        vec![],
     );
 }
 
@@ -400,7 +601,7 @@ pub fn ayah_lines(
     lines
 }
 
-fn draw_player(f: &mut Frame, app: &App, area: Rect) {
+fn draw_player(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(38), Constraint::Percentage(62)])
@@ -423,8 +624,9 @@ fn draw_player(f: &mut Frame, app: &App, area: Rect) {
             ])
         })
         .collect();
-    let mut state = TableState::default().with_selected(Some(app.player_sel));
-    f.render_stateful_widget(
+    render_click_table(
+        f,
+        cols[0],
         table(
             vec![
                 "".into(),
@@ -441,8 +643,11 @@ fn draw_player(f: &mut Frame, app: &App, area: Rect) {
             ],
             format!(" {} ({}) ", t("queue", app.lang), tracks.len()),
         ),
-        cols[0],
-        &mut state,
+        app.player_sel,
+        tracks.len(),
+        hits,
+        ListId::PlayerQueue,
+        vec![],
     );
     let cur = tracks.get(index);
     let surah = cur.map(|t| t.surah).unwrap_or(0);
@@ -474,6 +679,7 @@ fn draw_player(f: &mut Frame, app: &App, area: Rect) {
         _ => vec![Line::from(app.text.error.clone().unwrap_or_default())],
     };
     f.render_widget(Paragraph::new(body).scroll((app.text.scroll, 0)), inner);
+    hits.push(inner, Hit::TextPane);
 }
 
 pub fn catalog_rows(app: &App) -> Vec<Vec<String>> {
@@ -565,25 +771,46 @@ pub fn catalog_rows(app: &App) -> Vec<Vec<String>> {
     }
 }
 
-fn draw_catalog(f: &mut Frame, app: &App, area: Rect) {
-    let rows: Vec<Row> = catalog_rows(app)
-        .into_iter()
-        .map(|r| Row::new(r.into_iter().map(Cell::from)))
-        .collect();
-    let types = CATALOG_TYPES
+fn draw_catalog(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Min(3)])
+        .split(area);
+    let mut x = chunks[0].x.saturating_add(1);
+    let mut spans = Vec::new();
+    for (i, typ) in CATALOG_TYPES.iter().enumerate() {
+        let label = if i == app.catalog_type {
+            format!("[{typ}]")
+        } else {
+            format!(" {typ} ")
+        };
+        let style = if i == app.catalog_type {
+            Style::default().fg(GOLD).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(ACCENT)
+        };
+        put_chip(
+            hits,
+            &mut spans,
+            &mut x,
+            chunks[0].y,
+            label,
+            style,
+            Hit::CatalogType(i),
+        );
+        spans.push(Span::raw(" "));
+        x = x.saturating_add(1);
+    }
+    f.render_widget(Paragraph::new(Line::from(spans)), chunks[0]);
+    let rows_data = catalog_rows(app);
+    let rows: Vec<Row> = rows_data
         .iter()
-        .enumerate()
-        .map(|(i, x)| {
-            if i == app.catalog_type {
-                format!("[{x}]")
-            } else {
-                x.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mut state = TableState::default().with_selected(Some(app.catalog_sel));
-    f.render_stateful_widget(
+        .map(|r| Row::new(r.iter().cloned().map(Cell::from)))
+        .collect();
+    let n = rows.len();
+    render_click_table(
+        f,
+        chunks[1],
         table(
             vec![
                 "ID".into(),
@@ -600,14 +827,17 @@ fn draw_catalog(f: &mut Frame, app: &App, area: Rect) {
                 Constraint::Length(8),
                 Constraint::Min(20),
             ],
-            format!(" {} — {types}  ([ ] ganti) ", t("tab_catalog", app.lang)),
+            format!(" {} — ([ ] ganti) ", t("tab_catalog", app.lang)),
         ),
-        area,
-        &mut state,
+        app.catalog_sel,
+        n,
+        hits,
+        ListId::Catalog,
+        vec![],
     );
 }
 
-fn draw_text(f: &mut Frame, app: &App, area: Rect) {
+fn draw_text(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let cat = catalog();
     let n = app.text.surah;
     let s = cat.surah(n);
@@ -638,9 +868,10 @@ fn draw_text(f: &mut Frame, app: &App, area: Rect) {
         )],
     };
     f.render_widget(Paragraph::new(body).scroll((app.text.scroll, 0)), inner);
+    hits.push(inner, Hit::TextPane);
 }
 
-fn draw_queue(f: &mut Frame, app: &App, area: Rect) {
+fn draw_queue(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let q = &app.queue;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -683,8 +914,9 @@ fn draw_queue(f: &mut Frame, app: &App, area: Rect) {
             Row::new(vec![i.name.clone(), i.status.clone(), fmt_bytes(i.bytes), pct])
         })
         .collect();
-    let mut state = TableState::default().with_selected(Some(q.selected));
-    f.render_stateful_widget(
+    render_click_table(
+        f,
+        chunks[1],
         table(
             vec![
                 "Berkas".into(),
@@ -705,12 +937,15 @@ fn draw_queue(f: &mut Frame, app: &App, area: Rect) {
                 app.settings.out_path().join("audio").display()
             ),
         ),
-        chunks[1],
-        &mut state,
+        q.selected,
+        q.items.len(),
+        hits,
+        ListId::Queue,
+        vec![],
     );
 }
 
-fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
+fn draw_settings(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let desc = |k: &str| -> &'static str {
         match k {
             "out_dir" => "Folder unduhan MP3Quran/Tanzil",
@@ -721,6 +956,9 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
             "arabic_script" => "Naskah: simple / simple-clean / uthmani",
             "show_harakat" => "Tampilkan harakat",
             "ayah_marker" => "Penanda ayat: paren (١) atau ornament ﴿١﴾",
+            "mouse" => {
+                "Tetikus di TUI (mati: seleksi teks terminal; Shift+seret tetap memilih di banyak terminal)"
+            }
             _ => "Bahasa antarmuka: id / en",
         }
     };
@@ -729,8 +967,9 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
         .enumerate()
         .map(|(i, k)| Row::new(vec![k.to_string(), app.setting_value(i), desc(k).into()]))
         .collect();
-    let mut state = TableState::default().with_selected(Some(app.settings_sel));
-    f.render_stateful_widget(
+    render_click_table(
+        f,
+        area,
         table(
             vec!["Kunci".into(), "Nilai".into(), "".into()],
             rows,
@@ -744,12 +983,15 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
                 t("tab_settings", app.lang)
             ),
         ),
-        area,
-        &mut state,
+        app.settings_sel,
+        SETTING_KEYS.len(),
+        hits,
+        ListId::Settings,
+        vec![],
     );
 }
 
-fn draw_mini(f: &mut Frame, app: &App, area: Rect) {
+fn draw_mini(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(ACCENT))
@@ -757,62 +999,131 @@ fn draw_mini(f: &mut Frame, app: &App, area: Rect) {
     let inner = block.inner(area);
     f.render_widget(block, area);
     let cur = app.player.as_ref().and_then(|c| c.current().cloned());
-    let lines = match cur {
-        None => vec![Line::from(Span::styled(
-            t("mini_idle", app.lang),
-            Style::default().fg(DIM),
-        ))],
+    let st = app.status.clone();
+    let (state, pos, dur, vol) = st
+        .map(|s| (s.state, s.position, s.duration, s.volume))
+        .unwrap_or((PlayState::Stopped, None, None, 70));
+    let (repeat, cont, idx, total) = app
+        .player
+        .as_ref()
+        .map(|c| {
+            (
+                c.playlist.repeat_surah,
+                c.playlist.continuous,
+                c.playlist.index + 1,
+                c.playlist.tracks.len(),
+            )
+        })
+        .unwrap_or((false, false, 0, 0));
+    let line0 = match &cur {
+        None => Line::from(Span::styled(t("mini_idle", app.lang), Style::default().fg(DIM))),
         Some(tr) => {
-            let st = app.status.clone();
-            let (state, pos, dur, vol) = st
-                .map(|s| (s.state, s.position, s.duration, s.volume))
-                .unwrap_or((PlayState::Stopped, None, None, 70));
-            let pl = &app.player.as_ref().expect("player").playlist;
-            let flags = format!(
-                "{}{}",
-                if pl.repeat_surah { " [ulang]" } else { "" },
-                if pl.continuous { " [beruntun]" } else { "" }
-            );
             let ar = catalog()
                 .surah(tr.surah)
                 .map(|s| rtl::shape_arabic(&s.name_arabic, app.rtl))
                 .unwrap_or_default();
-            vec![
-                Line::from(vec![
-                    Span::styled(
-                        format!("{} ", state.label()),
-                        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(tr.label(), Style::default().add_modifier(Modifier::BOLD)),
-                    Span::raw(format!("  {ar}")),
-                ]),
-                Line::from(vec![
-                    Span::styled(progress_bar(pos, dur, 30), Style::default().fg(ACCENT)),
-                    Span::raw(format!(
-                        " {} / {}  vol {vol}  [{}/{}]{flags}",
-                        fmt_time(pos),
-                        fmt_time(dur),
-                        pl.index + 1,
-                        pl.tracks.len()
-                    )),
-                ]),
-            ]
+            Line::from(vec![
+                Span::styled(
+                    format!("{} ", state.label()),
+                    Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(tr.label(), Style::default().add_modifier(Modifier::BOLD)),
+                Span::raw(format!("  {ar}")),
+            ])
         }
     };
-    f.render_widget(Paragraph::new(lines), inner);
+    let bar = progress_bar(pos, dur, 30);
+    let flags = format!(
+        "{}{}",
+        if repeat { " [ulang]" } else { "" },
+        if cont { " [beruntun]" } else { "" }
+    );
+    let rest = format!(
+        " {} / {}  vol {vol}  [{idx}/{total}]{flags}",
+        crate::player::fmt_time(pos),
+        crate::player::fmt_time(dur),
+    );
+    let line1 = Line::from(vec![
+        Span::styled(bar.clone(), Style::default().fg(ACCENT)),
+        Span::raw(rest),
+    ]);
+    // Tombol di baris ketiga (ASCII, selalu terbaca).
+    let playing = state == PlayState::Playing;
+    let play_l = if playing { BTN_PAUSE } else { BTN_PLAY };
+    let active = Style::default()
+        .fg(Color::Black)
+        .bg(GOLD)
+        .add_modifier(Modifier::BOLD);
+    let idle = Style::default().fg(GOLD).add_modifier(Modifier::BOLD);
+    let btns: &[(&str, Hit, bool)] = &[
+        (BTN_PREV_L, Hit::MiniPrev, false),
+        (play_l, Hit::MiniPlay, playing),
+        (BTN_NEXT_L, Hit::MiniNext, false),
+        (BTN_STOP, Hit::MiniStop, false),
+        (BTN_REPEAT, Hit::MiniRepeat, repeat),
+        (BTN_CONT, Hit::MiniContinuous, cont),
+        (BTN_VOLDN, Hit::MiniVolDown, false),
+        (BTN_VOLUP, Hit::MiniVolUp, false),
+    ];
+    let mut bspans = Vec::new();
+    if inner.height >= 3 {
+        let mut bx = inner.x;
+        let by = inner.y.saturating_add(2);
+        for (i, (label, hit, on)) in btns.iter().enumerate() {
+            if i > 0 {
+                bspans.push(Span::raw(" "));
+                bx = bx.saturating_add(1);
+            }
+            // jarak kecil sebelum volume
+            if *hit == Hit::MiniVolDown {
+                bspans.push(Span::raw("  "));
+                bx = bx.saturating_add(2);
+            }
+            put_chip(
+                hits,
+                &mut bspans,
+                &mut bx,
+                by,
+                (*label).to_string(),
+                if *on { active } else { idle },
+                hit.clone(),
+            );
+        }
+    }
+    if inner.width > 0 && inner.height > 0 {
+        // Bilah progres: 30 glif di kiri baris 2.
+        let bw = chip_width(&bar).min(inner.width);
+        if bw > 0 && inner.height >= 2 {
+            hits.push(
+                Rect::new(inner.x, inner.y.saturating_add(1), bw, 1),
+                Hit::Progress,
+            );
+        }
+        let mut lines = vec![line0];
+        if inner.height >= 2 {
+            lines.push(line1);
+        }
+        if inner.height >= 3 {
+            lines.push(Line::from(bspans));
+        }
+        f.render_widget(Paragraph::new(lines), inner);
+    }
 }
 
-fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
+fn draw_footer(f: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(1), Constraint::Length(1)])
         .split(area);
     let top = match &app.input {
-        Some(inp) => Line::from(vec![
-            Span::styled(format!(" {}: ", inp.prompt), Style::default().fg(GOLD)),
-            Span::raw(format!("{}▏", inp.buffer)),
-            Span::styled("  (Enter ok · Esc batal)", Style::default().fg(DIM)),
-        ]),
+        Some(inp) => {
+            hits.push(chunks[0], Hit::Search);
+            Line::from(vec![
+                Span::styled(format!(" {}: ", inp.prompt), Style::default().fg(GOLD)),
+                Span::raw(format!("{}▏", inp.buffer)),
+                Span::styled("  (Enter ok · Esc batal)", Style::default().fg(DIM)),
+            ])
+        }
         None => Line::from(Span::styled(
             format!(" {}", app.message),
             Style::default().fg(GOLD),
@@ -833,7 +1144,7 @@ fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
         Paragraph::new(Line::from(vec![
             Span::styled(format!(" {hints}"), Style::default().fg(DIM)),
             Span::styled(
-                "  │ spasi jeda · n/b · ←/→ ±10s · +/- vol · s stop · r ulang · c beruntun · Tab · q keluar",
+                "  │ spasi jeda · n/b · ←/→ ±10s · +/- vol · s stop · r ulang · c beruntun · Tab · q keluar · klik/gulir tetikus (Shift+seret pilih teks)",
                 Style::default().fg(DIM),
             ),
         ])),

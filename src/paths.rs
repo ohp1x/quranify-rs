@@ -55,6 +55,13 @@ pub struct Settings {
     pub show_harakat: bool,
     pub ayah_marker: String,
     pub ui_lang: String,
+    /// Tetikus di TUI (matikan agar bisa menyeleksi teks terminal).
+    #[serde(default = "default_true")]
+    pub mouse: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -72,6 +79,7 @@ impl Default for Settings {
             show_harakat: true,
             ayah_marker: "paren".into(),
             ui_lang: "id".into(),
+            mouse: true,
         }
     }
 }
@@ -127,6 +135,9 @@ impl Settings {
         if let Some(s) = map.get("ui_lang").and_then(Value::as_str) {
             self.ui_lang = s.to_string();
         }
+        if let Some(b) = map.get("mouse").and_then(truthy) {
+            self.mouse = b;
+        }
     }
 
     pub fn load_from(path: &Path) -> Self {
@@ -180,6 +191,23 @@ pub fn expand_tilde(p: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
+/// Baca bendera lingkungan: `0/false/no/off/tidak` = false, selain itu true.
+pub fn env_flag(name: &str) -> Option<bool> {
+    let raw = std::env::var(name).ok()?;
+    Some(!matches!(
+        raw.trim().to_lowercase().as_str(),
+        "0" | "false" | "no" | "off" | "tidak"
+    ))
+}
+
+/// Tetikus: `--no-mouse` menang, lalu `QURANIFY_MOUSE`, lalu pengaturan.
+pub fn resolve_mouse(cli_no_mouse: bool, settings_mouse: bool) -> bool {
+    if cli_no_mouse {
+        return false;
+    }
+    env_flag("QURANIFY_MOUSE").unwrap_or(settings_mouse)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,17 +218,25 @@ mod tests {
         let path = dir.path().join("settings.json");
         fs::write(
             &path,
-            r#"{"workers": "8", "rtl_shaping": "0", "ui_lang": "en", "extra": 1}"#,
+            r#"{"workers": "8", "rtl_shaping": "0", "ui_lang": "en", "mouse": "0", "extra": 1}"#,
         )
         .unwrap();
         let mut s = Settings::load_from(&path);
         assert_eq!(s.workers, 8);
         assert!(!s.rtl_shaping);
         assert_eq!(s.ui_lang, "en");
+        assert!(!s.mouse);
         s.workers = 3;
         s.save_to(&path).unwrap();
         let raw: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(raw["workers"], 3);
         assert_eq!(raw["extra"], 1);
+    }
+
+    #[test]
+    fn resolve_mouse_priority() {
+        assert!(!resolve_mouse(true, true));
+        assert!(resolve_mouse(false, true));
+        assert!(!resolve_mouse(false, false));
     }
 }

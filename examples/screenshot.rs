@@ -166,7 +166,7 @@ fn render(buf: &Buffer, fonts: &Fonts, path: &str) {
     println!("{path}");
 }
 
-fn snap(app: &App, w: u16, h: u16) -> Buffer {
+fn snap(app: &mut App, w: u16, h: u16) -> Buffer {
     let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
     term.draw(|f| draw(f, app)).unwrap();
     term.backend().buffer().clone()
@@ -196,10 +196,10 @@ fn main() {
     );
     let (w, h) = (150u16, 44u16);
 
-    render(&snap(&app, w, h), &fonts, &format!("{prefix}-home.png"));
+    render(&snap(&mut app, w, h), &fonts, &format!("{prefix}-home.png"));
 
     app.open_view(View::Reciter(92));
-    render(&snap(&app, w, h), &fonts, &format!("{prefix}-reciter.png"));
+    render(&snap(&mut app, w, h), &fonts, &format!("{prefix}-reciter.png"));
 
     let rec = catalog().reciter(92).unwrap();
     let res = resolve_reciter_offline(rec, Some(&[1, 2, 36, 67, 108]), None, catalog());
@@ -213,6 +213,8 @@ fn main() {
     app.set_verses(1, verses);
     app.tab = Tab::Player;
     app.message = "▶ Yasser Al-Dosari · 1 Al-Fatihah (aliran Quranify)".into();
-    render(&snap(&app, w, h), &fonts, &format!("{prefix}-player.png"));
+    let player = snap(&mut app, w, h);
+    render(&player, &fonts, &format!("{prefix}-player.png"));
+    render(&player, &fonts, &format!("{prefix}-mouse.png"));
     let _ = std::fs::remove_dir_all(&tmp);
 }

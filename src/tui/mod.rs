@@ -1,13 +1,14 @@
 //! TUI ratatui: jelajah ala quranify.pro + tab MP3Quran/teks/unduhan.
 
 pub mod app;
+pub mod mouse;
 pub mod qf;
 pub mod ui;
 
 use std::io;
 use std::time::Duration;
 
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
@@ -19,7 +20,43 @@ use crate::paths::Settings;
 use crate::rtl::RtlOverrides;
 use app::App;
 
-pub fn run(overrides: RtlOverrides) -> i32 {
+/// Menjamin raw mode, layar alternatif, dan tangkapan tetikus dikembalikan
+/// saat keluar — termasuk jika terjadi panik.
+struct TerminalGuard {
+    mouse: bool,
+    alt: bool,
+}
+
+impl TerminalGuard {
+    fn set_mouse(&mut self, on: bool) -> io::Result<()> {
+        if on == self.mouse {
+            return Ok(());
+        }
+        if on {
+            execute!(io::stdout(), EnableMouseCapture)?;
+        } else {
+            execute!(io::stdout(), DisableMouseCapture)?;
+        }
+        self.mouse = on;
+        Ok(())
+    }
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        if self.mouse {
+            let _ = execute!(io::stdout(), DisableMouseCapture);
+            self.mouse = false;
+        }
+        if self.alt {
+            let _ = execute!(io::stdout(), LeaveAlternateScreen);
+            self.alt = false;
+        }
+        let _ = disable_raw_mode();
+    }
+}
+
+pub fn run(overrides: RtlOverrides, mouse: bool) -> i32 {
     let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -33,32 +70,41 @@ pub fn run(overrides: RtlOverrides) -> i32 {
         App::default_library_path(),
         Some(rt.handle().clone()),
     );
-    app.load_mp3();
+    app.mouse = mouse;
     if let Err(e) = enable_raw_mode() {
         eprintln!("Terminal tidak mendukung mode TUI: {e}");
         return 1;
     }
-    let mut stdout = io::stdout();
-    let _ = execute!(stdout, EnterAlternateScreen);
+    let mut guard = TerminalGuard {
+        mouse: false,
+        alt: false,
+    };
     let result = (|| -> io::Result<()> {
+        execute!(io::stdout(), EnterAlternateScreen)?;
+        guard.alt = true;
+        if app.mouse {
+            execute!(io::stdout(), EnableMouseCapture)?;
+            guard.mouse = true;
+        }
         let mut term = Terminal::new(CrosstermBackend::new(io::stdout()))?;
         term.clear()?;
         while !app.quit {
             app.tick();
-            term.draw(|f| ui::draw(f, &app))?;
+            let _ = guard.set_mouse(app.mouse);
+            term.draw(|f| ui::draw(f, &mut app))?;
             if event::poll(Duration::from_millis(120))? {
-                if let Event::Key(k) = event::read()? {
-                    if k.kind == KeyEventKind::Press {
-                        app.on_key(k);
-                    }
+                match event::read()? {
+                    Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
+                    Event::Mouse(m) => app.on_mouse(m),
+                    Event::Resize(_, _) => {}
+                    _ => {}
                 }
             }
         }
         Ok(())
     })();
     app.close();
-    let _ = disable_raw_mode();
-    let _ = execute!(io::stdout(), LeaveAlternateScreen);
+    drop(guard);
     drop(rt);
     match result {
         Ok(()) => 0,
