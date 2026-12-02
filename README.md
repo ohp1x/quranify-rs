@@ -97,7 +97,13 @@ Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan ver
 
 ## TUI
 
-Tab: **F1 Quranify · F2 Qari · F3 Surah · F4 Pemutar · F5 Katalog · F6 Teks · F7 Antrian · F8 Pengaturan** (juga `Tab`/`Shift+Tab`). Mini-player selalu tampil di bawah.
+Tab: **F1 Quranify · F2 Qari · F3 Surah · F4 Pemutar · F5 Katalog · F6 Teks · F7 Antrian · F8 Pengaturan** (juga `Tab`/`Shift+Tab`). Mini-player selalu tampil di bawah. Tata letak **menyesuaikan lebar/tinggi terminal** (peristiwa `Resize` digambar ulang segera).
+
+- **Minimum 40×12**: lebih kecil dari itu, tampil pesan *Perbesar terminal* (bukan UI yang patah).
+- **Tab**: label penuh → nama singkat → `F1`…`F8` → jendela bergulir (`‹` `›`) jika masih sempit.
+- **Mini-player**: lebar (~120 kolom, tinggi cukup) satu baris (tombol, judul, progres, waktu); sedang dua baris; sempit ikon saja, judul dipotong dengan `…` (lebar Unicode, termasuk Arab). Bilah progres mengisi sisa lebar; label waktu disembunyikan jika tidak muat.
+- **Status + petunjuk tombol**: dipotong/disusun ulang menurut prioritas (`? bantuan` pada lebar sangat sempit), tidak patah di tengah kata. `?` menampilkan bantuan lengkap di status.
+- **Panel**: di bawah ~100 kolom, tampilan dua kolom (antrean + teks, daftar + detail) ditumpuk vertikal, atau panel sekunder disembunyikan jika tingginya kurang. Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Ayat, …). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak baru.
 
 | Tombol (global) | Aksi |
 | --- | --- |
@@ -108,6 +114,7 @@ Tab: **F1 Quranify · F2 Qari · F3 Surah · F4 Pemutar · F5 Katalog · F6 Teks
 | `s` | stop |
 | `r` | ulangi surah |
 | `c` | beruntun (lanjut otomatis) |
+| `?` | bantuan pintasan (di status) |
 | `q`, `Ctrl+C` | keluar |
 
 **Quranify** (seperti situs web):

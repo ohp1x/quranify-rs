@@ -216,5 +216,9 @@ fn main() {
     let player = snap(&mut app, w, h);
     render(&player, &fonts, &format!("{prefix}-player.png"));
     render(&player, &fonts, &format!("{prefix}-mouse.png"));
+    for (cw, suffix) in [(60u16, "w60"), (90, "w90"), (140, "w140")] {
+        let shot = snap(&mut app, cw, 40);
+        render(&shot, &fonts, &format!("{prefix}-{suffix}.png"));
+    }
     let _ = std::fs::remove_dir_all(&tmp);
 }

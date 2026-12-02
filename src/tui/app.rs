@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use serde_json::json;
 
+use super::layout;
 use super::mouse::{HitKind, Hits, ListId, DOUBLE_CLICK_MS};
 use super::qf::{Browse, Ctx, RowAction, View};
 use crate::download::{dedup_jobs, plan_moshaf_jobs, run_jobs, Counts, Progress};
@@ -974,6 +975,10 @@ impl App {
             KeyCode::F(n) if (1..=8).contains(&n) => {
                 self.tab = Tab::ALL[n as usize - 1];
                 self.on_tab_enter();
+                return;
+            }
+            KeyCode::Char('?') => {
+                self.message = layout::full_help(self.tab, self.lang);
                 return;
             }
             _ => {}

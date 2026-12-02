@@ -1,6 +1,7 @@
 //! TUI ratatui: jelajah ala quranify.pro + tab MP3Quran/teks/unduhan.
 
 pub mod app;
+pub mod layout;
 pub mod mouse;
 pub mod qf;
 pub mod ui;
@@ -96,7 +97,18 @@ pub fn run(overrides: RtlOverrides, mouse: bool) -> i32 {
                 match event::read()? {
                     Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
                     Event::Mouse(m) => app.on_mouse(m),
-                    Event::Resize(_, _) => {}
+                    // Langsung gambar ulang di iterasi berikutnya (tanpa menunggu 120 md lagi
+                    // karena poll sudah kembali begitu CSI resize tiba).
+                    Event::Resize(_, _) => {
+                        while event::poll(Duration::from_millis(0))? {
+                            match event::read()? {
+                                Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
+                                Event::Mouse(m) => app.on_mouse(m),
+                                Event::Resize(_, _) => {}
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
