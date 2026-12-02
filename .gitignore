@@ -1,0 +1,5 @@
+/target
+*.part
+/quran-data
+*.png.tmp
+.DS_Store

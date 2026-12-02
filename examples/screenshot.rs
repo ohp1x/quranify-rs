@@ -1,0 +1,218 @@
+//! Render layar TUI (TestBackend) ke PNG untuk dokumentasi.
+//!
+//! cargo run --example screenshot -- /tmp/quranify-rs
+//! → /tmp/quranify-rs-home.png, -reciter.png, -player.png
+//!
+//! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
+//! Noto Sans Arabic).
+
+use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
+use image::{Rgb, RgbImage};
+use quranify::paths::Settings;
+use quranify::quranify::{catalog, resolve_reciter_offline};
+use quranify::rtl::RtlOverrides;
+use quranify::textcache;
+use quranify::tui::app::{App, Tab};
+use quranify::tui::qf::View;
+use quranify::tui::ui::draw;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::style::{Color, Modifier};
+use ratatui::Terminal;
+
+const CW: u32 = 10;
+const CH: u32 = 20;
+
+struct Fonts {
+    mono: FontVec,
+    bold: Option<FontVec>,
+    sans: Option<FontVec>,
+    arabic: Option<FontVec>,
+}
+
+fn load(path: &str) -> Option<FontVec> {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| FontVec::try_from_vec(b).ok())
+}
+
+fn rgb(c: Color, fg: bool) -> Rgb<u8> {
+    match c {
+        Color::Reset => {
+            if fg {
+                Rgb([0xd8, 0xdc, 0xe2])
+            } else {
+                Rgb([0x12, 0x16, 0x1c])
+            }
+        }
+        Color::Black => Rgb([0x10, 0x10, 0x10]),
+        Color::White => Rgb([0xf5, 0xf5, 0xf5]),
+        Color::Gray => Rgb([0xa0, 0xa0, 0xa0]),
+        Color::DarkGray => Rgb([0x60, 0x60, 0x60]),
+        Color::Red => Rgb([0xe0, 0x50, 0x50]),
+        Color::Green => Rgb([0x50, 0xc0, 0x70]),
+        Color::Yellow => Rgb([0xe0, 0xc0, 0x50]),
+        Color::Blue => Rgb([0x50, 0x80, 0xe0]),
+        Color::Cyan => Rgb([0x50, 0xc0, 0xd0]),
+        Color::Magenta => Rgb([0xc0, 0x60, 0xc0]),
+        Color::Rgb(r, g, b) => Rgb([r, g, b]),
+        _ => Rgb([0xc0, 0xc0, 0xc0]),
+    }
+}
+
+fn is_arabic(c: char) -> bool {
+    matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
+fn is_mark(c: char) -> bool {
+    matches!(c as u32, 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED | 0x0610..=0x061A | 0x08D3..=0x08FF)
+}
+
+fn blend(img: &mut RgbImage, x: i32, y: i32, fg: Rgb<u8>, a: f32) {
+    if x < 0 || y < 0 || x >= img.width() as i32 || y >= img.height() as i32 {
+        return;
+    }
+    let p = img.get_pixel_mut(x as u32, y as u32);
+    for i in 0..3 {
+        p.0[i] = (p.0[i] as f32 * (1.0 - a) + fg.0[i] as f32 * a).round() as u8;
+    }
+}
+
+fn draw_char(img: &mut RgbImage, fonts: &Fonts, c: char, cx: u32, cy: u32, fg: Rgb<u8>, bold: bool) {
+    if c == ' ' {
+        return;
+    }
+    let arabic = is_arabic(c);
+    let mut cands: Vec<&FontVec> = Vec::new();
+    if arabic {
+        cands.extend(fonts.arabic.as_ref());
+    }
+    if bold {
+        cands.extend(fonts.bold.as_ref());
+    }
+    cands.push(&fonts.mono);
+    cands.extend(fonts.sans.as_ref());
+    cands.extend(fonts.arabic.as_ref());
+    let Some(font) = cands.into_iter().find(|f| f.glyph_id(c).0 != 0) else {
+        return;
+    };
+    let gid = font.glyph_id(c);
+    let ar_font = fonts.arabic.as_ref().is_some_and(|a| std::ptr::eq(a, font));
+    let (sy, base) = if ar_font {
+        (CH as f32 * 1.35, CH as f32 * 0.66)
+    } else {
+        (CH as f32 * 0.85, CH as f32 * 0.78)
+    };
+    let mut scale = PxScale { x: sy, y: sy };
+    let adv = font.as_scaled(scale).h_advance(gid);
+    if ar_font && adv > 0.5 && !is_mark(c) {
+        // Lebar glyph = lebar sel agar huruf bersambung tersambung.
+        scale.x = sy * (CW as f32 + 0.6) / adv;
+    }
+    let adv = font.as_scaled(scale).h_advance(gid);
+    let glyph = gid.with_scale_and_position(scale, point(0.0, base));
+    let Some(og) = font.outline_glyph(glyph) else {
+        return;
+    };
+    let b = og.px_bounds();
+    let dx = if is_mark(c) || adv < 0.5 || (!ar_font && adv > CW as f32 + 1.0) {
+        // pusatkan berdasarkan kotak glyph
+        (CW as f32 - b.width()) / 2.0 - b.min.x
+    } else if ar_font {
+        -0.3
+    } else {
+        (CW as f32 - adv) / 2.0
+    };
+    og.draw(|gx, gy, cov| {
+        blend(
+            img,
+            cx as i32 + (b.min.x + dx).round() as i32 + gx as i32,
+            cy as i32 + b.min.y.round() as i32 + gy as i32,
+            fg,
+            cov.min(1.0),
+        )
+    });
+}
+
+fn render(buf: &Buffer, fonts: &Fonts, path: &str) {
+    let w = buf.area.width as u32;
+    let h = buf.area.height as u32;
+    let mut img = RgbImage::new(w * CW, h * CH);
+    for y in 0..h {
+        for x in 0..w {
+            let cell = &buf[(x as u16, y as u16)];
+            let mut fg = rgb(cell.fg, true);
+            let mut bg = rgb(cell.bg, false);
+            if cell.modifier.contains(Modifier::REVERSED) {
+                std::mem::swap(&mut fg, &mut bg);
+            }
+            for py in 0..CH {
+                for px in 0..CW {
+                    img.put_pixel(x * CW + px, y * CH + py, bg);
+                }
+            }
+            let bold = cell.modifier.contains(Modifier::BOLD);
+            for c in cell.symbol().chars() {
+                draw_char(&mut img, fonts, c, x * CW, y * CH, fg, bold);
+            }
+            if cell.modifier.contains(Modifier::UNDERLINED) {
+                for px in 0..CW {
+                    img.put_pixel(x * CW + px, y * CH + CH - 2, fg);
+                }
+            }
+        }
+    }
+    img.save(path).expect("simpan png");
+    println!("{path}");
+}
+
+fn snap(app: &App, w: u16, h: u16) -> Buffer {
+    let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+    term.draw(|f| draw(f, app)).unwrap();
+    term.backend().buffer().clone()
+}
+
+fn main() {
+    let prefix = std::env::args().nth(1).unwrap_or_else(|| "quranify-rs".into());
+    let mono = std::env::var("QURANIFY_FONT_MONO")
+        .unwrap_or_else(|_| "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".into());
+    let arabic = std::env::var("QURANIFY_FONT_ARABIC").unwrap_or_else(|_| {
+        "/usr/share/fonts/truetype/sand-box/google/Noto Sans Arabic/NotoSansArabic-VariableFont_wdth,wght.ttf".into()
+    });
+    let fonts = Fonts {
+        mono: load(&mono).expect("font mono"),
+        bold: load(&mono.replace("Mono.ttf", "Mono-Bold.ttf")),
+        sans: load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        arabic: load(&arabic),
+    };
+    let tmp = std::env::temp_dir().join(format!("quranify-shot-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let mut app = App::new(
+        Settings::default(),
+        RtlOverrides::default(),
+        tmp.join("library.json"),
+        None,
+    );
+    let (w, h) = (150u16, 44u16);
+
+    render(&snap(&app, w, h), &fonts, &format!("{prefix}-home.png"));
+
+    app.open_view(View::Reciter(92));
+    render(&snap(&app, w, h), &fonts, &format!("{prefix}-reciter.png"));
+
+    let rec = catalog().reciter(92).unwrap();
+    let res = resolve_reciter_offline(rec, Some(&[1, 2, 36, 67, 108]), None, catalog());
+    app.load_playlist(res.tracks, 0);
+    let verses = textcache::load_surah_verses(1, None)
+        .or_else(|| {
+            rt.block_on(textcache::fetch_and_cache(&quranify::http::client(), 1))
+                .ok()
+        })
+        .expect("teks Al-Fatihah");
+    app.set_verses(1, verses);
+    app.tab = Tab::Player;
+    app.message = "▶ Yasser Al-Dosari · 1 Al-Fatihah (aliran Quranify)".into();
+    render(&snap(&app, w, h), &fonts, &format!("{prefix}-player.png"));
+    let _ = std::fs::remove_dir_all(&tmp);
+}
