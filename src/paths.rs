@@ -51,6 +51,9 @@ pub struct Settings {
     pub min_free_gb: f64,
     pub lang: String,
     pub rtl_shaping: bool,
+    /// `shape` (bawaan), `auto`, atau `off`; kosong = ikuti `rtl_shaping`.
+    #[serde(default)]
+    pub rtl_mode: String,
     pub arabic_script: String,
     pub show_harakat: bool,
     pub ayah_marker: String,
@@ -75,6 +78,7 @@ impl Default for Settings {
             min_free_gb: 5.0,
             lang: "eng".into(),
             rtl_shaping: true,
+            rtl_mode: String::new(),
             arabic_script: "simple".into(),
             show_harakat: true,
             ayah_marker: "paren".into(),
@@ -122,6 +126,9 @@ impl Settings {
         }
         if let Some(b) = map.get("rtl_shaping").and_then(truthy) {
             self.rtl_shaping = b;
+        }
+        if let Some(s) = map.get("rtl_mode").and_then(Value::as_str) {
+            self.rtl_mode = s.to_string();
         }
         if let Some(s) = map.get("arabic_script").and_then(Value::as_str) {
             self.arabic_script = s.to_string();

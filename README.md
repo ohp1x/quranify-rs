@@ -97,74 +97,104 @@ Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan ver
 
 ## TUI
 
-Tab: **F1 Quranify · F2 Qari · F3 Surah · F4 Pemutar · F5 Katalog · F6 Teks · F7 Antrian · F8 Pengaturan** (juga `Tab`/`Shift+Tab`). Mini-player selalu tampil di bawah. Tata letak **menyesuaikan lebar/tinggi terminal** (peristiwa `Resize` digambar ulang segera).
+Desain **"Malam Madinah"** (hijau-emas di latar gelap). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
 
-- **Minimum 40×12**: lebih kecil dari itu, tampil pesan *Perbesar terminal* (bukan UI yang patah).
-- **Tab**: label penuh → nama singkat → `F1`…`F8` → jendela bergulir (`‹` `›`) jika masih sempit.
-- **Mini-player**: lebar (~120 kolom, tinggi cukup) satu baris (tombol, judul, progres, waktu); sedang dua baris; sempit ikon saja, judul dipotong dengan `…` (lebar Unicode, termasuk Arab). Bilah progres mengisi sisa lebar; label waktu disembunyikan jika tidak muat.
-- **Status + petunjuk tombol**: dipotong/disusun ulang menurut prioritas (`? bantuan` pada lebar sangat sempit), tidak patah di tengah kata. `?` menampilkan bantuan lengkap di status.
-- **Panel**: di bawah ~100 kolom, tampilan dua kolom (antrean + teks, daftar + detail) ditumpuk vertikal, atau panel sekunder disembunyikan jika tingginya kurang. Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Ayat, …). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak baru.
+![Reciter](docs/screenshots/reciter.png)
+
+Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
+
+- **Minimum 40×12** — lebih kecil dari itu tampil pesan *Perbesar terminal*.
+- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail), pemutar 3 baris. **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
+- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah, pemutar 2 baris (1 baris jika terminal sangat pendek).
+- Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Arab, …); judul dipotong dengan `…` menurut lebar Unicode (termasuk Arab). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak.
+- Baris petunjuk di bawah berubah sesuai konteks; `?` membuka bantuan lengkap.
 
 | Tombol (global) | Aksi |
 | --- | --- |
-| `Spasi` | jeda / lanjut |
-| `n` / `b` | surah berikutnya / sebelumnya |
-| `←` / `→` | mundur / maju 10 detik |
+| `1`–`6` / `F1`–`F6` | Beranda, Reciter, Surah, Koleksi, Pustaka, Setelan |
+| `Tab` / `Shift+Tab` | pindah panel daftar ↔ detail (layar sempit: pindah bagian) |
+| `Ctrl+P` (atau `Ctrl+K`) | palet: cari apa saja — `>` perintah, `@` reciter, `#` surah, `:` ayat (mis. `:36:12`) |
+| `n` | layar **Sedang diputar** |
+| `q` | **laci antrean** (buka/tutup) |
+| `Spasi` | putar / jeda |
+| `<` / `>` | trek sebelumnya / berikutnya |
+| `←` / `→` (atau `,` / `.`) | mundur / maju 10 detik (`Shift`: 30 detik) |
 | `+` / `-` | volume |
-| `s` | stop |
-| `r` | ulangi surah |
-| `c` | beruntun (lanjut otomatis) |
-| `?` | bantuan pintasan (di status) |
-| `q`, `Ctrl+C` | keluar |
+| `r` | mode: **Beruntun → Ulang 1 → Mati** |
+| `s` / `S` | acak antrean berikutnya / stop |
+| `L` | bahasa antarmuka Indonesia ↔ English |
+| `?` | bantuan pintasan |
+| `Q`, `Ctrl+Q`, `Ctrl+C` | keluar |
 
-**Quranify** (seperti situs web):
+**Daftar** (Reciter, Surah, Koleksi, Pustaka):
 
 | Tombol | Aksi |
 | --- | --- |
-| `Enter` | buka / putar baris |
-| `p` | putar baris · `a` putar semua · `x` acak |
+| `↑` `↓` / `j` `k`, `PgUp` `PgDn`, `Home` `End` | pilih |
+| `Enter` | buka detail / putar baris |
+| `p` / `P` | putar baris / putar semua |
+| `x` | putar acak |
+| `a` / `A` | tambah baris / semua ke antrean |
 | `f` | favorit / hapus favorit |
-| `m` | ganti moshaf (riwayat) di halaman reciter |
-| `/` | cari (nama, negara, surah…) |
+| `m` | ganti riwayat (moshaf) di halaman reciter |
+| `/` | filter daftar ini (`Esc` menghapus filter) |
+| chip `Semua` `Grup` `Negara` `Riwayat` (`g` `o` `w`) | filter reciter |
+| `t` | baca surah (teks Arab + terjemahan) |
 | `Esc` / `Backspace` | kembali |
-| `H` `R` `S` `C` `G` `T` `F` | Beranda, Reciter, Surah, Koleksi, Grup, Cerita, Favorit |
-| `g` / `o` / `w` | filter grup / negara / riwayat |
-| `L` | bahasa antarmuka Indonesia ↔ English |
 
-Halaman reciter menampilkan riwayat dan daftar surah (Latin, Arab, arti Indonesia, jumlah ayat, Makkiyah/Madaniyah). Halaman surah menampilkan semua reciter yang punya surah itu. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
+Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/`F1`–`F6`, chip filter, atau palet `Ctrl+P`.
 
-**Qari** (MP3Quran): `/` cari, `Spasi` tandai, `l` hanya lengkap, `Enter` pilih → tab Surah, `d` unduh yang ditandai.
-**Surah**: `Enter`/`p` putar, `Spasi` tandai, `e` rentang (mis. `1,36,67-114`), `m` moshaf, `d` unduh, `t` buka teks.
-**Pemutar**: antrean + teks Arab surah yang diputar beserta terjemahan. **Katalog**: `[` `]` ganti tipe. **Teks**: `[` `]` surah, `↑↓` gulir. **Antrian**: progres unduhan, `x` hentikan. **Pengaturan**: `Enter` ubah (tersimpan otomatis), termasuk opsi tetikus.
+**Koleksi** — sub-tab `[` `]`: Koleksi · Grup · Cerita Audio · MP3Quran · Katalog. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
+**MP3Quran**: `/` cari, `l` hanya yang lengkap, `Spasi` tandai, `Enter` pilih qari → daftar surah, `e` rentang (mis. `1,36,67-114`), `m` moshaf, `p` putar, `d` unduh (yang ditandai / terpilih), `t` baca. **Katalog**: `{` `}` ganti jenis.
+**Pustaka** — sub-tab `[` `]`: Favorit & Riwayat · **Antrean** (`Enter` putar, `x`/`Delete` hapus, `K`/`J` geser naik/turun, `C` kosongkan berikutnya) · Unduhan (progres, `x` hentikan).
+**Setelan**: `Enter` ubah (tersimpan otomatis) — bahasa, tetikus, mode teks Arab (RTL), naskah, harakat, penanda ayat, folder & paralel unduhan.
+
+**Sedang diputar** (bacaan): ayat aktif disorot emas dan diikuti otomatis. Posisinya **perkiraan** (`≈`, dari panjang teks tiap ayat — audio tidak punya penanda waktu ayat). `j` `k` / `PgUp` `PgDn` gulir, `[` `]` ayat sebelumnya/berikutnya (meloncat ke perkiraan waktu jika surah itu sedang diputar), `{` `}` surah lain (teks), `t` tampilan Arab · ID · EN, `f` ikuti ayat, `Esc` kembali.
+
+![Sedang diputar](docs/screenshots/now-playing.png)
 
 ### Tetikus
 
-Tangkapan tetikus aktif secara bawaan (bisa dimatikan, lihat di bawah). Yang bisa diklik:
+Tangkapan tetikus aktif secara bawaan. Yang bisa diklik:
 
 | Klik | Aksi |
 | --- | --- |
-| Tab (F1–F8) atau logo `quranify` | pindah tab / kembali ke Beranda |
-| Baris daftar/tabel | pilih; klik lagi (atau klik ganda) membuka/memutar |
-| `[<<]` atau rempah `Beranda › …` | kembali / loncat ke Beranda |
-| `[/ Cari…]` | fokus pencarian |
-| `[Grup]` `[Negara]` `[Riwayat]` | ganti filter |
-| `[ ]` / `[*]` | tambah/hapus favorit |
-| Mini-pemutar `[<<]` `[>]`/`[||]` `[>>]` `[#]` `[R]` `[C]` `[-]` `[+]` | sebelumnya, jeda/lanjut, berikutnya, stop, ulang, beruntun, volume |
+| Tab bagian (atas/bawah) atau logo `☾ quranify` | pindah bagian / Beranda |
+| Kotak `/ Cari reciter, surah, ayat…` | buka palet |
+| Chip `ID`/`EN` | ganti bahasa |
+| Baris daftar/tabel/kartu | pilih; klik lagi (atau klik ganda) membuka/memutar |
+| Chip filter, sub-tab, chip riwayat | ganti filter / sub-tab / moshaf |
+| Tombol `▶ Putar semua` `⇄ Acak` `+ Antrean` `☆ Favorit` `‹ Kembali` `Lihat semua ›` | sesuai label |
+| Pemutar `⇄` `«` `▶`/`❚❚` `»` `↻`, volume, `≡` antrean | acak, sebelumnya, putar/jeda, berikutnya, mode ulang, volume, laci antrean |
+| Judul trek di pemutar | buka Sedang diputar |
 | Bilah progres | klik atau seret untuk loncat (seek) |
-| Roda gulir | gulir daftar atau panel teks Arab |
-| Pengaturan | klik kotak centang/pilihan untuk mengubah |
+| Antrean `↑` `↓` `✕`, chip mode | geser / hapus trek, Beruntun · Ulang 1 · Mati |
+| Ayat di layar bacaan | pilih / loncat ke ayat |
+| Roda gulir | gulir panel di bawah penunjuk |
+| Di luar laci/palet | menutupnya |
 
-Di **kebanyakan terminal**, **Shift+seret** tetap menyeleksi teks (terminal menahan peristiwa tetikus dari aplikasi). Untuk menyeleksi teks tanpa Shift, matikan tangkapan tetikus:
+Di kebanyakan terminal, **Shift+seret** tetap menyeleksi teks. Untuk menyeleksi tanpa Shift, matikan tangkapan tetikus:
 
 ```bash
 quranify --no-mouse
 QURANIFY_MOUSE=0 quranify
 ```
 
-Atau matikan **Tetikus** di tab Pengaturan (disimpan di `settings.json`).
+Atau matikan **Tetikus** di Setelan (disimpan di `settings.json`).
 
-![Reciter](docs/screenshots/reciter.png)
-![Pemutar](docs/screenshots/player.png)
+### Warna & ikon
+
+Profil warna dideteksi otomatis: **true color** (Ghostty, iTerm2, WezTerm, Kitty, Windows Terminal, `COLORTERM=truecolor`), **256 warna** (`TERM=*256color`), **16 warna** (tanpa latar, pilihan memakai video terbalik), dan **monokrom** bila `NO_COLOR` diset.
+
+- `QURANIFY_COLORS=truecolor|256|16|mono` — paksa profil.
+- `QURANIFY_ICONS=ascii` — ikon ASCII (`>` `||` `<<` …) untuk font tanpa simbol Unicode.
+
+![Palet perintah](docs/screenshots/palette.png)
+
+Layar sempit (64 kolom):
+
+![Reciter 64 kolom](docs/screenshots/narrow-reciter.png)
+![Sedang diputar 64 kolom](docs/screenshots/narrow-now-playing.png)
 
 ## Aliran Quranify — batasan
 
@@ -185,7 +215,11 @@ Kebanyakan terminal tidak melakukan bidi/shaping, jadi huruf Arab tampak terbali
 
 - `--no-harakat` / `QURANIFY_HARAKAT=0` — sembunyikan harakat.
 - `--ayah-marker ornament` / `QURANIFY_AYAH_MARKER=ornament` — penanda ﴿١﴾ (bawaan `(١)`).
-- `--no-rtl-shaping` / `QURANIFY_RTL=0` — untuk terminal dengan bidi asli (mlterm, Konsole dengan bidi, sebagian VTE).
+- **Mode RTL** (Setelan › *Teks Arab (RTL)*, `rtl_mode` di `settings.json`, atau `QURANIFY_RTL`):
+  - **Bentuk** (bawaan, `QURANIFY_RTL=1`) — quranify selalu mereshape + menyusun bidi sendiri. Cocok untuk Ghostty dan iTerm2: di layar alternatif TUI keduanya tidak menyusun bidi sendiri.
+  - **Otomatis** (`QURANIFY_RTL=auto`) — deteksi terminal: Ghostty/iTerm2/umum → dibentuk; Konsole/mlterm → bidi terminal. Paksa hasil deteksi dengan `QURANIFY_TERM_BIDI=1` (terminal punya bidi asli) atau `QURANIFY_TERM_BIDI=0`. Setelan menampilkan hasil deteksinya.
+  - **Mati** (`--no-rtl-shaping` / `QURANIFY_RTL=0`) — untuk terminal dengan bidi asli (mlterm, Konsole dengan bidi, sebagian VTE).
+- Teks berukuran ganda Kitty (OSC 66) belum dipakai (eksperimental, tidak aktif).
 
 Font yang disarankan: Noto Naskh Arabic / Noto Sans Arabic / Amiri / Scheherazade New sebagai fallback font mono (Kitty, WezTerm, iTerm2, Windows Terminal).
 

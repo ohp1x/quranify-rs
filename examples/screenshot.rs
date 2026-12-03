@@ -1,7 +1,8 @@
 //! Render layar TUI (TestBackend) ke PNG untuk dokumentasi.
 //!
-//! cargo run --example screenshot -- /tmp/quranify-rs
-//! → /tmp/quranify-rs-home.png, -reciter.png, -player.png
+//! cargo run --example screenshot -- docs/screenshots/
+//! → home.png, reciter.png, now-playing.png, palette.png (140 kolom),
+//!   narrow-reciter.png, narrow-now-playing.png (64 kolom)
 //!
 //! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
 //! Noto Sans Arabic).
@@ -12,8 +13,7 @@ use quranify::paths::Settings;
 use quranify::quranify::{catalog, resolve_reciter_offline};
 use quranify::rtl::RtlOverrides;
 use quranify::textcache;
-use quranify::tui::app::{App, Tab};
-use quranify::tui::qf::View;
+use quranify::tui::app::{App, Focus, Tab};
 use quranify::tui::ui::draw;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -194,13 +194,12 @@ fn main() {
         tmp.join("library.json"),
         None,
     );
-    let (w, h) = (150u16, 44u16);
+    let (w, h) = (140u16, 42u16);
+    let shot = |app: &mut App, w: u16, h: u16, name: &str| {
+        render(&snap(app, w, h), &fonts, &format!("{prefix}{name}.png"));
+    };
 
-    render(&snap(&mut app, w, h), &fonts, &format!("{prefix}-home.png"));
-
-    app.open_view(View::Reciter(92));
-    render(&snap(&mut app, w, h), &fonts, &format!("{prefix}-reciter.png"));
-
+    // antrean contoh (tanpa memutar audio) + teks Al-Fatihah asli
     let rec = catalog().reciter(92).unwrap();
     let res = resolve_reciter_offline(rec, Some(&[1, 2, 36, 67, 108]), None, catalog());
     app.load_playlist(res.tracks, 0);
@@ -211,14 +210,27 @@ fn main() {
         })
         .expect("teks Al-Fatihah");
     app.set_verses(1, verses);
-    app.tab = Tab::Player;
-    app.message = "▶ Yasser Al-Dosari · 1 Al-Fatihah (aliran Quranify)".into();
-    let player = snap(&mut app, w, h);
-    render(&player, &fonts, &format!("{prefix}-player.png"));
-    render(&player, &fonts, &format!("{prefix}-mouse.png"));
-    for (cw, suffix) in [(60u16, "w60"), (90, "w90"), (140, "w140")] {
-        let shot = snap(&mut app, cw, 40);
-        render(&shot, &fonts, &format!("{prefix}-{suffix}.png"));
-    }
+
+    shot(&mut app, w, h, "home");
+
+    app.set_tab(Tab::Reciter);
+    app.show_reciter(92);
+    shot(&mut app, w, h, "reciter");
+
+    app.set_tab(Tab::NowPlaying);
+    app.text.cursor = Some(1);
+    shot(&mut app, w, h, "now-playing");
+
+    app.set_tab(Tab::Surah);
+    app.open_palette("yas");
+    shot(&mut app, w, h, "palette");
+    app.overlay = quranify::tui::app::Overlay::None;
+
+    let (nw, nh) = (64u16, 30u16);
+    app.set_tab(Tab::Reciter);
+    app.set_focus(Focus::List);
+    shot(&mut app, nw, nh, "narrow-reciter");
+    app.set_tab(Tab::NowPlaying);
+    shot(&mut app, nw, nh, "narrow-now-playing");
     let _ = std::fs::remove_dir_all(&tmp);
 }

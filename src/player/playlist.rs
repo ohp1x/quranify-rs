@@ -42,6 +42,62 @@ impl Playlist {
         (self.index + 1 < self.tracks.len()).then_some(self.index + 1)
     }
 
+    /// Tambahkan trek di akhir antrean; kembalikan jumlah yang ditambahkan.
+    pub fn append(&mut self, tracks: Vec<Track>) -> usize {
+        let n = tracks.len();
+        self.tracks.extend(tracks);
+        n
+    }
+
+    /// Hapus trek `i`; indeks aktif ikut bergeser. `true` jika yang dihapus trek aktif.
+    pub fn remove(&mut self, i: usize) -> bool {
+        if i >= self.tracks.len() {
+            return false;
+        }
+        self.tracks.remove(i);
+        let was_current = i == self.index;
+        if i < self.index {
+            self.index -= 1;
+        }
+        self.index = self.index.min(self.tracks.len().saturating_sub(1));
+        was_current
+    }
+
+    /// Pindahkan trek `i` sebanyak `delta` (−1 naik, +1 turun). Kembalikan indeks baru.
+    pub fn move_item(&mut self, i: usize, delta: i32) -> Option<usize> {
+        let len = self.tracks.len();
+        if i >= len {
+            return None;
+        }
+        let j = (i as i64 + delta as i64).clamp(0, len as i64 - 1) as usize;
+        if j == i {
+            return Some(i);
+        }
+        let t = self.tracks.remove(i);
+        self.tracks.insert(j, t);
+        if self.index == i {
+            self.index = j;
+        } else if i < self.index && j >= self.index {
+            self.index -= 1;
+        } else if i > self.index && j <= self.index {
+            self.index += 1;
+        }
+        Some(j)
+    }
+
+    /// Acak urutan trek setelah trek aktif (deterministik dari `seed`).
+    pub fn shuffle_upcoming(&mut self, seed: u64) {
+        let start = (self.index + 1).min(self.tracks.len());
+        let rest = &mut self.tracks[start..];
+        let mut x = seed | 1;
+        for i in (1..rest.len()).rev() {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            rest.swap(i, (x % (i as u64 + 1)) as usize);
+        }
+    }
+
     pub fn prev_index(&self) -> Option<usize> {
         if self.tracks.is_empty() {
             None
@@ -169,5 +225,24 @@ mod tests {
         assert_eq!(p.next_index(), None);
         assert_eq!(p.prev_index(), Some(0));
         assert_eq!(Playlist::new(vec![t(1)], 9, false, true).index, 0);
+    }
+
+    #[test]
+    fn queue_edit_keeps_current() {
+        let mut p = Playlist::new(vec![t(1), t(2), t(3), t(4)], 1, false, true);
+        assert_eq!(p.append(vec![t(5)]), 1);
+        assert_eq!(p.tracks.len(), 5);
+        assert_eq!(p.move_item(3, -1), Some(2));
+        assert_eq!(p.current().unwrap().surah, 2);
+        assert_eq!(p.move_item(0, 1), Some(1));
+        assert_eq!(p.index, 0);
+        assert_eq!(p.current().unwrap().surah, 2);
+        assert!(!p.remove(4));
+        assert!(p.remove(0));
+        assert_eq!(p.tracks.len(), 3);
+        p.index = 0;
+        p.shuffle_upcoming(42);
+        assert_eq!(p.tracks.len(), 3);
+        assert_eq!(p.current().unwrap().surah, 1);
     }
 }

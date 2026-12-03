@@ -1,19 +1,21 @@
-//! Tata letak responsif: potong teks, petunjuk, tab, kolom, dan kerangka layar.
+//! Tata letak responsif: kelas lebar, kerangka layar, kolom tabel, petunjuk.
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use super::app::Tab;
-use crate::labels::{t, Lang};
+use super::app::{
+    App, Focus, Overlay, Tab, KOL_CERITA, KOL_KATALOG, KOL_MP3, PUS_DOWNLOADS, PUS_LIBRARY, PUS_QUEUE,
+};
+use crate::labels::Lang;
 
 /// Lebar minimum sebelum tampilan "perbesar terminal".
 pub const MIN_COLS: u16 = 40;
 /// Tinggi minimum sebelum tampilan "perbesar terminal".
 pub const MIN_ROWS: u16 = 12;
-/// Di bawah ini, panel dua kolom ditumpuk atau disembunyikan.
-pub const STACK_COLS: u16 = 100;
-/// Satu baris mini-pemutar jika lebar ≥ ini dan tinggi cukup.
-pub const MINI_SINGLE_COLS: u16 = 120;
+/// Mulai lebar ini: dua panel berdampingan, tab di bilah atas.
+pub const WIDE_COLS: u16 = 100;
+/// Mulai lebar ini: kelas XL (laci antrean menempel di "Sedang diputar").
+pub const XL_COLS: u16 = 140;
 
 pub fn too_small(width: u16, height: u16) -> bool {
     width < MIN_COLS || height < MIN_ROWS
@@ -57,9 +59,23 @@ pub fn truncate_ellipsis(s: &str, max: usize) -> String {
     out
 }
 
+/// Potong lalu isi spasi sampai tepat `width` sel.
+pub fn pad_to(s: &str, width: usize) -> String {
+    let mut t = truncate_ellipsis(s, width);
+    let w = display_width(&t);
+    t.extend(std::iter::repeat_n(' ', width.saturating_sub(w)));
+    t
+}
+
+/// Rata kanan dalam `width` sel (dipotong bila perlu).
+pub fn pad_left(s: &str, width: usize) -> String {
+    let t = truncate_ellipsis(s, width);
+    let w = display_width(&t);
+    format!("{}{t}", " ".repeat(width.saturating_sub(w)))
+}
+
 /// Gabungkan `parts` (prioritas: indeks kecil lebih penting) agar muat di `width`.
 /// Tidak memotong di tengah bagian; bagian berprioritas rendah dijatuhkan.
-/// Jika bahkan bagian pertama terlalu panjang, dipotong dengan `…`.
 pub fn fit_parts(parts: &[&str], width: usize, sep: &str) -> String {
     if width == 0 {
         return String::new();
@@ -86,397 +102,441 @@ pub fn fit_parts(parts: &[&str], width: usize, sep: &str) -> String {
     out.join(sep)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MiniMode {
-    /// Semua di satu baris (lebar).
-    Single,
-    /// Judul di atas, kontrol + progres di bawah.
-    Double,
+/// Kelas lebar (desain: XL ≥140, L 100–139, M 60–99, S 40–59).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WidthClass {
+    S,
+    M,
+    L,
+    XL,
 }
 
+pub fn width_class(w: u16) -> WidthClass {
+    if w >= XL_COLS {
+        WidthClass::XL
+    } else if w >= WIDE_COLS {
+        WidthClass::L
+    } else if w >= 60 {
+        WidthClass::M
+    } else {
+        WidthClass::S
+    }
+}
+
+/// Anggaran baris kerangka. Isi = sisa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chrome {
-    pub footer_h: u16,
-    pub mini_h: u16,
-    pub mini_mode: MiniMode,
+    pub top_h: u16,
+    /// Bilah pemutar: 3 (penuh), 2 (progres tipis + judul/kontrol), 1 (ringkas).
+    pub player_h: u16,
+    /// Navigasi seksi di bawah (lebar < 100).
+    pub nav_h: u16,
+    /// Baris petunjuk / toast.
+    pub hint_h: u16,
 }
 
-/// Anggaran baris untuk kaki + mini-pemutar. Sisa (min. 3) untuk isi.
-pub fn chrome(width: u16, height: u16) -> Chrome {
-    let footer_h = if height < 16 { 1 } else { 2 };
-    let want_single = width >= MINI_SINGLE_COLS && height >= 18;
-    let mut mini_inner: u16 = if want_single { 1 } else { 2 };
-    let mut mini_h = mini_inner + 2;
-    let max_mini = height.saturating_sub(1 + 3 + footer_h).max(3);
-    if mini_h > max_mini {
-        mini_h = max_mini;
-        mini_inner = mini_h.saturating_sub(2);
+impl Chrome {
+    pub fn body_h(&self, h: u16) -> u16 {
+        h.saturating_sub(self.top_h + self.player_h + self.nav_h + self.hint_h)
     }
-    let mini_mode = if mini_inner <= 1 {
-        MiniMode::Single
+}
+
+pub fn chrome(width: u16, height: u16) -> Chrome {
+    let wide = width >= WIDE_COLS;
+    let player_h = if wide && height >= 24 {
+        3
+    } else if height >= 16 {
+        2
     } else {
-        MiniMode::Double
+        1
     };
     Chrome {
-        footer_h,
-        mini_h,
-        mini_mode,
+        top_h: 1,
+        player_h,
+        nav_h: u16::from(!wide && height >= 14),
+        hint_h: u16::from(height >= 18),
     }
 }
 
-/// Apakah panel kedua (teks/detail) ditumpuk di bawah, disembunyikan, atau berdampingan.
+/// Spesifikasi kolom: lebar minimum, fleksibel?, prioritas (0 = paling penting).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaneSplit {
-    Horizontal,
-    Vertical,
-    PrimaryOnly,
+pub struct Col {
+    pub min: u16,
+    pub flex: bool,
+    pub prio: u8,
+    /// Rata kanan (angka, Arab).
+    pub right: bool,
 }
 
-pub fn pane_split(width: u16, height: u16) -> PaneSplit {
-    if width >= STACK_COLS {
-        PaneSplit::Horizontal
-    } else if height >= 16 {
-        PaneSplit::Vertical
-    } else {
-        PaneSplit::PrimaryOnly
+pub const fn col(min: u16, flex: bool, prio: u8) -> Col {
+    Col {
+        min,
+        flex,
+        prio,
+        right: false,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TabStrip {
-    pub logo: String,
-    pub tabs: Vec<(usize, String)>,
-    pub left_more: bool,
-    pub right_more: bool,
-}
-
-fn full_tab_title(i: usize, tab: Tab, lang: Lang) -> String {
-    format!("F{} {}", i + 1, t(tab.key(), lang))
-}
-
-fn short_tab_title(i: usize, tab: Tab, lang: Lang) -> String {
-    let short = match (tab, lang) {
-        (Tab::Quranify, _) => "Qf",
-        (Tab::Qari, Lang::Id) => "Qari",
-        (Tab::Qari, Lang::En) => "Rec",
-        (Tab::Surah, _) => "Sur",
-        (Tab::Player, Lang::Id) => "Putar",
-        (Tab::Player, Lang::En) => "Play",
-        (Tab::Catalog, Lang::Id) => "Kat",
-        (Tab::Catalog, Lang::En) => "Cat",
-        (Tab::Text, _) => "Teks",
-        (Tab::Queue, Lang::Id) => "Ant",
-        (Tab::Queue, Lang::En) => "Dl",
-        (Tab::Settings, Lang::Id) => "Set",
-        (Tab::Settings, Lang::En) => "Set",
-    };
-    format!("F{} {short}", i + 1)
-}
-
-fn num_tab_title(i: usize) -> String {
-    format!("F{}", i + 1)
-}
-
-fn tab_span_width(labels: &[String]) -> usize {
-    // pad kiri+kanan 1 + pembagi "│" di antara
-    labels.iter().map(|s| 2 + display_width(s)).sum::<usize>() + labels.len().saturating_sub(1)
-}
-
-/// Pilih label tab yang muat di `tabs_width` (tanpa logo), jendela di sekitar `selected`.
-pub fn tab_strip(tabs_width: u16, lang: Lang, selected: usize) -> TabStrip {
-    let n = Tab::ALL.len();
-    let selected = selected.min(n.saturating_sub(1));
-    let variants: [Vec<String>; 3] = [
-        (0..n).map(|i| full_tab_title(i, Tab::ALL[i], lang)).collect(),
-        (0..n).map(|i| short_tab_title(i, Tab::ALL[i], lang)).collect(),
-        (0..n).map(num_tab_title).collect(),
-    ];
-    let budget = tabs_width as usize;
-    let labels = variants
-        .into_iter()
-        .find(|v| tab_span_width(v) <= budget)
-        .unwrap_or_else(|| (0..n).map(num_tab_title).collect());
-
-    if tab_span_width(&labels) <= budget {
-        return TabStrip {
-            logo: String::new(), // diisi pemanggil
-            tabs: labels.into_iter().enumerate().collect(),
-            left_more: false,
-            right_more: false,
-        };
+pub const fn rcol(min: u16, flex: bool, prio: u8) -> Col {
+    Col {
+        min,
+        flex,
+        prio,
+        right: true,
     }
+}
 
-    // Jendela yang memuat tab terpilih, plus ‹/› (lebar 1) jika perlu.
-    let mut start = selected;
-    let mut end = selected + 1;
-    let mut left = start > 0;
-    let mut right = end < n;
-    let window = |s: usize, e: usize, l: bool, r: bool| -> usize {
-        let slice: Vec<String> = labels[s..e].to_vec();
-        tab_span_width(&slice) + usize::from(l) + usize::from(r)
+/// Lebar tiap kolom (0 = disembunyikan) agar muat `width` dengan jarak `gap`.
+/// Kolom berprioritas rendah dijatuhkan dulu; sisa lebar dibagi ke kolom fleksibel.
+pub fn fit_columns(cols: &[Col], width: u16, gap: u16) -> Vec<u16> {
+    let mut keep: Vec<bool> = vec![true; cols.len()];
+    let need = |keep: &[bool]| -> u16 {
+        let n = keep.iter().filter(|k| **k).count() as u16;
+        cols.iter()
+            .zip(keep)
+            .filter(|(_, k)| **k)
+            .map(|(c, _)| c.min)
+            .sum::<u16>()
+            + gap * n.saturating_sub(1)
     };
-    // Perluas ke kanan, lalu kiri, selama muat.
-    loop {
-        let mut grew = false;
-        if end < n {
-            let r = end + 1 < n;
-            if window(start, end + 1, left, r) <= budget {
-                end += 1;
-                right = end < n;
-                grew = true;
+    while need(&keep) > width {
+        let drop = cols
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| keep[*i] && c.prio > 0)
+            .max_by_key(|(i, c)| (c.prio, *i))
+            .map(|(i, _)| i);
+        match drop {
+            Some(i) => keep[i] = false,
+            None => break,
+        }
+    }
+    let mut out: Vec<u16> = cols
+        .iter()
+        .zip(&keep)
+        .map(|(c, k)| if *k { c.min } else { 0 })
+        .collect();
+    let used = need(&keep);
+    let mut extra = width.saturating_sub(used);
+    let flex: Vec<usize> = (0..cols.len()).filter(|i| keep[*i] && cols[*i].flex).collect();
+    if !flex.is_empty() {
+        let each = extra / flex.len() as u16;
+        for i in &flex {
+            out[*i] += each;
+        }
+        extra -= each * flex.len() as u16;
+        if let Some(i) = flex.first() {
+            out[*i] += extra;
+        }
+    }
+    if used > width {
+        // Tetap kebesaran (kolom wajib saja): ciutkan kolom fleksibel, lalu dari kiri.
+        let mut over = used - width;
+        let order: Vec<usize> = flex.iter().copied().chain(0..cols.len()).collect();
+        for i in order {
+            if over == 0 {
+                break;
             }
-        }
-        if start > 0 {
-            let l = start - 1 > 0;
-            if window(start - 1, end, l, right) <= budget {
-                start -= 1;
-                left = start > 0;
-                grew = true;
-            }
-        }
-        if !grew {
-            break;
+            let cut = out[i].saturating_sub(1).min(over);
+            out[i] -= cut;
+            over -= cut;
         }
     }
-    left = start > 0;
-    right = end < n;
-    // Jika jendela masih kebesaran (satu label pun panjang), potong label terpilih.
-    if window(start, end, left, right) > budget {
-        let avail = budget.saturating_sub(usize::from(left) + usize::from(right) + 2);
-        let cut = truncate_ellipsis(&labels[selected], avail.max(1));
-        return TabStrip {
-            logo: String::new(),
-            tabs: vec![(selected, cut)],
-            left_more: left,
-            right_more: right,
-        };
-    }
-    TabStrip {
-        logo: String::new(),
-        tabs: (start..end).map(|i| (i, labels[i].clone())).collect(),
-        left_more: left,
-        right_more: right,
-    }
-}
-
-pub fn logo_for_width(total_width: u16) -> &'static str {
-    if total_width >= 80 {
-        " quranify "
-    } else if total_width >= 48 {
-        " qf "
-    } else {
-        "q "
-    }
-}
-
-/// Indeks kolom yang tetap ditampilkan. `view` seperti `Browse::view.name()`.
-/// Kolom prioritas rendah (Arti, Tempat, Ayat, dll.) dijatuhkan dulu.
-pub fn visible_cols(view: &str, ncols: usize, width: u16) -> Vec<usize> {
-    let all: Vec<usize> = (0..ncols).collect();
-    if ncols == 0 {
-        return all;
-    }
-    // Daftar indeks yang boleh dijatuhkan, prioritas buang lebih dulu.
-    let drop_order: &[usize] = match (view, ncols) {
-        ("reciter", 6) | ("surahs", 6) => &[5, 4, 3], // Tempat, Ayat, Arti
-        ("reciters", 5) => &[4, 2, 3],                // Riwayat, Negara, Status
-        ("surah", 4) | ("group", 4) => &[3, 2],       // Riwayat, Negara
-        ("collection", 4) | ("reciter", 4) => &[3, 2],
-        ("qari", 6) => &[5, 4, 3],      // riwayah, 114, M
-        ("surah_tab", 7) => &[4, 5, 6], // arti, ayat, tanda
-        ("playerq", 4) => &[3],
-        ("catalog", 5) => &[4, 3, 2],
-        ("queue", 4) => &[3, 2],
-        ("settings", 3) => &[2],
-        (_, 3) => &[2, 1],
-        _ => &[],
-    };
-    let mut drop_n = 0usize;
-    if width < 120 {
-        drop_n = drop_n.max(1.min(drop_order.len()));
-    }
-    if width < 100 {
-        drop_n = drop_n.max(2.min(drop_order.len()));
-    }
-    if width < 80 {
-        drop_n = drop_order.len();
-    }
-    // Lebar sangat sempit: tetap sisakan minimal 2 kolom (atau 1).
-    let mut keep = all;
-    for &idx in drop_order.iter().take(drop_n) {
-        if keep.len() <= 2 {
-            break;
-        }
-        keep.retain(|&c| c != idx);
-    }
-    keep.sort_unstable();
-    keep
-}
-
-pub fn project_row(cells: &[String], keep: &[usize]) -> Vec<String> {
-    keep.iter()
-        .map(|&i| cells.get(i).cloned().unwrap_or_default())
-        .collect()
-}
-
-pub fn widths_for(view: &str, n: usize, total: u16) -> Vec<ratatui::layout::Constraint> {
-    use ratatui::layout::Constraint::{Length, Min};
-    if n == 0 {
-        return vec![];
-    }
-    // total sudah lebar area tabel (termasuk bingkai).
-    match (view, n) {
-        ("reciter", 6) | ("surahs", 6) => vec![
-            Length(4),
-            Length(18.min(total.saturating_sub(20) / 3).max(8)),
-            Length(14.min(total.saturating_sub(20) / 3).max(6)),
-            Min(10),
-            Length(5),
-            Length(10),
-        ],
-        ("reciter", 5) | ("surahs", 5) => vec![Length(4), Length(16), Length(12), Min(10), Length(5)],
-        ("reciter", 4) | ("surahs", 4) | ("collection", 4) => {
-            vec![Length(4), Min(12), Length(12), Min(8)]
-        }
-        ("reciter", 3) | ("surahs", 3) => vec![Length(4), Min(12), Min(8)],
-        ("reciters", 5) => vec![Length(5), Min(16), Length(12), Length(16), Min(10)],
-        ("reciters", 4) => vec![Length(5), Min(16), Length(12), Min(10)],
-        ("reciters", 3) => vec![Length(5), Min(16), Min(10)],
-        ("reciters", 2) => vec![Length(5), Min(12)],
-        ("surah", 4) | ("group", 4) => vec![Length(5), Min(16), Length(14), Min(10)],
-        ("surah", 3) | ("group", 3) => vec![Length(5), Min(16), Min(10)],
-        ("surah", 2) | ("group", 2) => vec![Length(5), Min(12)],
-        ("qari", 6) => vec![Length(1), Length(5), Min(16), Length(2), Length(3), Min(10)],
-        ("qari", 5) => vec![Length(1), Length(5), Min(16), Length(2), Length(3)],
-        ("qari", 4) => vec![Length(1), Length(5), Min(16), Length(3)],
-        ("qari", 3) => vec![Length(1), Length(5), Min(16)],
-        ("surah_tab", 7) => vec![
-            Length(1),
-            Length(4),
-            Length(16),
-            Length(12),
-            Min(12),
-            Length(5),
-            Length(2),
-        ],
-        ("surah_tab", 6) => vec![Length(1), Length(4), Length(16), Length(12), Min(12), Length(5)],
-        ("surah_tab", 5) => vec![Length(1), Length(4), Length(16), Length(12), Min(10)],
-        ("surah_tab", 4) => vec![Length(1), Length(4), Min(12), Min(8)],
-        ("playerq", 4) => vec![Length(1), Length(4), Min(10), Min(10)],
-        ("playerq", 3) => vec![Length(1), Length(4), Min(10)],
-        ("catalog", 5) => vec![Length(12), Min(16), Length(12), Length(8), Min(10)],
-        ("catalog", 4) => vec![Length(12), Min(16), Length(12), Min(8)],
-        ("catalog", 3) => vec![Length(12), Min(16), Min(8)],
-        ("queue", 4) => vec![Min(16), Length(16), Length(8), Length(5)],
-        ("queue", 3) => vec![Min(16), Length(16), Length(8)],
-        ("queue", 2) => vec![Min(16), Length(12)],
-        ("settings", 3) => vec![Length(14), Length(16), Min(10)],
-        ("settings", 2) => vec![Length(14), Min(12)],
-        (_, 3) => vec![Min(14), Length(16.min(total / 3)), Min(8)],
-        (_, 2) => vec![Min(12), Length(14.min(total / 2).max(6))],
-        _ => vec![Min(8); n],
-    }
-}
-
-fn help_word(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Id => "? bantuan",
-        Lang::En => "? help",
-    }
-}
-
-/// Petunjuk lengkap (tab + global), urutan prioritas.
-pub fn hint_parts(tab: Tab, lang: Lang) -> Vec<&'static str> {
-    let tab_parts: &[&str] = match tab {
-        Tab::Quranify => &[
-            "Enter buka",
-            "p putar",
-            "Esc kembali",
-            "/ cari",
-            "f favorit",
-            "a semua",
-            "x acak",
-            "H R S C G T F",
-            "g/o/w filter",
-            "m moshaf",
-            "L bahasa",
-        ],
-        Tab::Qari => &[
-            "Enter → Surah",
-            "↑↓ pilih",
-            "/ cari",
-            "spasi tandai",
-            "d unduh",
-            "l lengkap",
-        ],
-        Tab::Surah => &[
-            "Enter putar",
-            "spasi tandai",
-            "e rentang",
-            "m moshaf",
-            "d unduh",
-            "t teks",
-        ],
-        Tab::Player => &["Enter putar", "↑↓ antrean"],
-        Tab::Catalog => &["[ ] tipe", "Enter buka"],
-        Tab::Text => &["[ ] surah", "↑↓ gulir"],
-        Tab::Queue => &["x hentikan"],
-        Tab::Settings => &["Enter ubah"],
-    };
-    let global: &[&str] = &[
-        "spasi jeda",
-        "n/b",
-        "←/→ ±10s",
-        "+/- vol",
-        "s stop",
-        "r ulang",
-        "c beruntun",
-        "Tab",
-        "q keluar",
-        "klik tetikus",
-        "Shift+seret pilih teks",
-    ];
-    // Prioritas: aksi tab penting, keluar, kontrol pemutar, lalu sisanya.
-    let mut out = Vec::new();
-    out.extend_from_slice(tab_parts);
-    out.push("q keluar");
-    for g in global {
-        if *g != "q keluar" {
-            out.push(*g);
-        }
-    }
-    let _ = lang;
     out
 }
 
-/// Satu baris petunjuk yang muat di `width`. Sangat sempit: "? bantuan".
-pub fn footer_hints(tab: Tab, lang: Lang, width: usize) -> String {
-    let help = help_word(lang);
-    if width == 0 {
-        return String::new();
+/// Petunjuk tombol kontekstual: (tombol, aksi), urut prioritas.
+pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
+    let id = app.lang == Lang::Id;
+    let l = |a: &'static str, b: &'static str| if id { a } else { b };
+    if app.input.is_some() {
+        return vec![
+            ("Enter", l("selesai", "done")),
+            ("Esc", l("batal", "cancel")),
+            ("↑↓", l("pilih", "select")),
+        ];
     }
-    if width < 24 {
-        return truncate_ellipsis(help, width);
+    match app.overlay {
+        Overlay::Palette => {
+            return vec![
+                ("↑↓", l("pilih", "select")),
+                ("Enter", l("buka", "open")),
+                ("Esc", l("tutup", "close")),
+                (
+                    "> @ # :",
+                    l("perintah·reciter·surah·ayat", "cmd·reciter·surah·ayah"),
+                ),
+            ]
+        }
+        Overlay::Help => return vec![("Esc", l("tutup", "close")), ("↑↓", l("gulir", "scroll"))],
+        Overlay::Drawer => {
+            return vec![
+                ("Enter", l("putar", "play")),
+                ("x", l("hapus", "remove")),
+                ("K/J", l("geser", "move")),
+                ("r", l("mode", "mode")),
+                ("s", l("acak", "shuffle")),
+                ("q", l("tutup", "close")),
+            ]
+        }
+        Overlay::None => {}
     }
-    let mut parts = hint_parts(tab, lang);
-    // Sisipkan "? bantuan" di awal agar tetap ada di lebar menengah.
-    parts.insert(0, help);
-    fit_parts(&parts, width, " · ")
+    let mut v: Vec<(&'static str, &'static str)> = match app.tab {
+        Tab::Home => vec![
+            ("←↑↓→", l("pilih", "move")),
+            ("Enter", l("buka", "open")),
+            ("p", l("putar", "play")),
+            ("c", l("lanjutkan", "continue")),
+            ("a", l("+antrean", "+queue")),
+            ("f", l("favorit", "favorite")),
+        ],
+        Tab::Reciter | Tab::Surah => {
+            if app.cur_focus() == Focus::List {
+                let mut v = vec![
+                    ("↑↓", l("pilih", "move")),
+                    ("Enter", l("buka", "open")),
+                    ("/", l("filter", "filter")),
+                    ("p", l("putar", "play")),
+                ];
+                if app.tab == Tab::Reciter {
+                    v.push(("g o w", l("grup·negara·riwayat", "group·country·riwayah")));
+                } else {
+                    v.push(("t", l("baca", "read")));
+                }
+                v.push(("Tab", l("panel", "pane")));
+                v
+            } else {
+                let mut v = vec![
+                    ("Enter", l("putar", "play")),
+                    ("a", l("+antrean", "+queue")),
+                    ("P", l("putar semua", "play all")),
+                    ("x", l("acak", "shuffle")),
+                    ("f", l("favorit", "favorite")),
+                ];
+                if app.tab == Tab::Reciter {
+                    v.push(("m", l("riwayat", "riwayah")));
+                } else {
+                    v.push(("t", l("baca", "read")));
+                }
+                v.push(("Esc", l("kembali", "back")));
+                v
+            }
+        }
+        Tab::Koleksi => {
+            let mut v = vec![("[ ]", l("sub-tab", "sub-tab"))];
+            match app.kol_sub {
+                KOL_MP3 => {
+                    if app.cur_focus() == Focus::List {
+                        v.extend([
+                            ("Enter", l("pilih qari", "pick reciter")),
+                            ("/", l("cari", "search")),
+                            ("spasi", l("tandai", "mark")),
+                            ("d", l("unduh", "download")),
+                            ("l", l("lengkap", "complete")),
+                        ]);
+                    } else {
+                        v.extend([
+                            ("Enter", l("putar", "play")),
+                            ("spasi", l("tandai", "mark")),
+                            ("e", l("rentang", "range")),
+                            ("m", l("moshaf", "moshaf")),
+                            ("d", l("unduh", "download")),
+                            ("t", l("baca", "read")),
+                        ]);
+                    }
+                }
+                KOL_KATALOG => v.extend([("{ }", l("tipe", "type")), ("Enter", l("buka", "open"))]),
+                KOL_CERITA => v.extend([("Enter", l("putar", "play")), ("f", l("favorit", "favorite"))]),
+                _ => v.extend([
+                    ("Enter", l("buka", "open")),
+                    ("p", l("putar", "play")),
+                    ("a", l("+antrean", "+queue")),
+                    ("f", l("favorit", "favorite")),
+                ]),
+            }
+            v
+        }
+        Tab::Pustaka => {
+            let mut v = vec![("[ ]", l("sub-tab", "sub-tab"))];
+            match app.pus_sub {
+                PUS_LIBRARY => v.extend([
+                    ("Enter", l("buka", "open")),
+                    ("p", l("putar", "play")),
+                    ("f", l("hapus favorit", "unfavorite")),
+                ]),
+                PUS_QUEUE => v.extend([
+                    ("Enter", l("putar", "play")),
+                    ("x", l("hapus", "remove")),
+                    ("K/J", l("geser", "move")),
+                    ("C", l("kosongkan", "clear")),
+                ]),
+                PUS_DOWNLOADS => v.push(("x", l("hentikan", "stop"))),
+                _ => {}
+            }
+            v
+        }
+        Tab::Settings => vec![("↑↓", l("pilih", "move")), ("Enter", l("ubah", "change"))],
+        Tab::NowPlaying => vec![
+            ("j/k", l("gulir", "scroll")),
+            ("[ ]", l("ayat", "ayah")),
+            ("t", l("tampilan", "display")),
+            ("f", l("ikuti", "follow")),
+            ("{ }", "surah"),
+            ("Esc", l("kembali", "back")),
+        ],
+    };
+    v.extend([
+        ("spasi", l("putar/jeda", "play/pause")),
+        ("q", l("antrean", "queue")),
+        ("n", l("sedang diputar", "now playing")),
+        ("Ctrl+P", l("cari", "search")),
+        ("Q", l("keluar", "quit")),
+    ]);
+    v
 }
 
-pub fn full_help(tab: Tab, lang: Lang) -> String {
-    fit_parts(&hint_parts(tab, lang), 2000, " · ")
+/// Pilih petunjuk yang muat di `width` (tanpa "? bantuan" yang selalu di kanan).
+pub fn fit_hints(parts: &[(&'static str, &'static str)], width: usize) -> Vec<(&'static str, &'static str)> {
+    let mut used = 0usize;
+    let mut out = Vec::new();
+    for (k, a) in parts {
+        let w = display_width(k) + 1 + display_width(a) + 3;
+        if used + w > width {
+            break;
+        }
+        used += w;
+        out.push((*k, *a));
+    }
+    out
 }
 
-/// Lebar tombol mini (rapat atau longgar).
-pub fn mini_buttons_width(spaced: bool, pause: bool) -> u16 {
-    // [<<] [>] / [||] [>>] [#] [R] [C]  [-] [+]
-    let play = if pause { 4 } else { 3 }; // [||] vs [>]
-    if spaced {
-        4 + 1 + play + 1 + 4 + 1 + 3 + 1 + 3 + 1 + 3 + 2 + 3 + 1 + 3
-    } else {
-        4 + play + 4 + 3 + 3 + 3 + 3 + 3
-    }
+/// Isi lapisan bantuan: (judul grup, [(tombol, aksi)]).
+pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+    let id = lang == Lang::Id;
+    let l = |a: &'static str, b: &'static str| if id { a } else { b };
+    vec![
+        (
+            l("Navigasi", "Navigation"),
+            vec![
+                (
+                    "1–6 / F1–F6",
+                    l(
+                        "Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan",
+                        "Home · Reciter · Surah · Collections · Library · Settings",
+                    ),
+                ),
+                ("n", l("Sedang diputar (bacaan)", "Now playing (reading)")),
+                ("q", l("Laci antrean", "Queue drawer")),
+                (
+                    "Ctrl+P",
+                    l(
+                        "Palet: cari apa saja (> perintah, @ reciter, # surah, : ayat)",
+                        "Palette: search anything (> cmd, @ reciter, # surah, : ayah)",
+                    ),
+                ),
+                ("/", l("Filter daftar ini", "Filter this list")),
+                ("Tab / Shift+Tab", l("Pindah panel", "Switch pane")),
+                ("Enter / Esc", l("Buka / kembali", "Open / back")),
+                (
+                    "[ ]",
+                    l("Sub-tab (Koleksi, Pustaka)", "Sub-tab (Collections, Library)"),
+                ),
+                ("L", l("Bahasa Indonesia ↔ English", "Indonesian ↔ English")),
+                ("?", l("Bantuan ini", "This help")),
+                ("Q / Ctrl+Q / Ctrl+C", l("Keluar", "Quit")),
+            ],
+        ),
+        (
+            l("Pemutaran", "Playback"),
+            vec![
+                (l("Spasi", "Space"), l("Putar / jeda", "Play / pause")),
+                (
+                    "← →",
+                    l("Mundur / maju 10 dtk (Shift: 30)", "Seek −/+10 s (Shift: 30)"),
+                ),
+                (", .", l("Mundur / maju 10 dtk", "Seek −/+10 s")),
+                ("< >", l("Trek sebelumnya / berikutnya", "Previous / next track")),
+                ("+ −", "Volume"),
+                (
+                    "r",
+                    l(
+                        "Mode: Beruntun → Ulang 1 → Mati",
+                        "Mode: Continuous → Repeat 1 → Off",
+                    ),
+                ),
+                ("s", l("Acak antrean berikutnya", "Shuffle upcoming")),
+                ("S", "Stop"),
+            ],
+        ),
+        (
+            l("Daftar", "Lists"),
+            vec![
+                ("p / P", l("Putar / putar semua", "Play / play all")),
+                ("a / A", l("Tambah ke antrean / semua", "Add to queue / all")),
+                ("x", l("Putar acak", "Shuffle play")),
+                ("f", l("Favorit", "Favorite")),
+                ("m", l("Ganti riwayat (reciter)", "Switch riwayah (reciter)")),
+                (
+                    "g o w",
+                    l(
+                        "Filter grup / negara / riwayat",
+                        "Filter group / country / riwayah",
+                    ),
+                ),
+                ("t", l("Baca surah", "Read surah")),
+                (
+                    "d e",
+                    l(
+                        "MP3Quran: unduh / rentang surah",
+                        "MP3Quran: download / surah range",
+                    ),
+                ),
+            ],
+        ),
+        (
+            l("Sedang diputar", "Now playing"),
+            vec![
+                ("j k PgUp PgDn", l("Gulir bacaan", "Scroll reading")),
+                (
+                    "[ ]",
+                    l(
+                        "Ayat sebelumnya / berikutnya (loncat perkiraan)",
+                        "Previous / next ayah (estimated seek)",
+                    ),
+                ),
+                ("{ }", l("Surah lain (teks)", "Other surah (text)")),
+                ("t", l("Tampilan: Arab · ID · EN", "Display: Arabic · ID · EN")),
+                (
+                    "f",
+                    l(
+                        "Ikuti ayat aktif (≈ perkiraan)",
+                        "Follow active ayah (≈ estimate)",
+                    ),
+                ),
+            ],
+        ),
+        (
+            l("Tetikus", "Mouse"),
+            vec![
+                (
+                    l("Klik", "Click"),
+                    l(
+                        "Pilih; klik lagi / ganda untuk buka/putar",
+                        "Select; click again / double to open/play",
+                    ),
+                ),
+                (
+                    l("Roda", "Wheel"),
+                    l("Gulir panel di bawah penunjuk", "Scroll pane under pointer"),
+                ),
+                (l("Seret progres", "Drag progress"), l("Loncat (seek)", "Seek")),
+                (
+                    "Shift+seret",
+                    l("Pilih teks (terminal)", "Select text (terminal)"),
+                ),
+            ],
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -493,66 +553,60 @@ mod tests {
         let ar = "بِسْمِ اللَّهِ";
         let t = truncate_ellipsis(ar, 4);
         assert!(display_width(&t) <= 4);
-        assert!(t.ends_with('…') || display_width(ar) <= 4);
+        assert_eq!(display_width(&pad_to("ab", 5)), 5);
+        assert_eq!(pad_left("ab", 4), "  ab");
     }
 
     #[test]
-    fn fit_parts_drops_low_priority_not_mid_token() {
-        let parts = ["aaa", "bbbb", "ccccc"];
-        assert_eq!(fit_parts(&parts, 11, " · "), "aaa · bbbb");
-        assert_eq!(fit_parts(&parts, 3, " · "), "aaa");
-        assert_eq!(fit_parts(&parts, 2, " · "), "a…");
-        let h = footer_hints(Tab::Quranify, Lang::Id, 20);
-        assert!(display_width(&h) <= 20);
-        assert!(!h.contains("Shift+seret pilih teks"), "{h}");
-        let narrow = footer_hints(Tab::Quranify, Lang::Id, 12);
-        assert_eq!(narrow, "? bantuan");
-        let wide = footer_hints(Tab::Player, Lang::Id, 160);
-        assert!(wide.contains("q keluar"));
-        assert!(display_width(&wide) <= 160);
+    fn fit_parts_drops_low_priority() {
+        assert_eq!(fit_parts(&["a", "bb", "ccc"], 6, " "), "a bb");
+        assert_eq!(fit_parts(&["toolong"], 4, " "), "too…");
     }
 
     #[test]
-    fn chrome_keeps_body_and_changes_with_size() {
-        assert!(too_small(39, 12));
-        assert!(too_small(40, 11));
-        assert!(!too_small(40, 12));
+    fn chrome_breakpoints() {
+        let c = chrome(140, 42);
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (3, 0, 1));
+        let c = chrome(64, 30);
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (2, 1, 1));
         let c = chrome(40, 12);
-        assert_eq!(c.footer_h, 1);
-        assert_eq!(c.mini_mode, MiniMode::Double);
-        assert!(c.mini_h <= 4);
-        assert!(1 + 3 + c.mini_h + c.footer_h <= 12);
-        let w = chrome(140, 40);
-        assert_eq!(w.mini_mode, MiniMode::Single);
-        assert_eq!(w.footer_h, 2);
-        assert_eq!(w.mini_h, 3);
-        assert_eq!(pane_split(100, 24), PaneSplit::Horizontal);
-        assert_eq!(pane_split(99, 24), PaneSplit::Vertical);
-        assert_eq!(pane_split(80, 14), PaneSplit::PrimaryOnly);
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (1, 0, 0));
+        assert!(c.body_h(12) >= 8);
+        let c = chrome(100, 20);
+        assert_eq!(c.player_h, 2);
+        assert_eq!(width_class(140), WidthClass::XL);
+        assert_eq!(width_class(120), WidthClass::L);
+        assert_eq!(width_class(64), WidthClass::M);
+        assert_eq!(width_class(40), WidthClass::S);
     }
 
     #[test]
-    fn tabs_compact_and_window() {
-        let full = tab_strip(160, Lang::Id, 0);
-        assert_eq!(full.tabs.len(), 8);
-        assert!(full.tabs[0].1.contains("Quranify"));
-        let mid = tab_strip(70, Lang::Id, 0);
-        assert!(mid.tabs.iter().all(|(_, s)| display_width(s) <= 12));
-        assert_eq!(mid.tabs.len(), 8);
-        let tiny = tab_strip(20, Lang::Id, 3);
-        assert!(tiny.tabs.iter().any(|(i, _)| *i == 3));
-        assert!(tab_span_width(&tiny.tabs.iter().map(|(_, s)| s.clone()).collect::<Vec<_>>()) <= 20 + 4);
+    fn columns_drop_by_priority_and_fill() {
+        let cols = [
+            col(4, false, 0),
+            col(10, true, 0),
+            rcol(8, false, 1),
+            col(10, true, 2),
+            col(5, false, 3),
+        ];
+        let w = fit_columns(&cols, 60, 1);
+        assert_eq!(w.iter().filter(|x| **x > 0).count(), 5);
+        assert_eq!(w.iter().sum::<u16>() + 4, 60);
+        let w = fit_columns(&cols, 30, 1);
+        assert_eq!(w[4], 0);
+        assert_eq!(w[3], 0);
+        assert!(w[2] > 0);
+        assert!(w.iter().sum::<u16>() <= 30);
+        let w = fit_columns(&cols, 10, 1);
+        assert_eq!(w[2], 0);
+        assert!(w.iter().sum::<u16>() <= 10);
     }
 
     #[test]
-    fn columns_drop_arti_ayat_tempat() {
-        let all = visible_cols("reciter", 6, 140);
-        assert_eq!(all, vec![0, 1, 2, 3, 4, 5]);
-        let m = visible_cols("reciter", 6, 110);
-        assert!(!m.contains(&5), "Tempat jatuh lebih dulu: {m:?}");
-        let n = visible_cols("reciter", 6, 90);
-        assert!(!n.contains(&5) && !n.contains(&4));
-        let s = visible_cols("reciter", 6, 60);
-        assert_eq!(s, vec![0, 1, 2]); // # Latin Arab
+    fn hints_fit() {
+        let parts = [("Enter", "buka"), ("p", "putar"), ("Q", "keluar")];
+        assert_eq!(fit_hints(&parts, 12).len(), 0);
+        assert_eq!(fit_hints(&parts, 14).len(), 1);
+        assert_eq!(fit_hints(&parts, 100).len(), 3);
     }
 }

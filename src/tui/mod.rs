@@ -1,10 +1,15 @@
-//! TUI ratatui: jelajah ala quranify.pro + tab MP3Quran/teks/unduhan.
+//! TUI ratatui: desain "Malam Madinah" — enam bagian (Beranda, Reciter, Surah,
+//! Koleksi, Pustaka, Setelan), layar Sedang diputar, laci antrean, dan palet Ctrl+P.
 
 pub mod app;
+mod input;
 pub mod layout;
 pub mod mouse;
+pub mod palette;
 pub mod qf;
+pub mod theme;
 pub mod ui;
+mod ui2;
 
 use std::io;
 use std::time::Duration;
@@ -65,6 +70,7 @@ pub fn run(overrides: RtlOverrides, mouse: bool) -> i32 {
             return 1;
         }
     };
+    theme::init_from_env();
     let mut app = App::new(
         Settings::load(),
         overrides,

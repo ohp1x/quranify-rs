@@ -6,8 +6,11 @@
 //! menurut lebar setelah shaping, lalu me-reshape dan menata ulang tiap baris
 //! (unicode-bidi) dengan harakat tetap menempel pada huruf dasarnya.
 //!
-//! Shaping bisa dimatikan untuk terminal yang sudah mendukung bidi asli
-//! (`--no-rtl-shaping` atau `QURANIFY_RTL=0`).
+//! Mode ([`RtlMode`]): **Bentuk** (bawaan), **Otomatis** (deteksi terminal —
+//! Ghostty/iTerm2/umum tetap dibentuk karena layar alternatif tidak menyusun
+//! bidi; Konsole/mlterm memakai bidi terminal; `QURANIFY_TERM_BIDI=1/0` memaksa),
+//! dan **Mati** untuk terminal yang sudah mendukung bidi asli
+//! (`--no-rtl-shaping` atau `QURANIFY_RTL=0`; `QURANIFY_RTL=auto` = Otomatis).
 
 use std::sync::{OnceLock, RwLock};
 
@@ -79,10 +82,92 @@ impl MarkerStyle {
     }
 }
 
+/// Mode RTL: aplikasi membentuk sendiri (bawaan), otomatis menurut terminal, atau mati.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RtlMode {
+    /// Reshape + bidi oleh aplikasi (aman untuk Ghostty, iTerm2, Kitty, …).
+    #[default]
+    Shape,
+    /// Matikan shaping hanya jika terminal diketahui menangani bidi sendiri.
+    Auto,
+    /// Kirim teks logis apa adanya (terminal dengan bidi asli).
+    Off,
+}
+
+impl RtlMode {
+    pub fn parse(raw: &str) -> Option<RtlMode> {
+        match raw.trim().to_lowercase().as_str() {
+            "shape" | "bentuk" | "on" | "1" | "true" | "yes" | "ya" | "aktif" => Some(RtlMode::Shape),
+            "auto" | "otomatis" => Some(RtlMode::Auto),
+            "off" | "0" | "false" | "no" | "tidak" | "mati" | "native" | "asli" => Some(RtlMode::Off),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RtlMode::Shape => "shape",
+            RtlMode::Auto => "auto",
+            RtlMode::Off => "off",
+        }
+    }
+    pub fn next(self) -> RtlMode {
+        match self {
+            RtlMode::Shape => RtlMode::Auto,
+            RtlMode::Auto => RtlMode::Off,
+            RtlMode::Off => RtlMode::Shape,
+        }
+    }
+    /// Mode dari pengaturan: `rtl_mode` jika diisi, selain itu `rtl_shaping` lama.
+    pub fn from_settings(settings: &Settings) -> RtlMode {
+        RtlMode::parse(&settings.rtl_mode).unwrap_or(if settings.rtl_shaping {
+            RtlMode::Shape
+        } else {
+            RtlMode::Off
+        })
+    }
+}
+
+/// Terminal yang menangani bidi + penyambungan huruf Arab sendiri di layar alternatif.
+///
+/// Sengaja konservatif: Ghostty (belum ada bidi) dan iTerm2 (RTL eksperimental,
+/// tidak berlaku di layar alternatif) tetap dibentuk aplikasi. `QURANIFY_TERM_BIDI=1/0`
+/// memaksa hasilnya.
+pub fn terminal_native_bidi(env: &dyn Fn(&str) -> Option<String>) -> (bool, &'static str) {
+    if let Some(v) = env("QURANIFY_TERM_BIDI").filter(|v| !v.trim().is_empty()) {
+        return if env_flag(&v) {
+            (true, "QURANIFY_TERM_BIDI=1")
+        } else {
+            (false, "QURANIFY_TERM_BIDI=0")
+        };
+    }
+    if env("MLTERM").is_some_and(|v| !v.is_empty()) {
+        return (true, "mlterm");
+    }
+    if env("KONSOLE_VERSION").is_some_and(|v| !v.is_empty()) {
+        return (true, "Konsole");
+    }
+    let prog = env("TERM_PROGRAM").unwrap_or_default().to_lowercase();
+    let term = env("TERM").unwrap_or_default().to_lowercase();
+    if prog.contains("ghostty") || term.contains("ghostty") {
+        return (false, "Ghostty");
+    }
+    if prog.contains("iterm") {
+        return (false, "iTerm2");
+    }
+    if prog.contains("wezterm") {
+        return (false, "WezTerm");
+    }
+    if term.contains("kitty") {
+        return (false, "kitty");
+    }
+    (false, "terminal umum")
+}
+
 /// Opsi tampilan Arab yang berlaku.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RtlOptions {
     pub shaping: bool,
+    pub mode: RtlMode,
     pub script: Script,
     pub harakat: bool,
     pub marker: MarkerStyle,
@@ -92,6 +177,7 @@ impl Default for RtlOptions {
     fn default() -> Self {
         Self {
             shaping: true,
+            mode: RtlMode::Shape,
             script: Script::Simple,
             harakat: true,
             marker: MarkerStyle::Paren,
@@ -122,11 +208,19 @@ impl RtlOptions {
         env: &dyn Fn(&str) -> Option<String>,
         settings: &Settings,
     ) -> RtlOptions {
-        let shaping = cli.shaping.unwrap_or_else(|| {
-            env("QURANIFY_RTL")
-                .map(|v| env_flag(&v))
-                .unwrap_or(settings.rtl_shaping)
-        });
+        let mode = match cli.shaping {
+            Some(true) => RtlMode::Shape,
+            Some(false) => RtlMode::Off,
+            None => env("QURANIFY_RTL")
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| RtlMode::parse(&v).unwrap_or(RtlMode::Shape))
+                .unwrap_or_else(|| RtlMode::from_settings(settings)),
+        };
+        let shaping = match mode {
+            RtlMode::Shape => true,
+            RtlMode::Off => false,
+            RtlMode::Auto => !terminal_native_bidi(env).0,
+        };
         let script = cli.script.unwrap_or_else(|| {
             env("QURANIFY_ARABIC_SCRIPT")
                 .filter(|v| !v.trim().is_empty())
@@ -146,6 +240,7 @@ impl RtlOptions {
         });
         RtlOptions {
             shaping,
+            mode,
             script,
             harakat,
             marker,
@@ -532,6 +627,60 @@ mod tests {
             },
             surah: None,
         }
+    }
+
+    #[test]
+    fn rtl_mode_auto_follows_terminal() {
+        let mut st = Settings::default();
+        let env_of = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| pairs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_string())
+        };
+        // bawaan: shape
+        let o = RtlOptions::resolve(&RtlOverrides::default(), &env_of(&[]), &st);
+        assert_eq!(o.mode, RtlMode::Shape);
+        assert!(o.shaping);
+        st.rtl_mode = "auto".into();
+        for prog in [
+            &[("TERM_PROGRAM", "ghostty")][..],
+            &[("TERM_PROGRAM", "iTerm.app")][..],
+        ] {
+            let pairs: &'static [(&'static str, &'static str)] = prog;
+            let o = RtlOptions::resolve(&RtlOverrides::default(), &env_of(pairs), &st);
+            assert_eq!(o.mode, RtlMode::Auto);
+            assert!(o.shaping, "Ghostty/iTerm2 tetap dibentuk aplikasi");
+        }
+        let o = RtlOptions::resolve(
+            &RtlOverrides::default(),
+            &env_of(&[("KONSOLE_VERSION", "230804")]),
+            &st,
+        );
+        assert!(!o.shaping);
+        let o = RtlOptions::resolve(
+            &RtlOverrides::default(),
+            &env_of(&[("QURANIFY_TERM_BIDI", "1")]),
+            &st,
+        );
+        assert!(!o.shaping);
+        // QURANIFY_RTL=auto dan CLI --no-rtl-shaping
+        st.rtl_mode.clear();
+        let o = RtlOptions::resolve(
+            &RtlOverrides::default(),
+            &env_of(&[("QURANIFY_RTL", "auto"), ("MLTERM", "3.9")]),
+            &st,
+        );
+        assert_eq!(o.mode, RtlMode::Auto);
+        assert!(!o.shaping);
+        let cli = RtlOverrides {
+            shaping: Some(false),
+            ..RtlOverrides::default()
+        };
+        let o = RtlOptions::resolve(&cli, &env_of(&[]), &st);
+        assert_eq!(o.mode, RtlMode::Off);
+        // rtl_shaping lama tetap dihormati
+        st.rtl_shaping = false;
+        assert_eq!(RtlMode::from_settings(&st), RtlMode::Off);
+        assert_eq!(RtlMode::Shape.next(), RtlMode::Auto);
+        assert_eq!(RtlMode::parse("otomatis"), Some(RtlMode::Auto));
     }
 
     #[test]
