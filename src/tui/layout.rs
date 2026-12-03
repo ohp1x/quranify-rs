@@ -127,7 +127,8 @@ pub fn width_class(w: u16) -> WidthClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chrome {
     pub top_h: u16,
-    /// Bilah pemutar: 4 (kartu penuh, lebar ≥ 100), 3 (kartu ringkas), 1 (tanpa bingkai).
+    /// Bilah pemutar: 6 (kartu penuh, tinggi ≥ 24), 5 (kartu ringkas, tinggi 16–23),
+    /// 1 (satu baris tanpa bingkai, tinggi < 16).
     pub player_h: u16,
     /// Navigasi seksi di bawah (lebar < 100).
     pub nav_h: u16,
@@ -145,10 +146,10 @@ pub fn chrome(width: u16, height: u16) -> Chrome {
     let wide = width >= WIDE_COLS;
     let player_h = if height < 16 {
         1
-    } else if wide && height >= 24 {
-        4
+    } else if height < 24 {
+        5
     } else {
-        3
+        6
     };
     Chrome {
         top_h: 1,
@@ -581,14 +582,16 @@ mod tests {
     #[test]
     fn chrome_breakpoints() {
         let c = chrome(140, 42);
-        assert_eq!((c.player_h, c.nav_h, c.hint_h), (4, 0, 1));
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (6, 0, 1));
         let c = chrome(64, 30);
-        assert_eq!((c.player_h, c.nav_h, c.hint_h), (3, 1, 1));
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (6, 1, 1));
         let c = chrome(40, 12);
         assert_eq!((c.player_h, c.nav_h, c.hint_h), (1, 0, 0));
         assert!(c.body_h(12) >= 8);
         let c = chrome(100, 20);
-        assert_eq!(c.player_h, 3);
+        assert_eq!(c.player_h, 5);
+        let c = chrome(100, 15);
+        assert_eq!(c.player_h, 1);
         assert_eq!(width_class(140), WidthClass::XL);
         assert_eq!(width_class(120), WidthClass::L);
         assert_eq!(width_class(64), WidthClass::M);

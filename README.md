@@ -104,8 +104,9 @@ Desain **"Malam Madinah"** (hijau-emas di latar gelap). Enam bagian: **Beranda �
 Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
 
 - **Minimum 40×12** — lebih kecil dari itu tampil pesan *Perbesar terminal*.
-- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail), pemutar 4 baris. **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
-- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah, pemutar 3 baris (1 baris tanpa bingkai jika tinggi terminal < 16).
+- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail). **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
+- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah.
+- **Tinggi** menentukan pemutar: kartu **6 baris** (tinggi ≥ 24), kartu ringkas **5 baris** (16–23), **1 baris** tanpa bingkai (< 16).
 - Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Arab, …); judul dipotong dengan `…` menurut lebar Unicode (termasuk Arab). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak.
 - Baris petunjuk di bawah berubah sesuai konteks; `?` membuka bantuan lengkap.
 
@@ -154,18 +155,22 @@ Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/
 
 ### Bilah pemutar
 
-Kartu berbingkai bulat di bawah layar. Identitas dan waktu ditanam di garis bingkai, sehingga isi cukup **4 baris** (≥ 100 kolom) atau **3 baris** (< 100 kolom):
+Kartu berbingkai bulat ("pulau kontrol") di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
 
-- **Bingkai atas**: `♪ 1 Al-Fatihah` · nama Arab · reciter · riwayat · lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) · `≈ ayat 2/7` · `≡ 5` antrean. Item kurang penting dipendekkan/dijatuhkan bila sempit.
-- **4 baris**: progres penuh lebar (presisi sub-sel), lalu kluster di tengah `⇄` `‹‹` `❚❚`/`▶` `››` `↻` · volume · chip `Beruntun` `1.0×` `tidur`; waktu berjalan dan sisa di bingkai bawah.
-- **3 baris**: waktu + progres + `‹‹` `❚❚` `››` + volume dalam satu baris; lencana pindah ke bingkai bawah bila tidak muat. Tanpa chip.
-- **Keadaan**: memutar, jeda (`· jeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `memuat aliran…`), diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
+- **Judul bingkai** (aksen): `▶ Sedang diputar` · `❚❚ Dijeda` · `◌ Memuat` · `✕ Galat` · `Siap`; pada kartu sempit (< 52 kolom) `▶ Diputar` / `❚❚ Jeda`.
+- **6 baris** (tinggi ≥ 24): (1) identitas `1 Al-Fatihah` + nama Arab di kiri, chip `Beruntun` `1.0×` `tidur` dan volume di kanan; (2) transport `⇄` `‹‹` `❚❚`/`▶` `››` `↻` **tepat di tengah kartu**; (3) progres penuh lebar (sub-sel) dengan waktu berlebar tetap (`0:21` … `−0:34`); (4) meta (arti · tempat · jumlah ayat · `≈ ayat 4/7` · reciter · riwayat), lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) dan posisi antrean `≡ 1/5`.
+- **Runtuh**: 100 kolom sama; 64 kolom tanpa chip, volume tanpa jalur, meta pendek, lencana `☁ aliran`; 40 kolom transport ringkas `‹‹` `❚❚` `››`, tanpa volume, lencana pendek + `≡ 1/5`. Bagian meta berprioritas rendah dijatuhkan utuh, tidak dipotong di tengah.
+- **5 baris** (tinggi 16–23): identitas + lencana pendek + antrean; transport di tengah (volume/chip di kanan bila longgar); progres. **1 baris** (< 16): judul, transport ringkas, antrean.
+- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap/diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
 - Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
 
 Warna bilah lewat token tema semantik (`bar.*`, `pill.*`, `progress.*`, `badge.*`); saat ini hanya tema bawaan **Malam Madinah** (dengan cadangan 256/16 warna dan `NO_COLOR`). Berkas tema belum didukung.
 
 ![Bilah pemutar 140 kolom](docs/screenshots/player-bar-140.png)
 ![Bilah pemutar 64 kolom](docs/screenshots/player-bar-64.png)
+![Bilah pemutar 100 kolom](docs/screenshots/player-bar-100.png)
+![Bilah pemutar 40 kolom](docs/screenshots/player-bar-40.png)
+![Kartu ringkas 5 baris](docs/screenshots/player-bar-compact.png)
 ![Keadaan bilah pemutar](docs/screenshots/player-bar-states.png)
 
 **Sedang diputar** (bacaan): ayat aktif disorot emas dan diikuti otomatis. Posisinya **perkiraan** (`≈`, dari panjang teks tiap ayat — audio tidak punya penanda waktu ayat). `j` `k` / `PgUp` `PgDn` gulir, `[` `]` ayat sebelumnya/berikutnya (meloncat ke perkiraan waktu jika surah itu sedang diputar), `{` `}` surah lain (teks), `t` tampilan Arab · ID · EN, `f` ikuti ayat, `Esc` kembali.
@@ -185,10 +190,10 @@ Tangkapan tetikus aktif secara bawaan. Yang bisa diklik:
 | Chip filter, sub-tab, chip riwayat | ganti filter / sub-tab / moshaf |
 | Tombol `▶ Putar semua` `⇄ Acak` `+ Antrean` `☆ Favorit` `‹ Kembali` `Lihat semua ›` | sesuai label |
 | Pemutar `⇄` `‹‹` `▶`/`❚❚` `››` `↻`, `≡` antrean | acak, sebelumnya, putar/jeda, berikutnya, mode ulang, laci antrean |
-| Volume: `−`, segmen, angka/`bisu` (`⨯`) | turunkan, set tingkat, bisu/suarakan |
+| Volume: `−`, jalur, angka/`bisu` (`⨯`) | turunkan, set tingkat, bisu/suarakan |
 | Chip `Beruntun` / `1.0×` / `tidur` | mode ulang, kecepatan, timer tidur |
 | Pil `coba lagi` (saat galat) | deteksi ulang pemutar lalu putar lagi |
-| Judul trek di pemutar | buka Sedang diputar |
+| Judul status di bingkai atau identitas trek di pemutar | buka Sedang diputar |
 | Bilah progres | klik atau seret untuk loncat (seek) |
 | Antrean `↑` `↓` `✕`, chip mode | geser / hapus trek, Beruntun · Ulang 1 · Mati |
 | Ayat di layar bacaan | pilih / loncat ke ayat |

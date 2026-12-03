@@ -160,12 +160,16 @@ fn chrome_follows_breakpoints() {
     assert_eq!(width_class(64), WidthClass::M);
     assert_eq!(width_class(100), WidthClass::L);
     assert_eq!(width_class(140), WidthClass::XL);
-    // lebar: pemutar 3 baris, tanpa nav bawah (tab di atas)
+    // tinggi ≥ 24: kartu 6 baris (juga di lebar sempit), tanpa nav bawah pada lebar
     let c = layout::chrome(140, 42);
-    assert_eq!((c.player_h, c.nav_h, c.hint_h), (4, 0, 1));
-    // sempit: pemutar 2 baris + nav bawah
+    assert_eq!((c.player_h, c.nav_h, c.hint_h), (6, 0, 1));
     let c = layout::chrome(64, 24);
-    assert_eq!((c.player_h, c.nav_h), (3, 1));
+    assert_eq!((c.player_h, c.nav_h), (6, 1));
+    // 16–23 baris: kartu ringkas 5 baris
+    let c = layout::chrome(64, 20);
+    assert_eq!(c.player_h, 5);
+    let c = layout::chrome(140, 16);
+    assert_eq!(c.player_h, 5);
     // sangat pendek: pemutar 1 baris, tanpa petunjuk
     let c = layout::chrome(80, 12);
     assert_eq!((c.player_h, c.hint_h), (1, 0));

@@ -4,7 +4,8 @@
 //! → home.png, reciter.png, now-playing.png, palette.png (140 kolom),
 //!   narrow-reciter.png, narrow-now-playing.png (64 kolom),
 //!   player-bar-140.png, player-bar-100.png, player-bar-64.png, player-bar-40.png
-//!   (hanya bilah pemutar), player-bar-states.png (keadaan bilah, 140 kolom)
+//!   (hanya bilah pemutar), player-bar-compact.png (kartu 5 baris, tinggi 20),
+//!   player-bar-states.png (keadaan bilah, 140 kolom)
 //!
 //! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
 //! Noto Sans Arabic).
@@ -284,6 +285,31 @@ fn main() {
             &format!("{prefix}player-bar-{bw}.png"),
         );
     }
+
+    // kartu ringkas 5 baris (tinggi 16–23)
+    let compact: Vec<(Buffer, u16, u16)> = [(140u16, 20u16), (64, 20)]
+        .iter()
+        .map(|(cw, ch)| {
+            let b = snap(&mut app, *cw, *ch);
+            let c = chrome(*cw, *ch);
+            (b, (c.top_h + c.body_h(*ch)).saturating_sub(1), c.player_h + 1)
+        })
+        .collect();
+    let mut cbuf = Buffer::empty(Rect::new(0, 0, 140, compact.iter().map(|p| p.2).sum::<u16>() + 1));
+    cbuf.set_style(
+        cbuf.area,
+        ratatui::style::Style::default().bg(Color::Rgb(0x0e, 0x14, 0x11)),
+    );
+    let mut oy = 0;
+    for (b, y0, n) in &compact {
+        for dy in 0..*n {
+            for x in 0..b.area.width {
+                cbuf[(x, oy + dy)] = b[(x, y0 + dy)].clone();
+            }
+        }
+        oy += n + 1;
+    }
+    render(&cbuf, &fonts, &format!("{prefix}player-bar-compact.png"));
 
     // keadaan bilah pada 140 kolom
     let c = chrome(w, h);

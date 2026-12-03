@@ -1,9 +1,22 @@
-//! Bilah pemutar bawah "gaya 1": kartu berbingkai bulat dengan identitas dan
-//! waktu di garis bingkai, progres sub-sel penuh lebar, kluster kontrol di tengah.
+//! Bilah pemutar bawah — kartu "pulau kontrol" (varian E) di dalam bingkai
+//! bulat gaya 1 dengan judul status di garis atas.
 //!
-//! Tinggi (lihat `layout::chrome`): 4 baris pada lebar ≥ 100, 3 baris di bawahnya,
-//! 1 baris tanpa bingkai pada jendela pendek. Semua warna lewat token
-//! [`theme::Theme`] (`bar.*`, `pill.*`, `progress.*`, `badge.*`).
+//! ```text
+//! ╭─ ▶ Sedang diputar ─────────────────────────────────────────╮
+//! │  1 Al-Fatihah  الفاتحة          Beruntun  1.0×  tidur  − ▓▓░ 75 │
+//! │                      ⇄   ‹‹   ❚❚   ››   ↻                       │
+//! │    0:21 ▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  −0:34   │
+//! │  Pembukaan · Mekah · 7 ayat · ≈ ayat 4/7 · Yasser   ☁ aliran  ≡ 1/5 │
+//! ╰─────────────────────────────────────────────────────────────╯
+//! ```
+//!
+//! Tinggi (lihat `layout::chrome`): 6 baris (2 bingkai + 4 isi) pada tinggi ≥ 24,
+//! 5 baris (3 isi: identitas, kontrol, progres) pada 16–23, dan 1 baris tanpa
+//! bingkai di bawah 16. Padding 2 kolom di dalam bingkai; transport selalu
+//! di tengah kartu; progres penuh lebar dengan waktu berlebar tetap; detail
+//! (meta, lencana aliran, posisi antrean) tetap di dalam kartu — bingkai hanya
+//! memuat judul status pendek. Semua warna lewat token [`theme::Theme`]
+//! (`bar.*`, `pill.*`, `progress.*`, `badge.*`).
 
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -13,12 +26,14 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use super::app::{App, RepeatMode};
-use super::layout::display_width;
+use super::layout::{display_width, truncate_ellipsis};
 use super::mouse::{Ctrl, Hit, Hits};
 use super::theme::{self, icon, swatch_style, Icon, Swatch, Theme};
 use super::ui::{put, tr, track_title};
+use crate::labels::t as lbl;
 use crate::player::engine::PlayState;
 use crate::player::sources::Origin;
+use crate::quranify::catalog;
 
 /// Glif sub-sel progres: indeks = perdelapan sel terisi.
 const SUB: [&str; 9] = [" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"];
@@ -186,15 +201,9 @@ fn pill(
 
 // ---------- progres ----------
 
-fn progress(
-    buf: &mut Buffer,
-    x: u16,
-    y: u16,
-    width: u16,
-    ratio: Option<f64>,
-    loading: bool,
-    hits: &mut Hits,
-) {
+/// Jalur sub-sel (progres dan volume memakai jalur yang sama: latar `track`
+/// selalu terlihat, sehingga tidak ada `██` mengambang).
+fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, loading: bool) {
     if width == 0 {
         return;
     }
@@ -268,7 +277,69 @@ fn progress(
             }
         }
     }
+}
+
+fn progress(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    width: u16,
+    ratio: Option<f64>,
+    loading: bool,
+    hits: &mut Hits,
+) {
+    if width == 0 {
+        return;
+    }
+    track_bar(buf, x, y, width, ratio, loading);
     hits.push(Rect::new(x, y, width, 1), Hit::Progress);
+}
+
+/// Baris progres penuh lebar: `waktu kiri` + jalur + `waktu kanan`, keduanya
+/// berlebar tetap (rata kanan di ruangnya) agar jalur tidak bergeser.
+/// Memuat: satu label di kiri jalur tak tentu, tanpa waktu kanan.
+#[allow(clippy::too_many_arguments)]
+fn progress_row(
+    buf: &mut Buffer,
+    app: &App,
+    r: Rect,
+    state: BarState,
+    pos: Option<f64>,
+    dur: Option<f64>,
+    ratio: Option<f64>,
+    hits: &mut Hits,
+) {
+    if r.width == 0 {
+        return;
+    }
+    let t = th();
+    let loading = state == BarState::Loading;
+    if loading {
+        let label = format!(
+            "{} {}",
+            loading_icon(),
+            tr(app.lang, "memuat aliran…", "loading stream…")
+        );
+        let lw = w(&label).min(r.width.saturating_sub(8));
+        put(buf, r.x, r.y, &label, sty(t.info, t.bar.bg), lw);
+        let px = r.x + lw + 1;
+        if r.right() > px {
+            progress(buf, px, r.y, r.right() - px, None, true, hits);
+        }
+        return;
+    }
+    let t0 = short_time(pos.or(if state == BarState::Idle { None } else { Some(0.0) }));
+    let t1 = remaining(pos, dur);
+    let tw = w(&t0).max(w(&t1)).max(6);
+    let ts = sty(t.text_secondary, t.bar.bg);
+    let show_times = r.width >= 2 * tw + 2 + 6;
+    if !show_times {
+        progress(buf, r.x, r.y, r.width, ratio, false, hits);
+        return;
+    }
+    put(buf, r.x + tw - w(&t0), r.y, &t0, ts, w(&t0));
+    put(buf, r.right() - w(&t1), r.y, &t1, ts, w(&t1));
+    progress(buf, r.x + tw + 1, r.y, r.width - 2 * tw - 2, ratio, false, hits);
 }
 
 // ---------- volume ----------
@@ -278,20 +349,24 @@ fn volume_label(app: &App) -> String {
     if st.is_some_and(|s| s.muted) {
         tr(app.lang, "bisu", "muted").into()
     } else {
-        st.map(|s| s.volume).unwrap_or(70).to_string()
+        format!("{:>3}", st.map(|s| s.volume).unwrap_or(70))
     }
 }
 
-fn volume_w(app: &App, segs: u16) -> u16 {
-    1 + 1 + if segs > 0 { segs + 1 } else { 0 } + w(&volume_label(app))
+fn volume_label_w(app: &App) -> u16 {
+    w(&volume_label(app)).max(3)
 }
 
-/// `−`/`⨯` + segmen + angka/`bisu`. Kembalikan lebar.
+fn volume_w(app: &App, segs: u16) -> u16 {
+    1 + 1 + if segs > 0 { segs + 1 } else { 0 } + volume_label_w(app)
+}
+
+/// `−`/`⨯` + jalur kontinu + angka/`bisu`. Kembalikan lebar.
 fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hits) -> u16 {
     let t = th();
     let bg = t.bar.bg;
     let muted = app.status.as_ref().is_some_and(|s| s.muted);
-    let vol = app.status.as_ref().map(|s| s.volume).unwrap_or(70) as u16;
+    let vol = app.status.as_ref().map(|s| s.volume).unwrap_or(70) as f64;
     let mut cx = x;
     if muted {
         put(
@@ -316,17 +391,8 @@ fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hit
     }
     cx += 2;
     if segs > 0 {
-        let on = if muted { 0 } else { (vol * segs + 50) / 100 };
-        let rich = theme::rich();
-        for i in 0..segs {
-            let (s, st) = match (rich, i < on) {
-                (true, true) => (" ", sty(t.bar.progress_fill, t.bar.progress_fill)),
-                (true, false) => (" ", sty(t.bar.progress_track, t.bar.progress_track)),
-                (false, true) => (icon(Icon::VolOn), swatch_style(t.bar.progress_fill, None)),
-                (false, false) => (icon(Icon::VolOff), swatch_style(t.text_dim, None)),
-            };
-            put(buf, cx + i, y, s, st, 1);
-        }
+        let ratio = if muted { None } else { Some(vol / 100.0) };
+        track_bar(buf, cx, y, segs, ratio, false);
         hits.push(Rect::new(cx, y, segs, 1), Hit::Volume { max: segs });
         cx += segs + 1;
     }
@@ -411,15 +477,15 @@ fn transport(app: &App, state: BarState, full: bool) -> Vec<Btn> {
     v
 }
 
-fn btns_w(v: &[Btn]) -> u16 {
-    v.iter().map(|b| pill_w(&b.label)).sum::<u16>() + v.len().saturating_sub(1) as u16
+fn btns_w(v: &[Btn], gap: u16) -> u16 {
+    v.iter().map(|b| pill_w(&b.label)).sum::<u16>() + gap * v.len().saturating_sub(1) as u16
 }
 
-fn draw_btns(buf: &mut Buffer, app: &App, x: u16, y: u16, v: &[Btn], hits: &mut Hits) -> u16 {
+fn draw_btns(buf: &mut Buffer, app: &App, x: u16, y: u16, v: &[Btn], gap: u16, hits: &mut Hits) -> u16 {
     let mut cx = x;
     for (i, b) in v.iter().enumerate() {
         if i > 0 {
-            cx += 1;
+            cx += gap;
         }
         cx += pill(buf, app, cx, y, &b.label, b.kind, Some(Hit::Ctrl(b.ctrl)), hits);
     }
@@ -485,128 +551,7 @@ fn chips(app: &App) -> Vec<Btn> {
     v
 }
 
-// ---------- garis bingkai ----------
-
-type Spans = Vec<(String, Style)>;
-
-struct Item {
-    alts: Vec<Spans>,
-    pick: usize,
-    /// Prioritas buang: makin besar makin dulu dibuang. 0 = wajib.
-    prio: u8,
-    right: bool,
-    pill_bg: Option<Swatch>,
-    hit: Option<Hit>,
-    id: &'static str,
-}
-
-impl Item {
-    fn text_w(&self) -> u16 {
-        self.alts[self.pick].iter().map(|(s, _)| w(s)).sum()
-    }
-    fn width(&self) -> u16 {
-        self.text_w() + 2
-    }
-}
-
-fn spans(s: impl Into<String>, st: Style) -> Spans {
-    vec![(s.into(), st)]
-}
-
-/// Susun item di garis bingkai `y` antara `x0..x1` (eksklusif, tanpa sudut).
-/// Kembalikan id item yang tergambar.
-fn border_items(
-    buf: &mut Buffer,
-    y: u16,
-    x0: u16,
-    x1: u16,
-    mut items: Vec<Item>,
-    hits: &mut Hits,
-) -> Vec<&'static str> {
-    let avail = x1.saturating_sub(x0);
-    let need = |items: &[Item]| -> u16 {
-        if items.is_empty() {
-            return 0;
-        }
-        2 + items.iter().map(Item::width).sum::<u16>() + items.len() as u16 - 1
-    };
-    loop {
-        if need(&items) <= avail {
-            break;
-        }
-        // item tak wajib dengan prioritas terbesar: pendekkan, lalu buang
-        let Some(i) = items
-            .iter()
-            .enumerate()
-            .filter(|(_, it)| it.prio > 0 || it.pick + 1 < it.alts.len())
-            .max_by_key(|(i, it)| (it.prio, *i))
-            .map(|(i, _)| i)
-        else {
-            break;
-        };
-        if items[i].pick + 1 < items[i].alts.len() {
-            items[i].pick += 1;
-        } else {
-            items.remove(i);
-        }
-    }
-    let rich = theme::rich();
-    let draw = |buf: &mut Buffer, x: u16, it: &Item, maxw: u16, hits: &mut Hits| {
-        let iw = it.width().min(maxw);
-        if iw < 3 {
-            return;
-        }
-        let bracket = it.pill_bg.is_some() && !rich;
-        let edge = match it.pill_bg {
-            Some(bg) if rich => swatch_style(th().text_primary, Some(bg)),
-            _ => swatch_style(th().bar.border, Some(th().bar.bg)),
-        };
-        put(buf, x, y, if bracket { "[" } else { " " }, edge, 1);
-        let mut cx = x + 1;
-        let lim = x + iw - 1;
-        for (s, st) in &it.alts[it.pick] {
-            if cx >= lim {
-                break;
-            }
-            cx += put(buf, cx, y, s, *st, lim - cx);
-        }
-        while cx < lim {
-            put(buf, cx, y, " ", edge, 1);
-            cx += 1;
-        }
-        put(buf, lim, y, if bracket { "]" } else { " " }, edge, 1);
-        if let Some(h) = &it.hit {
-            hits.push(Rect::new(x, y, iw, 1), h.clone());
-        }
-    };
-    let mut drawn = Vec::new();
-    // kiri
-    let mut x = x0 + 1;
-    let lefts: Vec<&Item> = items.iter().filter(|i| !i.right).collect();
-    let rights: Vec<&Item> = items.iter().filter(|i| i.right).collect();
-    let rights_w: u16 = rights.iter().map(|i| i.width() + 1).sum();
-    let left_lim = x1.saturating_sub(rights_w + 1);
-    for it in lefts {
-        if x >= left_lim {
-            break;
-        }
-        draw(buf, x, it, left_lim - x, hits);
-        drawn.push(it.id);
-        x += it.width() + 1;
-    }
-    let mut rx = x1.saturating_sub(1);
-    for it in rights.into_iter().rev() {
-        let iw = it.width();
-        if rx < x0 + iw {
-            break;
-        }
-        rx -= iw;
-        draw(buf, rx, it, iw, hits);
-        drawn.push(it.id);
-        rx = rx.saturating_sub(1);
-    }
-    drawn
-}
+// ---------- bingkai dan judul status ----------
 
 fn frame(buf: &mut Buffer, card: Rect, border: Style) {
     let a = theme::ascii();
@@ -631,183 +576,76 @@ fn frame(buf: &mut Buffer, card: Rect, border: Style) {
     }
 }
 
-// ---------- isi bingkai atas ----------
-
-fn top_items(app: &App, state: BarState, compact: bool) -> Vec<Item> {
+/// Judul status pendek di garis atas: `╭─ ▶ Sedang diputar ───╮`.
+/// Hanya status (bukan identitas surah); detail tetap di dalam kartu.
+/// Pada kartu sempit (< 52 kolom) dipendekkan: `▶ Diputar`.
+fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
     let t = th();
     let bg = t.bar.bg;
     let lang = app.lang;
-    let mut items = Vec::new();
-    let title_st = sty(t.text_primary, bg).add_modifier(Modifier::BOLD);
-    let icon_st = sty(t.accent, bg);
-    let mk = |alts: Vec<Spans>, prio: u8, right: bool, id: &'static str| Item {
-        alts,
-        pick: 0,
-        prio,
-        right,
-        pill_bg: None,
-        hit: None,
-        id,
-    };
-    match (state, track_title(app)) {
-        (BarState::Idle, _) | (_, None) => {
-            let mut it = mk(
-                vec![spans(
-                    format!("{} {}", icon(Icon::Note), tr(lang, "Pemutar", "Player")),
-                    title_st,
-                )],
-                0,
-                false,
-                "title",
-            );
-            it.hit = Some(Hit::NowPlaying);
-            items.push(it);
-            if state != BarState::Error {
-                items.push(mk(
-                    vec![
-                        spans(
-                            tr(
-                                lang,
-                                "Belum ada yang diputar · Pilih reciter, lalu Enter",
-                                "Nothing playing · Pick a reciter, then Enter",
-                            ),
-                            sty(t.text_dim, bg),
-                        ),
-                        spans(
-                            tr(lang, "Pilih reciter, lalu Enter", "Pick a reciter, then Enter"),
-                            sty(t.text_dim, bg),
-                        ),
-                    ],
-                    3,
-                    false,
-                    "hint",
-                ));
-            }
-        }
-        (_, Some((title, ar, _))) => {
-            let ic = if state == BarState::Playing {
-                icon(Icon::Eq)
-            } else {
-                icon(Icon::Note)
-            };
-            let mut sp: Spans = vec![(format!("{ic} "), icon_st), (title.clone(), title_st)];
-            if state == BarState::Paused {
-                sp.push((format!(" · {}", tr(lang, "jeda", "paused")), sty(t.warn, bg)));
-            }
-            let mut it = mk(
-                vec![sp, vec![(format!("{ic} "), icon_st), (title, title_st)]],
-                0,
-                false,
-                "title",
-            );
-            it.hit = Some(Hit::NowPlaying);
-            items.push(it);
-            if !ar.is_empty() {
-                items.push(mk(vec![spans(ar, sty(t.accent2, bg))], 3, false, "arabic"));
-            }
-            if !compact {
-                if let Some(tk) = app.current_track() {
-                    let riw = if !tk.riwayah.is_empty() {
-                        &tk.riwayah
-                    } else {
-                        &tk.moshaf_name
-                    };
-                    let full = if riw.is_empty() {
-                        tk.reciter_name.clone()
-                    } else {
-                        format!("{} · {riw}", tk.reciter_name)
-                    };
-                    items.push(mk(
-                        vec![
-                            spans(full, sty(t.text_secondary, bg)),
-                            spans(tk.reciter_name.clone(), sty(t.text_secondary, bg)),
-                        ],
-                        4,
-                        false,
-                        "reciter",
-                    ));
+    let bold = Modifier::BOLD;
+    match state {
+        BarState::Playing => (
+            format!(
+                "{} {}",
+                icon(Icon::Play),
+                if short {
+                    tr(lang, "Diputar", "Playing")
+                } else {
+                    tr(lang, "Sedang diputar", "Now playing")
                 }
-            }
-        }
-    }
-    if let Some(tk) = app.current_track() {
-        match tk.origin {
-            Origin::Quranify => {
-                let fg = sty(t.bar.badge_stream_fg, t.bar.badge_stream_bg);
-                let cloud = if theme::ascii() { "~" } else { "☁" };
-                let mut alts = vec![
-                    spans(
-                        format!(
-                            "{cloud} {}",
-                            tr(
-                                lang,
-                                "aliran Quranify · tidak diunduh",
-                                "Quranify stream · not downloaded"
-                            )
-                        ),
-                        fg,
-                    ),
-                    spans(
-                        format!(
-                            "{cloud} {}",
-                            tr(lang, "aliran · tidak diunduh", "stream · not saved")
-                        ),
-                        fg,
-                    ),
-                    spans(format!("{cloud} {}", tr(lang, "aliran", "stream")), fg),
-                ];
-                if compact {
-                    alts.drain(..1);
+            ),
+            sty(t.accent, bg).add_modifier(bold),
+        ),
+        BarState::Paused => (
+            format!(
+                "{} {}",
+                icon(Icon::Pause),
+                if short {
+                    tr(lang, "Jeda", "Paused")
+                } else {
+                    tr(lang, "Dijeda", "Paused")
                 }
-                // 3 baris: lencana pindah ke bingkai bawah lebih dulu
-                let mut it = mk(alts, if compact { 5 } else { 2 }, true, "badge");
-                it.pill_bg = Some(t.bar.badge_stream_bg);
-                items.push(it);
-            }
-            Origin::Stream => items.push(mk(
-                vec![spans(
-                    tr(lang, "aliran MP3Quran", "MP3Quran stream"),
-                    sty(t.text_dim, bg),
-                )],
-                2,
-                true,
-                "badge",
-            )),
-            Origin::Local => items.push(mk(
-                vec![spans(tr(lang, "⤓ lokal", "⤓ local"), sty(t.text_dim, bg))],
-                2,
-                true,
-                "badge",
-            )),
+            ),
+            sty(t.accent, bg).add_modifier(bold),
+        ),
+        BarState::Loading => (
+            format!("{} {}", loading_icon(), tr(lang, "Memuat", "Loading")),
+            sty(t.info, bg).add_modifier(bold),
+        ),
+        BarState::Error => (
+            format!(
+                "{} {}",
+                if theme::ascii() { "x" } else { "✕" },
+                tr(lang, "Galat", "Error")
+            ),
+            sty(t.danger, bg).add_modifier(bold),
+        ),
+        BarState::Idle | BarState::Ready => (
+            tr(lang, "Siap", "Ready").to_string(),
+            sty(t.accent2, bg).add_modifier(bold),
+        ),
+    }
+}
+
+/// Sisipkan judul status di garis atas, kiri, tanpa menimpa sudut.
+fn draw_border_title(buf: &mut Buffer, app: &App, card: Rect, state: BarState, hits: &mut Hits) {
+    if card.width < 12 {
+        return;
+    }
+    let avail = card.width.saturating_sub(5); // ╭─ … ─╮ (napas kanan 2)
+    let mut pick = None;
+    for short in [card.width < 52, true] {
+        let (text, st) = border_title(app, state, short);
+        let lw = w(&text) + 2; // spasi di kiri-kanan label
+        if lw <= avail {
+            pick = Some((format!(" {text} "), st, lw));
+            break;
         }
     }
-    if let Some(ind) = ayah(app) {
-        items.push(mk(
-            vec![
-                spans(
-                    format!("{} {} {}", approx(), tr(lang, "ayat", "ayah"), ind),
-                    sty(t.accent2, bg),
-                ),
-                spans(format!("{} {ind}", approx()), sty(t.accent2, bg)),
-            ],
-            3,
-            true,
-            "ayah",
-        ));
-    }
-    let mut q = mk(
-        vec![spans(
-            format!("{} {}", icon(Icon::Queue), app.queue_len()),
-            sty(t.bar.badge_queue_fg, t.bar.badge_queue_bg),
-        )],
-        0,
-        true,
-        "queue",
-    );
-    q.pill_bg = Some(t.bar.badge_queue_bg);
-    q.hit = Some(Hit::Ctrl(Ctrl::Queue));
-    items.push(q);
-    items
+    let Some((text, st, lw)) = pick else { return };
+    put(buf, card.x + 2, card.y, &text, st, lw);
+    hits.push(Rect::new(card.x + 2, card.y, lw, 1), Hit::NowPlaying);
 }
 
 fn ayah(app: &App) -> Option<String> {
@@ -830,7 +668,255 @@ fn error_text(app: &App) -> (String, String) {
     (first, rest)
 }
 
+/// Posisi/jumlah antrean: `≡ 1/5` (diam: `≡ 0`).
+fn queue_label(app: &App) -> String {
+    let n = app.queue_len();
+    if n == 0 {
+        format!("{} 0", icon(Icon::Queue))
+    } else {
+        let i = app.player.as_ref().map(|c| c.playlist.index).unwrap_or(0);
+        format!("{} {}/{n}", icon(Icon::Queue), (i + 1).min(n))
+    }
+}
+
+fn draw_queue(buf: &mut Buffer, app: &App, right: u16, y: u16, hits: &mut Hits) -> u16 {
+    let t = th();
+    let q = queue_label(app);
+    let qw = pill_w(&q);
+    let x = right.saturating_sub(qw);
+    let text = if theme::rich() {
+        format!(" {q} ")
+    } else {
+        format!("[{q}]")
+    };
+    put(
+        buf,
+        x,
+        y,
+        &text,
+        sty(t.bar.badge_queue_fg, t.bar.badge_queue_bg),
+        qw,
+    );
+    hits.push(Rect::new(x, y, qw, 1), Hit::Ctrl(Ctrl::Queue));
+    qw
+}
+
+// ---------- lencana aliran ----------
+
+/// Lencana asal audio: teks (bukan tombol unduh). Pilihan dari panjang ke pendek.
+fn badge_alts(app: &App) -> (Vec<String>, Option<Swatch>) {
+    let t = th();
+    let lang = app.lang;
+    let Some(tk) = app.current_track() else {
+        return (vec![], None);
+    };
+    match tk.origin {
+        Origin::Quranify => {
+            let cloud = if theme::ascii() { "~" } else { "☁" };
+            (
+                vec![
+                    format!(
+                        "{cloud} {}",
+                        tr(
+                            lang,
+                            "aliran Quranify · tidak diunduh",
+                            "Quranify stream · not downloaded"
+                        )
+                    ),
+                    format!(
+                        "{cloud} {}",
+                        tr(lang, "aliran · tidak diunduh", "stream · not saved")
+                    ),
+                    format!("{cloud} {}", tr(lang, "aliran", "stream")),
+                ],
+                Some(t.bar.badge_stream_bg),
+            )
+        }
+        Origin::Stream => (
+            vec![tr(lang, "aliran MP3Quran", "MP3Quran stream").to_string()],
+            None,
+        ),
+        Origin::Local => (vec![tr(lang, "⤓ lokal", "⤓ local").to_string()], None),
+    }
+}
+
+/// Gambar lencana (alternatif terpanjang yang muat dalam `max_w`). Kembalikan lebar.
+fn draw_badge(buf: &mut Buffer, app: &App, x: u16, y: u16, max_w: u16, right_align: bool) -> u16 {
+    let t = th();
+    let (alts, bg) = badge_alts(app);
+    for lab in alts {
+        let bw = pill_w(&lab);
+        if bw > max_w {
+            continue;
+        }
+        let bx = if right_align { x.saturating_sub(bw) } else { x };
+        match bg {
+            Some(bgc) => {
+                put(
+                    buf,
+                    bx,
+                    y,
+                    &format!(" {lab} "),
+                    sty(t.bar.badge_stream_fg, bgc),
+                    bw,
+                );
+            }
+            None => {
+                put(buf, bx, y, &format!(" {lab} "), sty(t.text_dim, t.bar.bg), bw);
+            }
+        }
+        return bw;
+    }
+    0
+}
+
+// ---------- meta (baris bawah) ----------
+
+struct Part {
+    alts: Vec<String>,
+    pick: usize,
+    /// Prioritas buang: makin besar makin dulu dibuang.
+    prio: u8,
+}
+
+const SEP: &str = "  ·  ";
+
+/// Gabungkan bagian agar muat `budget`: bagian berprioritas rendah dipendekkan
+/// lalu dibuang utuh (tidak dipotong di tengah, kecuali bagian terakhir).
+fn fit_meta(mut parts: Vec<Part>, budget: u16) -> String {
+    let joined = |parts: &[Part]| -> String {
+        parts
+            .iter()
+            .map(|p| p.alts[p.pick].as_str())
+            .collect::<Vec<_>>()
+            .join(SEP)
+    };
+    loop {
+        let s = joined(&parts);
+        if w(&s) <= budget || parts.is_empty() {
+            break;
+        }
+        let i = parts
+            .iter()
+            .enumerate()
+            .max_by_key(|(i, p)| (p.prio, *i))
+            .map(|(i, _)| i)
+            .unwrap();
+        if parts[i].pick + 1 < parts[i].alts.len() {
+            parts[i].pick += 1;
+        } else if parts.len() > 1 {
+            parts.remove(i);
+        } else {
+            break;
+        }
+    }
+    truncate_ellipsis(&joined(&parts), budget as usize)
+}
+
+fn meta_parts(app: &App, state: BarState, inner_w: u16) -> Vec<Part> {
+    let lang = app.lang;
+    if state == BarState::Idle {
+        return vec![Part {
+            alts: vec![
+                tr(
+                    lang,
+                    "Belum ada yang diputar · Pilih reciter, lalu Enter",
+                    "Nothing playing · Pick a reciter, then Enter",
+                )
+                .into(),
+                tr(lang, "Pilih reciter, lalu Enter", "Pick a reciter, then Enter").into(),
+            ],
+            pick: 0,
+            prio: 1,
+        }];
+    }
+    let Some(tk) = app.current_track() else {
+        return vec![];
+    };
+    let mut parts = Vec::new();
+    if inner_w >= 90 {
+        if let Some(s) = catalog().surah(tk.surah) {
+            let mut bits: Vec<String> = Vec::new();
+            let meaning = super::qf::surah_meaning(catalog(), tk.surah, lang);
+            if !meaning.is_empty() {
+                bits.push(meaning);
+            }
+            let place = match s.revelation_type.to_lowercase().as_str() {
+                "meccan" | "makkiyah" | "mecca" => lbl("meccan", lang),
+                "medinan" | "madaniyah" | "medina" => lbl("medinan", lang),
+                _ => "",
+            };
+            if !place.is_empty() {
+                bits.push(place.to_string());
+            }
+            if s.total_verses > 0 {
+                bits.push(format!("{} {}", s.total_verses, tr(lang, "ayat", "ayahs")));
+            }
+            if !bits.is_empty() {
+                // panjang → pendek: arti · tempat · jumlah ayat, lalu arti · tempat, lalu arti
+                let mut alts = vec![bits.join(" · ")];
+                for n in (1..bits.len()).rev() {
+                    alts.push(bits[..n].join(" · "));
+                }
+                parts.push(Part {
+                    alts,
+                    pick: 0,
+                    prio: 3,
+                });
+            }
+        }
+    }
+    if let Some(ind) = ayah(app) {
+        parts.push(Part {
+            alts: vec![format!("{} {} {ind}", approx(), tr(lang, "ayat", "ayah"))],
+            pick: 0,
+            prio: 2,
+        });
+    }
+    let riw = if !tk.riwayah.is_empty() {
+        &tk.riwayah
+    } else {
+        &tk.moshaf_name
+    };
+    let full = if riw.is_empty() {
+        tk.reciter_name.clone()
+    } else {
+        format!("{} · {riw}", tk.reciter_name)
+    };
+    let mut alts = vec![full];
+    if !riw.is_empty() {
+        alts.push(tk.reciter_name.clone());
+    }
+    parts.push(Part {
+        alts,
+        pick: 0,
+        prio: 1,
+    });
+    parts
+}
+
 // ---------- gambar ----------
+
+/// Inset 1 kolom + bingkai; isi dalam padding 2 kolom. Kembalikan (kartu, isi).
+fn card_geom(r: Rect) -> (Rect, Rect) {
+    let inset = u16::from(r.width >= 44);
+    let card = Rect::new(r.x + inset, r.y, r.width.saturating_sub(2 * inset), r.height);
+    let inner = Rect::new(
+        card.x + 3, // │ + 2 kolom padding
+        card.y + 1,
+        card.width.saturating_sub(6),
+        card.height.saturating_sub(2),
+    );
+    (card, inner)
+}
+
+fn hero_gap(width: u16) -> u16 {
+    if width >= 100 {
+        2
+    } else {
+        1
+    }
+}
 
 pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     if r.height == 0 || r.width == 0 {
@@ -843,10 +929,9 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
         draw_line(buf, app, r, state, hits);
         return;
     }
-    let inset = u16::from(r.width >= 44);
-    let card = Rect::new(r.x + inset, r.y, r.width - 2 * inset, r.height);
+    let (card, inner) = card_geom(r);
     super::ui::fill(buf, card, sty(t.text_primary, t.bar.bg));
-    if inset > 0 && theme::rich() && !theme::ascii() {
+    if card.x > r.x && theme::rich() && !theme::ascii() {
         let sx = card.right();
         for y in r.y + 1..r.bottom() {
             put(buf, sx, y, "▄", sty(t.bar.shadow, t.app_bg), 1);
@@ -858,50 +943,94 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
         sty(t.bar.border, t.bar.bg)
     };
     frame(buf, card, border);
-    let compact = r.height < 4;
-    let x0 = card.x + 1;
-    let x1 = card.right() - 1;
-    let drawn = border_items(buf, card.y, x0, x1, top_items(app, state, compact), hits);
-    let inner = Rect::new(
-        card.x + 2,
-        card.y + 1,
-        card.width.saturating_sub(4),
-        card.height - 2,
-    );
-    let bot = card.bottom() - 1;
+    draw_border_title(buf, app, card, state, hits);
+    if inner.width < 8 || inner.height == 0 {
+        return;
+    }
+    if state == BarState::Error {
+        draw_error(buf, app, inner, hits);
+        return;
+    }
     let st = app.status.as_ref();
     let (pos, dur) = (st.and_then(|s| s.position), st.and_then(|s| s.duration));
     let ratio = match (pos, dur) {
         (Some(p), Some(d)) if d > 0.0 => Some(p / d),
         _ => None,
     };
-    let loading = state == BarState::Loading;
-    if compact {
-        draw_compact(buf, app, inner, state, pos, dur, ratio, hits);
-        // bingkai bawah: lencana bila tidak muat di atas
-        if !drawn.contains(&"badge") && state != BarState::Error {
-            let items: Vec<Item> = top_items(app, state, true)
-                .into_iter()
-                .filter(|i| i.id == "badge")
-                .map(|mut i| {
-                    i.right = false;
-                    i
-                })
-                .collect();
-            border_items(buf, bot, x0, x1, items, hits);
+    let compact_rows = inner.height < 4;
+    let narrow = inner.width < 50;
+    let y0 = inner.y;
+
+    // Baris 1: transport di tengah kartu (dihitung dulu: zona kanan tidak boleh menimpa)
+    let gap = hero_gap(inner.width);
+    let tb = transport(app, state, !narrow);
+    let tw = btns_w(&tb, gap);
+    let tx = inner.x + inner.width.saturating_sub(tw) / 2;
+    let cluster_end = tx + tw;
+
+    // Baris 0: identitas kiri; chip + volume kanan (atau lencana + antrean pada kartu 5 baris).
+    let right_start = if narrow && compact_rows {
+        // 40 kolom, 5 baris: antrean di kanan atas
+        let qw = draw_queue(buf, app, inner.right(), y0, hits);
+        inner.right() - qw - 1
+    } else if narrow {
+        inner.right()
+    } else if compact_rows {
+        // kartu 5 baris: lencana pendek + antrean di kanan atas
+        let qw = draw_queue(buf, app, inner.right(), y0, hits);
+        let mut rs = inner.right() - qw;
+        let min_id = 18u16.min(inner.width / 2);
+        let room = rs.saturating_sub(inner.x + min_id + 2);
+        if room > 0 {
+            let bw = draw_badge(buf, app, rs.saturating_sub(1), y0, room.saturating_sub(1), true);
+            if bw > 0 {
+                rs = rs.saturating_sub(bw + 1);
+            }
         }
+        rs
+    } else {
+        draw_right(buf, app, inner, y0, state, inner.x + 14, true, hits)
+    };
+    draw_identity(buf, app, inner, y0, state, right_start, narrow, hits);
+
+    if inner.height < 2 {
         return;
     }
-    // 4 baris
-    let y1 = inner.y;
-    let y2 = inner.y + 1;
-    if state == BarState::Error {
-        let (first, rest) = error_text(app);
-        let ds = sty(t.danger, t.bar.bg).add_modifier(Modifier::BOLD);
-        put(buf, inner.x, y1, &format!("! {first}"), ds, inner.width);
-        let label = tr(app.lang, "coba lagi", "retry");
-        let pw = pill_w(label);
-        let px = inner.right().saturating_sub(pw);
+    let y1 = y0 + 1;
+    draw_btns(buf, app, tx, y1, &tb, gap, hits);
+    if compact_rows && !narrow {
+        // volume (dan chip bila longgar) di sisi kanan baris kontrol, di luar zona pusat
+        draw_right(buf, app, inner, y1, state, cluster_end + 3, true, hits);
+    }
+    if inner.height < 3 {
+        return;
+    }
+    progress_row(
+        buf,
+        app,
+        Rect::new(inner.x, y0 + 2, inner.width, 1),
+        state,
+        pos,
+        dur,
+        ratio,
+        hits,
+    );
+    if compact_rows {
+        return;
+    }
+    draw_meta_row(buf, app, inner, y0 + 3, state, narrow, hits);
+}
+
+fn draw_error(buf: &mut Buffer, app: &App, inner: Rect, hits: &mut Hits) {
+    let t = th();
+    let (first, rest) = error_text(app);
+    let ds = sty(t.danger, t.bar.bg).add_modifier(Modifier::BOLD);
+    put(buf, inner.x, inner.y, &format!("! {first}"), ds, inner.width);
+    let label = tr(app.lang, "coba lagi", "retry");
+    let pw = pill_w(label);
+    let px = inner.right().saturating_sub(pw);
+    if inner.height >= 2 {
+        let y2 = inner.y + 1;
         put(
             buf,
             inner.x,
@@ -920,185 +1049,205 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
             Some(Hit::Ctrl(Ctrl::Retry)),
             hits,
         );
-        return;
-    }
-    progress(buf, inner.x, y1, inner.width, ratio, loading, hits);
-    draw_cluster(buf, app, inner, y2, state, hits);
-    // waktu di bingkai bawah
-    let bs = sty(t.text_secondary, t.bar.bg);
-    let left = if loading {
-        format!(
-            "{} {}",
-            loading_icon(),
-            tr(app.lang, "memuat aliran…", "loading stream…")
-        )
     } else {
-        short_time(pos.or(if state == BarState::Idle { None } else { Some(0.0) }))
-    };
-    let lst = if loading { sty(t.info, t.bar.bg) } else { bs };
-    let lw = w(&left);
-    put(buf, x0 + 1, bot, &format!(" {left} "), lst, lw + 2);
-    let right = remaining(pos, dur);
-    let rw = w(&right) + 2;
-    if x0 + lw + 4 + rw < x1 {
-        put(buf, x1 - 1 - rw, bot, &format!(" {right} "), bs, rw);
-    }
-}
-
-fn draw_cluster(buf: &mut Buffer, app: &App, inner: Rect, y: u16, state: BarState, hits: &mut Hits) {
-    let mut full = true;
-    let mut segs: u16 = 6;
-    let mut show_vol = true;
-    let mut ch = chips(app);
-    let gap = 3u16;
-    loop {
-        let tw = btns_w(&transport(app, state, full));
-        let vw = if show_vol { gap + volume_w(app, segs) } else { 0 };
-        let cw = if ch.is_empty() { 0 } else { gap + btns_w(&ch) };
-        if tw + vw + cw <= inner.width {
-            break;
-        }
-        if ch.len() > 1 {
-            ch.pop();
-        } else if !ch.is_empty() {
-            ch.clear();
-        } else if segs > 3 {
-            segs = 3;
-        } else if segs > 0 {
-            segs = 0;
-        } else if full {
-            full = false;
-        } else if show_vol {
-            show_vol = false;
-        } else {
-            break;
-        }
-    }
-    let tb = transport(app, state, full);
-    let total = btns_w(&tb)
-        + if show_vol { gap + volume_w(app, segs) } else { 0 }
-        + if ch.is_empty() { 0 } else { gap + btns_w(&ch) };
-    let mut x = inner.x + inner.width.saturating_sub(total) / 2;
-    x += draw_btns(buf, app, x, y, &tb, hits);
-    if show_vol {
-        x += gap;
-        x += volume(buf, app, x, y, segs, hits);
-    }
-    if !ch.is_empty() {
-        x += gap;
-        draw_btns(buf, app, x, y, &ch, hits);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_compact(
-    buf: &mut Buffer,
-    app: &App,
-    inner: Rect,
-    state: BarState,
-    pos: Option<f64>,
-    dur: Option<f64>,
-    ratio: Option<f64>,
-    hits: &mut Hits,
-) {
-    let t = th();
-    let y = inner.y;
-    if state == BarState::Error {
-        let (first, _) = error_text(app);
-        let label = tr(app.lang, "coba lagi", "retry");
-        let pw = pill_w(label);
-        let px = inner.right().saturating_sub(pw);
-        put(
-            buf,
-            inner.x,
-            y,
-            &format!("! {first}"),
-            sty(t.danger, t.bar.bg).add_modifier(Modifier::BOLD),
-            px.saturating_sub(inner.x + 1),
-        );
+        // satu baris isi: pil menggantikan sisa teks
+        let ds_w = px.saturating_sub(inner.x + 1);
+        put(buf, inner.x, inner.y, &format!("! {first}"), ds, ds_w);
         pill(
             buf,
             app,
             px,
-            y,
+            inner.y,
             label,
             PillKind::Danger,
             Some(Hit::Ctrl(Ctrl::Retry)),
             hits,
         );
-        return;
     }
-    let loading = state == BarState::Loading;
-    let tb = transport(app, state, false);
-    let tw = btns_w(&tb);
-    let t0 = if loading {
-        loading_icon().to_string()
+}
+
+/// Identitas kiri: `1 Al-Fatihah` tebal + Arab (emas, segmen terpisah).
+/// Diam: `Pemutar`. Sempit: Arab rata kanan.
+#[allow(clippy::too_many_arguments)]
+fn draw_identity(
+    buf: &mut Buffer,
+    app: &App,
+    inner: Rect,
+    y: u16,
+    state: BarState,
+    right_start: u16,
+    narrow: bool,
+    hits: &mut Hits,
+) {
+    let t = th();
+    let bg = t.bar.bg;
+    let title_st = sty(t.text_primary, bg).add_modifier(Modifier::BOLD);
+    let limit = if narrow {
+        right_start
     } else {
-        short_time(pos.or(if state == BarState::Idle { None } else { Some(0.0) }))
-    };
-    let t1 = remaining(pos, dur);
-    let (mut show_vol, mut show_t1, mut show_t0) = (true, true, true);
-    let mut segs: u16 = 4;
-    let min_prog = 6u16;
-    let prog_w = |show_vol: bool, segs: u16, show_t0: bool, show_t1: bool| -> i32 {
-        inner.width as i32
-            - tw as i32
-            - 2
-            - if show_vol {
-                volume_w(app, segs) as i32 + 2
+        right_start.saturating_sub(2)
+    }
+    .max(inner.x);
+    let max = limit.saturating_sub(inner.x);
+    match (state, track_title(app)) {
+        (BarState::Idle, _) | (_, None) => {
+            let text = tr(app.lang, "Pemutar", "Player");
+            let tw0 = put(buf, inner.x, y, text, title_st, max);
+            hits.push(Rect::new(inner.x, y, tw0.max(1), 1), Hit::NowPlaying);
+        }
+        (_, Some((title, ar, _))) => {
+            let right_limit = limit;
+            let ar_w = w(&ar);
+            let title_max = if narrow && ar_w > 0 {
+                // beri ruang Arab jika judul masih lega
+                let want = max.saturating_sub(ar_w + 2);
+                if w(&title) <= want {
+                    want
+                } else {
+                    max
+                }
             } else {
-                0
+                max
+            };
+            let tw0 = put(buf, inner.x, y, &title, title_st, title_max);
+            let mut end = inner.x + tw0;
+            if ar_w > 0 {
+                let ax = if narrow {
+                    limit.saturating_sub(ar_w)
+                } else {
+                    inner.x + tw0 + 2
+                };
+                if ax > inner.x + tw0 && ax + ar_w <= right_limit {
+                    put(buf, ax, y, &ar, sty(t.accent2, bg), ar_w);
+                    end = ax + ar_w;
+                }
             }
-            - if show_t0 { w(&t0) as i32 + 1 } else { 0 }
-            - if show_t1 { w(&t1) as i32 + 1 } else { 0 }
+            hits.push(Rect::new(inner.x, y, end - inner.x, 1), Hit::NowPlaying);
+        }
+    }
+}
+
+/// Zona kanan atas: chip (mode/kecepatan/tidur) lalu volume, rata kanan.
+/// Mengembalikan x awal zona (inner.right() bila kosong).
+#[allow(clippy::too_many_arguments)]
+fn draw_right(
+    buf: &mut Buffer,
+    app: &App,
+    inner: Rect,
+    y: u16,
+    state: BarState,
+    left_limit: u16,
+    want_chips: bool,
+    hits: &mut Hits,
+) -> u16 {
+    let rw = inner.width;
+    let mut segs: u16 = if rw >= 100 {
+        8
+    } else if rw >= 70 {
+        6
+    } else {
+        0
     };
-    while prog_w(show_vol, segs, show_t0, show_t1) < min_prog as i32 {
-        if segs > 0 {
+    let mut show_vol = state != BarState::Loading && rw >= 50;
+    let mut ch = if want_chips && rw >= 90 && !matches!(state, BarState::Idle | BarState::Loading) {
+        chips(app)
+    } else {
+        Vec::new()
+    };
+    let gap = 3u16;
+    let total = |show_vol: bool, segs: u16, ch: &[Btn]| -> u16 {
+        let vw = if show_vol { volume_w(app, segs) } else { 0 };
+        let cw = if ch.is_empty() {
+            0
+        } else {
+            btns_w(ch, 1) + if show_vol { gap } else { 0 }
+        };
+        vw + cw
+    };
+    loop {
+        let n = total(show_vol, segs, &ch);
+        if n == 0 || inner.right().saturating_sub(n) >= left_limit {
+            break;
+        }
+        if !ch.is_empty() {
+            ch.pop();
+        } else if segs > 0 {
             segs = 0;
         } else if show_vol {
             show_vol = false;
-        } else if show_t1 {
-            show_t1 = false;
-        } else if show_t0 {
-            show_t0 = false;
         } else {
             break;
         }
     }
-    let pw = prog_w(show_vol, segs, show_t0, show_t1).max(0) as u16;
-    let ts = if loading {
-        sty(t.info, t.bar.bg)
-    } else {
-        sty(t.text_secondary, t.bar.bg)
-    };
-    let mut x = inner.x;
-    if show_t0 {
-        x += put(buf, x, y, &t0, ts, w(&t0)) + 1;
+    let n = total(show_vol, segs, &ch);
+    if n == 0 {
+        return inner.right();
     }
-    progress(buf, x, y, pw, ratio, loading, hits);
-    x += pw;
-    if show_t1 {
-        x += 1;
-        x += put(buf, x, y, &t1, sty(t.text_secondary, t.bar.bg), w(&t1));
+    let start = inner.right() - n;
+    let mut x = start;
+    if !ch.is_empty() {
+        x += draw_btns(buf, app, x, y, &ch, 1, hits);
+        if show_vol {
+            x += gap;
+        }
     }
-    x += 2;
-    x += draw_btns(buf, app, x, y, &tb, hits);
     if show_vol {
-        x += 2;
         volume(buf, app, x, y, segs, hits);
     }
+    start
 }
 
-/// Satu baris tanpa bingkai (jendela pendek).
+/// Baris bawah: meta kiri, lencana aliran + posisi antrean kanan.
+fn draw_meta_row(
+    buf: &mut Buffer,
+    app: &App,
+    inner: Rect,
+    y: u16,
+    state: BarState,
+    narrow: bool,
+    hits: &mut Hits,
+) {
+    let t = th();
+    let qw = draw_queue(buf, app, inner.right(), y, hits);
+    let right = inner.right().saturating_sub(qw + 1);
+    let ms = sty(t.text_secondary, t.bar.bg);
+    let dim = sty(t.text_dim, t.bar.bg);
+    if state == BarState::Idle {
+        let meta = fit_meta(
+            meta_parts(app, state, inner.width),
+            right.saturating_sub(inner.x + 1),
+        );
+        put(buf, inner.x, y, &meta, dim, right.saturating_sub(inner.x));
+        return;
+    }
+    if narrow {
+        // 40 kolom: lencana pendek di kiri bila muat, jika tidak meta ringkas
+        let room = right.saturating_sub(inner.x + 1);
+        let bw = draw_badge(buf, app, inner.x, y, room, false);
+        if bw == 0 {
+            let meta = fit_meta(meta_parts(app, state, inner.width), room);
+            put(buf, inner.x, y, &meta, ms, room);
+        }
+        return;
+    }
+    let meta_min = 28u16;
+    let room = right.saturating_sub(inner.x + meta_min + 2);
+    let bw = draw_badge(buf, app, right, y, room, true);
+    let lim = if bw > 0 { right - bw - 2 } else { right };
+    let budget = lim.saturating_sub(inner.x);
+    let meta = fit_meta(meta_parts(app, state, inner.width), budget);
+    put(buf, inner.x, y, &meta, ms, budget);
+}
+
 fn draw_line(buf: &mut Buffer, app: &App, r: Rect, state: BarState, hits: &mut Hits) {
     let t = th();
     let bg = t.bar.bg;
     super::ui::fill(buf, r, sty(t.text_primary, bg));
     let y = r.y;
-    let q = format!("{} {}", icon(Icon::Queue), app.queue_len());
+    let q = queue_label(app);
     let qw = pill_w(&q);
     let tb = transport(app, state, false);
-    let tw = btns_w(&tb);
+    let tw = btns_w(&tb, 1);
     let right_w = tw + 1 + qw + 1;
     let cx = r.right().saturating_sub(right_w);
     let title_w = cx.saturating_sub(r.x + 2);
@@ -1131,7 +1280,7 @@ fn draw_line(buf: &mut Buffer, app: &App, r: Rect, state: BarState, hits: &mut H
     if r.width < right_w + 4 {
         return;
     }
-    let mut x = cx + draw_btns(buf, app, cx, y, &tb, hits) + 1;
+    let mut x = cx + draw_btns(buf, app, cx, y, &tb, 1, hits) + 1;
     let qs = sty(t.bar.badge_queue_fg, t.bar.badge_queue_bg);
     x += put(buf, x, y, &format!(" {q} "), qs, qw);
     hits.push(Rect::new(x - qw, y, qw, 1), Hit::Ctrl(Ctrl::Queue));

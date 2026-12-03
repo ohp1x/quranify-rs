@@ -75,7 +75,7 @@ fn fallback_profiles_and_ascii_icons() {
     let mut a = app(dir.path());
     load_player(&mut a);
     let s = screen(&mut a, 140, 42);
-    assert!(s.contains("[‹‹]") && s.contains("[≡ 3]"), "{s}");
+    assert!(s.contains("[‹‹]") && s.contains("[≡ 1/3]"), "{s}");
 
     // ikon ASCII
     theme::set_ascii(true);
