@@ -623,6 +623,31 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
         r.width.saturating_sub(4)
     };
     let mut lines: Vec<Vec<(String, Style)>> = Vec::new();
+    // status kontrol media (indikator halus)
+    let os = if app.media_controls {
+        app.media_status.label(app.lang == Lang::Id)
+    } else {
+        tr(app.lang, "mati", "off").to_string()
+    };
+    let term = if app.kb_media {
+        tr(app.lang, "protokol kitty aktif", "kitty protocol on")
+    } else {
+        tr(
+            app.lang,
+            "tidak tersedia di terminal ini",
+            "not available in this terminal",
+        )
+    };
+    for (k, v) in [
+        (tr(app.lang, "Media OS", "OS media"), os),
+        (tr(app.lang, "Media terminal", "Terminal media"), term.to_string()),
+    ] {
+        lines.push(vec![
+            (pad_to(k, 18), theme::on(Tok::Dim, Tok::Bg2)),
+            (v, theme::on(Tok::Dim, Tok::Bg2)),
+        ]);
+    }
+    lines.push(vec![]);
     for (title, keys) in &groups {
         lines.push(vec![(
             title.to_string(),
@@ -893,6 +918,18 @@ fn setting_label(key: &str, lang: Lang) -> (&'static str, &'static str) {
                 "off: plain terminal selection"
             },
         ),
+        "media_controls" => (
+            if id {
+                "Kontrol media OS"
+            } else {
+                "OS media controls"
+            },
+            if id {
+                "tombol media, Pusat Kontrol, AirPods"
+            } else {
+                "media keys, Control Center, AirPods"
+            },
+        ),
         "rtl_mode" => (
             if id {
                 "Teks Arab (RTL)"
@@ -963,11 +1000,11 @@ fn rtl_mode_label(app: &App) -> String {
 pub fn draw_settings(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let lang = app.lang;
     let groups: [(&str, std::ops::Range<usize>); 3] = [
-        (tr(lang, "Tampilan", "Display"), 0..2),
-        (tr(lang, "Teks Arab", "Arabic text"), 2..6),
+        (tr(lang, "Tampilan", "Display"), 0..3),
+        (tr(lang, "Teks Arab", "Arabic text"), 3..7),
         (
             tr(lang, "Unduhan MP3Quran", "MP3Quran downloads"),
-            6..SETTING_KEYS.len(),
+            7..SETTING_KEYS.len(),
         ),
     ];
     // baris virtual: (Some(i) setelan | None judul, teks)

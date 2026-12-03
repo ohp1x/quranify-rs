@@ -291,9 +291,10 @@ pub struct PaletteState {
     pub selected: usize,
 }
 
-pub const SETTING_KEYS: [&str; 10] = [
+pub const SETTING_KEYS: [&str; 11] = [
     "ui_lang",
     "mouse",
+    "media_controls",
     "rtl_mode",
     "arabic_script",
     "show_harakat",
@@ -356,6 +357,13 @@ pub struct App {
     pub hits: Hits,
     /// Tetikus aktif (setelah CLI/lingkungan/pengaturan).
     pub mouse: bool,
+    /// Kontrol media OS diinginkan (setelan/CLI/lingkungan); loop TUI menyalakan
+    /// atau mematikan jembatan sesuai nilai ini.
+    pub media_controls: bool,
+    /// Status kontrol media OS terakhir (untuk Setelan/bantuan).
+    pub media_status: crate::media::MediaStatus,
+    /// Protokol papan ketik kitty aktif (tombol media dari terminal).
+    pub kb_media: bool,
     /// Kolom kartu beranda pada bingkai terakhir (navigasi ↑↓ grid).
     pub home_cols: usize,
     /// Ukuran terminal pada bingkai terakhir.
@@ -396,6 +404,7 @@ impl App {
         let library = Library::load_from(&library_path);
         let lang = Lang::parse(&settings.ui_lang);
         let mouse = settings.mouse;
+        let settings_media = settings.media_controls;
         let mut app = App {
             tab: Tab::Home,
             prev_tab: Tab::Home,
@@ -447,6 +456,9 @@ impl App {
             rx,
             hits: Hits::new(),
             mouse,
+            media_controls: settings_media,
+            media_status: crate::media::MediaStatus::Off,
+            kb_media: false,
             home_cols: 4,
             size: (140, 42),
             last_status: Instant::now() - Duration::from_secs(5),
@@ -1579,6 +1591,13 @@ impl App {
             "show_harakat" => on_off(s.show_harakat),
             "ayah_marker" => s.ayah_marker.clone(),
             "mouse" => on_off(self.mouse),
+            "media_controls" => {
+                if self.media_controls {
+                    self.media_status.label(self.lang == Lang::Id)
+                } else {
+                    on_off(false)
+                }
+            }
             _ => s.ui_lang.clone(),
         }
     }
@@ -1617,6 +1636,12 @@ impl App {
         if SETTING_KEYS[i] == "mouse" {
             self.mouse = !self.mouse;
             self.settings.mouse = self.mouse;
+            self.apply_settings();
+            return;
+        }
+        if SETTING_KEYS[i] == "media_controls" {
+            self.media_controls = !self.media_controls;
+            self.settings.media_controls = self.media_controls;
             self.apply_settings();
             return;
         }

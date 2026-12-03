@@ -53,6 +53,13 @@ impl App {
             self.open_palette("");
             return;
         }
+        // Tombol media terminal (protokol kitty: Ghostty, kitty, WezTerm, foot).
+        if let KeyCode::Media(m) = k.code {
+            if let Some(cmd) = crate::media::from_media_key(m) {
+                self.media_cmd(cmd);
+            }
+            return;
+        }
         if let Some(inp) = self.input.take() {
             self.input_key(inp, k);
             return;

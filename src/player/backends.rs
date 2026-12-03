@@ -162,6 +162,8 @@ pub fn build_mpv_command(binary: &str, ipc_path: &str, ao: Option<&str>, volume:
         "--really-quiet".into(),
         "--no-terminal".into(),
         "--no-input-default-bindings".into(),
+        // tombol media/Now Playing ditangani Quranify sendiri (macOS/Windows)
+        "--input-media-keys=no".into(),
         "--keep-open=no".into(),
         "--idle=yes".into(),
         format!("--input-ipc-server={ipc_path}"),
@@ -235,6 +237,7 @@ mod tests {
     fn mpv_command_is_memory_only() {
         let c = build_mpv_command("mpv", "/tmp/s.sock", Some("null"), 150);
         assert!(c.contains(&"--cache-on-disk=no".to_string()));
+        assert!(c.contains(&"--input-media-keys=no".to_string()));
         assert!(c.contains(&"--stream-record=".to_string()));
         assert!(c.contains(&"--volume=100".to_string()));
         assert!(c.contains(&"--ao=null".to_string()));

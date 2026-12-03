@@ -61,6 +61,9 @@ pub struct Settings {
     /// Tetikus di TUI (matikan agar bisa menyeleksi teks terminal).
     #[serde(default = "default_true")]
     pub mouse: bool,
+    /// Kontrol media OS (Now Playing macOS, MPRIS Linux, SMTC Windows).
+    #[serde(default = "default_true")]
+    pub media_controls: bool,
 }
 
 fn default_true() -> bool {
@@ -84,6 +87,7 @@ impl Default for Settings {
             ayah_marker: "paren".into(),
             ui_lang: "id".into(),
             mouse: true,
+            media_controls: true,
         }
     }
 }
@@ -144,6 +148,9 @@ impl Settings {
         }
         if let Some(b) = map.get("mouse").and_then(truthy) {
             self.mouse = b;
+        }
+        if let Some(b) = map.get("media_controls").and_then(truthy) {
+            self.media_controls = b;
         }
     }
 
@@ -215,6 +222,15 @@ pub fn resolve_mouse(cli_no_mouse: bool, settings_mouse: bool) -> bool {
     env_flag("QURANIFY_MOUSE").unwrap_or(settings_mouse)
 }
 
+/// Kontrol media OS: `--no-media-controls` menang, lalu `QURANIFY_MEDIA_CONTROLS`,
+/// lalu pengaturan.
+pub fn resolve_media_controls(cli_no: bool, settings_on: bool) -> bool {
+    if cli_no {
+        return false;
+    }
+    env_flag("QURANIFY_MEDIA_CONTROLS").unwrap_or(settings_on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +254,28 @@ mod tests {
         let raw: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(raw["workers"], 3);
         assert_eq!(raw["extra"], 1);
+    }
+
+    #[test]
+    fn media_controls_setting_and_priority() {
+        let mut s = Settings::default();
+        assert!(s.media_controls);
+        let v: serde_json::Value = serde_json::from_str(r#"{"media_controls": "off"}"#).unwrap();
+        s.merge_value(&v);
+        assert!(!s.media_controls);
+        // berkas lama tanpa kunci → aktif
+        let old: Settings = serde_json::from_str(
+            &serde_json::to_string(&Settings::default())
+                .unwrap()
+                .replace(",\"media_controls\":true", ""),
+        )
+        .unwrap();
+        assert!(old.media_controls);
+        assert!(!resolve_media_controls(true, true));
+        if std::env::var_os("QURANIFY_MEDIA_CONTROLS").is_none() {
+            assert!(resolve_media_controls(false, true));
+            assert!(!resolve_media_controls(false, false));
+        }
     }
 
     #[test]

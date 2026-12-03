@@ -552,6 +552,25 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                 ),
             ],
         ),
+        (
+            l("Tombol media", "Media keys"),
+            vec![
+                ("Play/Pause", l("Putar / jeda", "Play / pause")),
+                (
+                    "Next / Prev",
+                    l("Trek berikutnya / sebelumnya", "Next / previous track"),
+                ),
+                ("FF / Rew", l("Maju / mundur 10 dtk", "Seek +/−10 s")),
+                ("Vol+ Vol− Mute", l("Volume ±5 · bisu", "Volume ±5 · mute")),
+                (
+                    "OS",
+                    l(
+                        "Pusat Kontrol, AirPods, MPRIS, SMTC (Setelan)",
+                        "Control Center, AirPods, MPRIS, SMTC (Settings)",
+                    ),
+                ),
+            ],
+        ),
     ]
 }
 

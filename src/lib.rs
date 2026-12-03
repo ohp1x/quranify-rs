@@ -10,6 +10,7 @@ pub mod http;
 pub mod labels;
 pub mod library;
 pub mod mapping;
+pub mod media;
 pub mod mp3quran;
 pub mod names;
 pub mod paths;

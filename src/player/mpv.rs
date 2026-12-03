@@ -78,7 +78,8 @@ impl MpvSession {
             stream.set_read_timeout(Some(Duration::from_millis(2000)))?;
         }
         let reader = BufReader::new(stream.try_clone()?);
-        Ok(Self {
+        #[allow(unused_mut)]
+        let mut session = Self {
             child,
             path,
             writer: stream,
@@ -87,7 +88,13 @@ impl MpvSession {
             volume: volume.min(100),
             muted: false,
             speed: 1.0,
-        })
+        };
+        // mpv ≥ 0.38 di Windows punya SMTC sendiri; matikan agar tidak dobel dengan
+        // kontrol media Quranify. Opsi tak dikenal di mpv lama → abaikan galatnya
+        // (tidak bisa lewat argumen karena opsi tak dikenal membuat mpv gagal start).
+        #[cfg(windows)]
+        let _ = session.send(json!(["set_property", "media-controls", "no"]));
+        Ok(session)
     }
 
     pub fn alive(&mut self) -> bool {

@@ -91,7 +91,7 @@ Unduhan bisa dilanjutkan: berkas ditulis ke `NNN.mp3.part`, diverifikasi dengan 
 
 Kode keluar: `0` sukses, `1` gagal, `2` argumen salah, `3` konten perlu login/premium Quranify.
 
-Opsi global: `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--version`.
+Opsi global: `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--no-media-controls` (atau `QURANIFY_MEDIA_CONTROLS=0`), `--version`.
 
 Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan versi Python); favorit & riwayat di `library.json` (metadata saja, tanpa URL/audio); cache di `~/.cache/quranify-dl/`.
 
@@ -208,6 +208,35 @@ QURANIFY_MOUSE=0 quranify
 ```
 
 Atau matikan **Tetikus** di Setelan (disimpan di `settings.json`).
+
+### Tombol media & kontrol media OS
+
+Quranify bisa dikendalikan dari luar terminal — tombol media papan ketik, Pusat Kontrol/Now Playing macOS, AirPods (ketuk/tekan), widget media desktop Linux, dan panel media Windows.
+
+**Rancangan singkat**
+
+| Lapisan | Cara kerja | Platform |
+|---|---|---|
+| Kontrol media OS (utama) | crate [`souvlaki`](https://crates.io/crates/souvlaki): mendaftarkan Quranify sebagai pemutar dan menerbitkan *now playing* | macOS `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`; Linux **MPRIS** (D-Bus, zbus murni Rust — tanpa libdbus); Windows **SMTC** |
+| Tombol media terminal (cadangan) | protokol papan ketik kitty (`DISAMBIGUATE_ESCAPE_CODES`) bila terminal mendukung → `KeyCode::Media(..)` | Ghostty, kitty, WezTerm, foot, … |
+
+- **Perintah** yang diterima: putar, jeda, putar/jeda, berikutnya, sebelumnya, stop, maju/mundur (±10 dtk atau jumlah dari OS), atur posisi, dan volume (MPRIS; tombol volume terminal ±5, bisu).
+- **Metadata** yang diterbitkan: judul `nomor · nama Latin · nama Arab`, artis = qari, album = riwayat/mushaf (atau asal aliran), durasi, posisi, dan keadaan putar. Diperbarui saat trek/keadaan berubah, saat loncat (selisih > 2 dtk), dan tiap 10 dtk selama memutar. **Tanpa URL media atau sampul** — aturan aliran-saja tetap berlaku.
+- **macOS dari terminal**: perintah dari Pusat Kontrol dikirim lewat antrean utama, jadi Quranify membuat `NSApplication` (kebijakan *Accessory*: tanpa ikon Dock, tidak merebut fokus) dan memompa run loop utas utama di setiap putaran TUI. mpv dijalankan dengan `--input-media-keys=no` agar tidak berebut.
+- **Windows**: SMTC butuh HWND → dibuat jendela tersembunyi (tidak pernah ditampilkan) dan pesan-pesannya dipompa di loop TUI.
+- **Gagal dengan lunak**: tanpa D-Bus sesi (SSH, kontainer), HWND gagal, dsb. → status *tidak tersedia*, TUI tetap jalan. Bendera protokol kitty selalu dilepas saat keluar maupun panik.
+
+**Mematikan**
+
+```bash
+quranify --no-media-controls          # sekali jalan
+QURANIFY_MEDIA_CONTROLS=0 quranify    # lewat lingkungan
+QURANIFY_KEYBOARD_PROTOCOL=0 quranify # jangan aktifkan protokol papan ketik kitty
+```
+
+Atau matikan **Kontrol media OS** di Setelan (disimpan di `settings.json`). Setelan dan layar bantuan (`?`) menampilkan statusnya: `aktif · Now Playing/MPRIS/SMTC`, `mati`, atau `tidak tersedia (alasan)`, serta apakah tombol media terminal aktif.
+
+> Di macOS, tombol media fisik ditangkap sistem (bukan terminal), jadi jalurnya lewat Now Playing; protokol kitty terutama berguna di Linux/terminal yang meneruskan tombol media.
 
 ### Warna & ikon
 

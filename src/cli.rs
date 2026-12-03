@@ -65,6 +65,9 @@ pub struct Cli {
     /// Matikan tetikus di TUI agar teks terminal bisa diseleksi (atau QURANIFY_MOUSE=0)
     #[arg(long, global = true)]
     pub no_mouse: bool,
+    /// Matikan kontrol media OS — Now Playing/MPRIS/SMTC (atau QURANIFY_MEDIA_CONTROLS=0)
+    #[arg(long, global = true)]
+    pub no_media_controls: bool,
     #[command(subcommand)]
     pub command: Option<Cmd>,
 }
@@ -239,7 +242,8 @@ pub fn run(cli: Cli) -> i32 {
     match cli.command {
         None | Some(Cmd::Tui) => {
             let mouse = crate::paths::resolve_mouse(cli.no_mouse, settings.mouse);
-            crate::tui::run(overrides, mouse)
+            let media = crate::paths::resolve_media_controls(cli.no_media_controls, settings.media_controls);
+            crate::tui::run(overrides, mouse, media)
         }
         Some(Cmd::ListQari(a)) => runtime().block_on(cmd_list_qari(a)),
         Some(Cmd::ListQuranify(a)) => runtime().block_on(cmd_list_quranify(a)),
@@ -1096,5 +1100,8 @@ mod tests {
         let c = Cli::try_parse_from(["quranify", "--no-mouse", "tui"]).unwrap();
         assert!(c.no_mouse);
         assert!(!crate::paths::resolve_mouse(c.no_mouse, true));
+        let c = Cli::try_parse_from(["quranify", "--no-media-controls", "tui"]).unwrap();
+        assert!(c.no_media_controls);
+        assert!(!crate::paths::resolve_media_controls(c.no_media_controls, true));
     }
 }
