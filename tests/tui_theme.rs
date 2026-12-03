@@ -71,13 +71,18 @@ fn fallback_profiles_and_ascii_icons() {
             assert_eq!((f, b), (Color::Reset, Color::Reset));
         }
     }
+    // bilah pemutar Mono: pil bertanda kurung, aktif = reverse
+    let mut a = app(dir.path());
+    load_player(&mut a);
+    let s = screen(&mut a, 140, 42);
+    assert!(s.contains("[‹‹]") && s.contains("[≡ 3]"), "{s}");
 
     // ikon ASCII
     theme::set_ascii(true);
     let mut a = app(dir.path());
     load_player(&mut a);
     let s = screen(&mut a, 120, 32);
-    for c in ['▶', '☾', '⏭', '⏮', '♪'] {
+    for c in ['▶', '☾', '⏭', '⏮', '♪', '❚', '‹', '›', '☁', '≈', '−', '▄', '◌'] {
         assert!(!s.contains(c), "{c} pada mode ASCII: {s}");
     }
     theme::set_ascii(false);

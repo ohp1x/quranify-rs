@@ -68,6 +68,14 @@ pub enum Ctrl {
     VolUp,
     Queue,
     Open,
+    /// Bisu/suarakan (M).
+    Mute,
+    /// Kecepatan putar berikutnya (V, hanya mpv).
+    Speed,
+    /// Timer tidur berikutnya (T).
+    Sleep,
+    /// Coba lagi setelah galat.
+    Retry,
 }
 
 /// Daerah mentah yang dicatat saat merender.

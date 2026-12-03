@@ -127,7 +127,7 @@ pub fn width_class(w: u16) -> WidthClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chrome {
     pub top_h: u16,
-    /// Bilah pemutar: 3 (penuh), 2 (progres tipis + judul/kontrol), 1 (ringkas).
+    /// Bilah pemutar: 4 (kartu penuh, lebar ≥ 100), 3 (kartu ringkas), 1 (tanpa bingkai).
     pub player_h: u16,
     /// Navigasi seksi di bawah (lebar < 100).
     pub nav_h: u16,
@@ -143,12 +143,12 @@ impl Chrome {
 
 pub fn chrome(width: u16, height: u16) -> Chrome {
     let wide = width >= WIDE_COLS;
-    let player_h = if wide && height >= 24 {
-        3
-    } else if height >= 16 {
-        2
-    } else {
+    let player_h = if height < 16 {
         1
+    } else if wide && height >= 24 {
+        4
+    } else {
+        3
     };
     Chrome {
         top_h: 1,
@@ -457,6 +457,21 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                 (", .", l("Mundur / maju 10 dtk", "Seek −/+10 s")),
                 ("< >", l("Trek sebelumnya / berikutnya", "Previous / next track")),
                 ("+ −", "Volume"),
+                ("M", l("Bisu / suarakan", "Mute / unmute")),
+                (
+                    "V",
+                    l(
+                        "Kecepatan 1.0 → 1.25 → 1.5 → 0.75× (mpv)",
+                        "Speed 1.0 → 1.25 → 1.5 → 0.75× (mpv)",
+                    ),
+                ),
+                (
+                    "T",
+                    l(
+                        "Timer tidur: mati → 15 → 30 → 60 mnt",
+                        "Sleep timer: off → 15 → 30 → 60 min",
+                    ),
+                ),
                 (
                     "r",
                     l(
@@ -566,14 +581,14 @@ mod tests {
     #[test]
     fn chrome_breakpoints() {
         let c = chrome(140, 42);
-        assert_eq!((c.player_h, c.nav_h, c.hint_h), (3, 0, 1));
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (4, 0, 1));
         let c = chrome(64, 30);
-        assert_eq!((c.player_h, c.nav_h, c.hint_h), (2, 1, 1));
+        assert_eq!((c.player_h, c.nav_h, c.hint_h), (3, 1, 1));
         let c = chrome(40, 12);
         assert_eq!((c.player_h, c.nav_h, c.hint_h), (1, 0, 0));
         assert!(c.body_h(12) >= 8);
         let c = chrome(100, 20);
-        assert_eq!(c.player_h, 2);
+        assert_eq!(c.player_h, 3);
         assert_eq!(width_class(140), WidthClass::XL);
         assert_eq!(width_class(120), WidthClass::L);
         assert_eq!(width_class(64), WidthClass::M);

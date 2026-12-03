@@ -366,6 +366,12 @@ pub struct App {
     pub(super) enqueue: Enqueue,
     /// Pesan terakhir yang sudah diberi waktu tampil (lihat `tick`).
     pub(super) last_msg_seen: String,
+    /// Posisi penunjuk terakhir (hover pil bilah pemutar).
+    pub hover: Option<(u16, u16)>,
+    /// Posisi tombol tetikus yang sedang ditekan (keadaan "tekan").
+    pub pressed: Option<(u16, u16)>,
+    /// Timer tidur: jeda otomatis pada saat ini.
+    pub sleep_until: Option<Instant>,
 }
 
 fn ctx_of<'a>(lib: &'a Library, lang: Lang, rtl: RtlOptions) -> Ctx<'a> {
@@ -448,6 +454,9 @@ impl App {
             drag_progress: false,
             enqueue: Enqueue::Replace,
             last_msg_seen: String::new(),
+            hover: None,
+            pressed: None,
+            sleep_until: None,
         };
         for id in BrowseId::ALL {
             let v = id.initial_view();
@@ -1018,6 +1027,13 @@ impl App {
             return;
         }
         self.last_status = Instant::now();
+        if self.sleep_until.is_some_and(|t| Instant::now() >= t) {
+            self.sleep_until = None;
+            if let Some(c) = self.player.as_mut() {
+                c.engine.pause();
+            }
+            self.flash("Timer tidur: pemutaran dijeda");
+        }
         let Some(ctrl) = self.player.as_mut() else { return };
         let st = ctrl.engine.status();
         let eof = st.state != PlayState::Stopped && ctrl.engine.is_eof();
@@ -1047,6 +1063,69 @@ impl App {
                 }
                 self.request_verses(s);
             }
+        }
+    }
+
+    /// Sisa menit timer tidur (dibulatkan ke atas), jika aktif.
+    pub fn sleep_remaining_mins(&self) -> Option<u64> {
+        let t = self.sleep_until?;
+        let left = t.saturating_duration_since(Instant::now()).as_secs();
+        Some(left.div_ceil(60).max(1))
+    }
+
+    /// Timer tidur: mati → 15 → 30 → 60 menit → mati.
+    pub fn cycle_sleep(&mut self) {
+        let next = match self.sleep_remaining_mins() {
+            None => Some(15),
+            Some(m) if m <= 15 => Some(30),
+            Some(m) if m <= 30 => Some(60),
+            _ => None,
+        };
+        self.sleep_until = next.map(|m| Instant::now() + Duration::from_secs(m * 60));
+        self.flash(match next {
+            Some(m) => format!("Timer tidur: jeda dalam {m} menit"),
+            None => "Timer tidur mati".into(),
+        });
+    }
+
+    /// Kecepatan: 1.0 → 1.25 → 1.5 → 0.75 → 1.0 (hanya mpv).
+    pub fn cycle_speed(&mut self) {
+        let Some(c) = self.player.as_mut() else { return };
+        if !c.engine.supports_speed() {
+            self.flash("Kecepatan butuh mpv");
+            return;
+        }
+        let s = c.engine.speed;
+        let next = if s < 0.9 {
+            1.0
+        } else if s < 1.1 {
+            1.25
+        } else if s < 1.4 {
+            1.5
+        } else {
+            0.75
+        };
+        c.engine.set_speed(next);
+        self.flash(format!("Kecepatan {next}×"));
+    }
+
+    pub fn toggle_mute(&mut self) {
+        let c = self.controller();
+        c.engine.toggle_mute();
+        let m = c.engine.muted;
+        if let Some(st) = self.status.as_mut() {
+            st.muted = m;
+        }
+        self.flash(if m { "Bisu" } else { "Suara aktif" });
+    }
+
+    /// Coba lagi setelah galat: deteksi ulang backend lalu putar trek saat ini.
+    pub fn retry(&mut self) {
+        let Some(c) = self.player.as_mut() else { return };
+        c.engine.reset_error();
+        let i = c.playlist.index;
+        if self.queue_len() > 0 {
+            self.play_queue_index(i);
         }
     }
 

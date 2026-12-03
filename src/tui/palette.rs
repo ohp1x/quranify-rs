@@ -50,6 +50,13 @@ fn cmds(lang: Lang) -> Vec<(&'static str, &'static str, &'static str)> {
             "r",
         ),
         ("shuffle", if id { "Acak antrean" } else { "Shuffle queue" }, "s"),
+        ("mute", if id { "Bisu / suarakan" } else { "Mute / unmute" }, "M"),
+        (
+            "speed",
+            if id { "Kecepatan putar" } else { "Playback speed" },
+            "V",
+        ),
+        ("sleep", if id { "Timer tidur" } else { "Sleep timer" }, "T"),
         ("drawer", if id { "Buka antrean" } else { "Open queue" }, "q"),
         (
             "nowplaying",

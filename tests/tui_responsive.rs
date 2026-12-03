@@ -162,10 +162,10 @@ fn chrome_follows_breakpoints() {
     assert_eq!(width_class(140), WidthClass::XL);
     // lebar: pemutar 3 baris, tanpa nav bawah (tab di atas)
     let c = layout::chrome(140, 42);
-    assert_eq!((c.player_h, c.nav_h, c.hint_h), (3, 0, 1));
+    assert_eq!((c.player_h, c.nav_h, c.hint_h), (4, 0, 1));
     // sempit: pemutar 2 baris + nav bawah
     let c = layout::chrome(64, 24);
-    assert_eq!((c.player_h, c.nav_h), (2, 1));
+    assert_eq!((c.player_h, c.nav_h), (3, 1));
     // sangat pendek: pemutar 1 baris, tanpa petunjuk
     let c = layout::chrome(80, 12);
     assert_eq!((c.player_h, c.hint_h), (1, 0));

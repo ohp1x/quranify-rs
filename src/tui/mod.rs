@@ -6,6 +6,7 @@ mod input;
 pub mod layout;
 pub mod mouse;
 pub mod palette;
+pub mod player_bar;
 pub mod qf;
 pub mod theme;
 pub mod ui;

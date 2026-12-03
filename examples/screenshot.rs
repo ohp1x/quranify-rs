@@ -2,7 +2,9 @@
 //!
 //! cargo run --example screenshot -- docs/screenshots/
 //! → home.png, reciter.png, now-playing.png, palette.png (140 kolom),
-//!   narrow-reciter.png, narrow-now-playing.png (64 kolom)
+//!   narrow-reciter.png, narrow-now-playing.png (64 kolom),
+//!   player-bar-140.png, player-bar-100.png, player-bar-64.png, player-bar-40.png
+//!   (hanya bilah pemutar), player-bar-states.png (keadaan bilah, 140 kolom)
 //!
 //! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
 //! Noto Sans Arabic).
@@ -10,13 +12,16 @@
 use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
 use image::{Rgb, RgbImage};
 use quranify::paths::Settings;
+use quranify::player::engine::{PlayState, PlaybackStatus};
 use quranify::quranify::{catalog, resolve_reciter_offline};
 use quranify::rtl::RtlOverrides;
 use quranify::textcache;
 use quranify::tui::app::{App, Focus, Tab};
+use quranify::tui::layout::chrome;
 use quranify::tui::ui::draw;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use ratatui::Terminal;
 
@@ -172,6 +177,41 @@ fn snap(app: &mut App, w: u16, h: u16) -> Buffer {
     term.backend().buffer().clone()
 }
 
+/// Status contoh: memutar 0:21 dari 0:55 lewat mpv (tanpa audio sungguhan).
+fn fake_status(state: PlayState) -> PlaybackStatus {
+    let mut s = PlaybackStatus::idle(70);
+    s.state = state;
+    s.position = Some(21.0);
+    s.duration = Some(55.0);
+    s.backend = Some("mpv".into());
+    s
+}
+
+/// Potong baris bilah pemutar (+1 baris konteks di atas) dari layar penuh.
+fn bar_crop(buf: &Buffer, w: u16, h: u16) -> Buffer {
+    let c = chrome(w, h);
+    let y0 = (c.top_h + c.body_h(h)).saturating_sub(1);
+    stack(&[(buf, y0, c.player_h + 1)], w)
+}
+
+/// Tumpuk potongan baris (buf, y0, tinggi) dengan satu baris jeda.
+fn stack(parts: &[(&Buffer, u16, u16)], w: u16) -> Buffer {
+    let total: u16 = parts.iter().map(|p| p.2).sum::<u16>() + parts.len() as u16 - 1;
+    let mut out = Buffer::empty(Rect::new(0, 0, w, total));
+    let bg = ratatui::style::Style::default().bg(Color::Rgb(0x0e, 0x14, 0x11));
+    out.set_style(out.area, bg);
+    let mut oy = 0;
+    for (buf, y0, n) in parts {
+        for dy in 0..*n {
+            for x in 0..w {
+                out[(x, oy + dy)] = buf[(x, y0 + dy)].clone();
+            }
+        }
+        oy += n + 1;
+    }
+    out
+}
+
 fn main() {
     let prefix = std::env::args().nth(1).unwrap_or_else(|| "quranify-rs".into());
     let mono = std::env::var("QURANIFY_FONT_MONO")
@@ -210,6 +250,7 @@ fn main() {
         })
         .expect("teks Al-Fatihah");
     app.set_verses(1, verses);
+    app.status = Some(fake_status(PlayState::Playing));
 
     shot(&mut app, w, h, "home");
 
@@ -232,5 +273,56 @@ fn main() {
     shot(&mut app, nw, nh, "narrow-reciter");
     app.set_tab(Tab::NowPlaying);
     shot(&mut app, nw, nh, "narrow-now-playing");
+
+    // bilah pemutar saja, empat lebar
+    app.set_tab(Tab::Home);
+    for (bw, bh) in [(140u16, 42u16), (100, 30), (64, 30), (40, 24)] {
+        let full = snap(&mut app, bw, bh);
+        render(
+            &bar_crop(&full, bw, bh),
+            &fonts,
+            &format!("{prefix}player-bar-{bw}.png"),
+        );
+    }
+
+    // keadaan bilah pada 140 kolom
+    let c = chrome(w, h);
+    let y0 = c.top_h + c.body_h(h);
+    let mut shots = Vec::new();
+    let mut paused = fake_status(PlayState::Paused);
+    paused.position = Some(34.0);
+    let mut loading = fake_status(PlayState::Playing);
+    loading.position = None;
+    loading.duration = None;
+    let mut err = fake_status(PlayState::Error);
+    err.position = None;
+    err.duration = None;
+    err.error = Some(
+        "Aliran gagal dimuat (HTTP 403)\nSesi aliran kedaluwarsa; coba lagi untuk meminta ulang.".into(),
+    );
+    let mut muted = fake_status(PlayState::Playing);
+    muted.muted = true;
+    muted.speed = 1.25;
+    for st in [fake_status(PlayState::Playing), paused, loading, err, muted] {
+        app.status = Some(st);
+        shots.push(snap(&mut app, w, h));
+    }
+    app.sleep_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(30 * 60 - 5));
+    app.status = Some(fake_status(PlayState::Playing));
+    shots.push(snap(&mut app, w, h));
+    app.sleep_until = None;
+    let mut idle = App::new(
+        Settings::default(),
+        RtlOverrides::default(),
+        tmp.join("library-idle.json"),
+        None,
+    );
+    shots.push(snap(&mut idle, w, h));
+    let parts: Vec<(&Buffer, u16, u16)> = shots.iter().map(|b| (b, y0, c.player_h)).collect();
+    render(
+        &stack(&parts, w),
+        &fonts,
+        &format!("{prefix}player-bar-states.png"),
+    );
     let _ = std::fs::remove_dir_all(&tmp);
 }

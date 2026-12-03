@@ -12,12 +12,10 @@ use super::input::home_groups;
 use super::layout::{
     self, chrome, display_width, fit_columns, pad_left, pad_to, truncate_ellipsis, Col, WIDE_COLS,
 };
-use super::mouse::{Act, Ctrl, Hit, Hits, ListId};
+use super::mouse::{Act, Hit, Hits, ListId};
 use super::qf::{surah_meaning, usable_moshafs, Browse, RowAction, View};
 use super::theme::{self, icon, Icon, Tok};
 use crate::labels::{t, Lang};
-use crate::player::engine::PlayState;
-use crate::player::fmt_time;
 use crate::player::sources::Origin;
 use crate::quranify::{catalog, Access};
 use crate::rtl;
@@ -117,10 +115,6 @@ fn origin_label(o: Origin, lang: Lang) -> &'static str {
         Origin::Quranify => tr(lang, "aliran Quranify", "Quranify stream"),
         Origin::Stream => tr(lang, "aliran MP3Quran", "MP3Quran stream"),
     }
-}
-
-fn is_playing(app: &App) -> bool {
-    app.status.as_ref().is_some_and(|s| s.state == PlayState::Playing)
 }
 
 // ---------- tabel umum ----------
@@ -321,7 +315,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Tab::Settings => super::ui2::draw_settings(buf, app, body, &mut hits),
         Tab::NowPlaying => super::ui2::draw_now_playing(buf, app, body, &mut hits),
     }
-    draw_player(buf, app, player, &mut hits);
+    super::player_bar::draw(buf, app, player, &mut hits);
     if nav.height > 0 {
         draw_nav(buf, app, nav, &mut hits);
     }
@@ -515,111 +509,7 @@ fn draw_hint(buf: &mut Buffer, app: &App, r: Rect, _hits: &mut Hits) {
     );
 }
 
-// ---------- bilah pemutar ----------
-
-fn progress(buf: &mut Buffer, x: u16, y: u16, w: u16, ratio: f64, hits: &mut Hits) {
-    if w < 3 {
-        return;
-    }
-    let done = ((w as f64 - 1.0) * ratio.clamp(0.0, 1.0)).round() as u16;
-    for i in 0..w {
-        let (s, st) = if i < done {
-            (icon(Icon::Done), theme::fg(Tok::Acc))
-        } else if i == done {
-            (icon(Icon::Knob), theme::fg(Tok::Text))
-        } else {
-            (icon(Icon::Rest), theme::fg(Tok::Border))
-        };
-        put(buf, x + i, y, s, st, 1);
-    }
-    hits.push(Rect::new(x, y, w, 1), Hit::Progress);
-}
-
-fn ctrl_btn(buf: &mut Buffer, x: u16, y: u16, label: &str, style: Style, c: Ctrl, hits: &mut Hits) -> u16 {
-    let w = put(buf, x, y, label, style, display_width(label) as u16);
-    hits.push(Rect::new(x, y, w, 1), Hit::Ctrl(c));
-    x + w
-}
-
-/// Kontrol pemutar mulai `x`; kembalikan x akhir.
-fn controls(buf: &mut Buffer, app: &App, x: u16, y: u16, compact: bool, hits: &mut Hits) -> u16 {
-    let has = app.queue_len() > 0;
-    let base = if has {
-        theme::fg(Tok::Text2)
-    } else {
-        theme::fg(Tok::Dim)
-    };
-    let play_icon = if is_playing(app) {
-        icon(Icon::Pause)
-    } else {
-        icon(Icon::Play)
-    };
-    let play_st = if has { theme::active_chip() } else { theme::chip() };
-    let rep_st = match app.repeat_mode() {
-        RepeatMode::Off => theme::fg(Tok::Dim),
-        RepeatMode::RepeatOne => theme::bold(Tok::Gold),
-        RepeatMode::Continuous => theme::fg(Tok::Acc),
-    };
-    let sp = if compact { 1 } else { 2 };
-    let mut x = x;
-    if !compact {
-        x = ctrl_btn(buf, x, y, icon(Icon::Shuffle), base, Ctrl::Shuffle, hits) + sp;
-    }
-    x = ctrl_btn(buf, x, y, icon(Icon::Prev), base, Ctrl::Prev, hits) + sp;
-    x = ctrl_btn(buf, x, y, &format!(" {play_icon} "), play_st, Ctrl::Play, hits) + sp;
-    x = ctrl_btn(buf, x, y, icon(Icon::Next), base, Ctrl::Next, hits);
-    if !compact {
-        x += sp;
-        x = ctrl_btn(buf, x, y, icon(Icon::Repeat), rep_st, Ctrl::Repeat, hits);
-        if app.repeat_mode() == RepeatMode::RepeatOne {
-            x += put(buf, x, y, "1", theme::bold(Tok::Gold), 1);
-        }
-    }
-    x
-}
-
-fn controls_width(compact: bool) -> u16 {
-    let a = theme::ascii();
-    let ic = |s: &str| display_width(s) as u16;
-    let play = 2 + if a { 2 } else { 1 };
-    if compact {
-        ic(icon(Icon::Prev)) + 1 + play + 1 + ic(icon(Icon::Next))
-    } else {
-        ic(icon(Icon::Shuffle))
-            + 2
-            + ic(icon(Icon::Prev))
-            + 2
-            + play
-            + 2
-            + ic(icon(Icon::Next))
-            + 2
-            + ic(icon(Icon::Repeat))
-            + 1
-    }
-}
-
-fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, hits: &mut Hits) -> u16 {
-    let vol = app.status.as_ref().map(|s| s.volume).unwrap_or(70) as u16;
-    let segs = 5u16;
-    let on = ((vol * segs) + 50) / 100;
-    let mut cx = x;
-    put(buf, cx, y, "-", theme::fg(Tok::Dim), 1);
-    hits.push(Rect::new(x, y, 1, 1), Hit::Ctrl(Ctrl::VolDown));
-    cx += 2;
-    for i in 0..segs {
-        let (s, st) = if i < on {
-            (icon(Icon::VolOn), theme::fg(Tok::Acc))
-        } else {
-            (icon(Icon::VolOff), theme::fg(Tok::Border))
-        };
-        put(buf, cx + i, y, s, st, 1);
-    }
-    hits.push(Rect::new(cx, y, segs, 1), Hit::Volume { max: segs });
-    cx += segs + 1;
-    put(buf, cx, y, "+", theme::fg(Tok::Dim), 1);
-    hits.push(Rect::new(cx, y, 1, 1), Hit::Ctrl(Ctrl::VolUp));
-    cx + 1 - x
-}
+// ---------- bilah pemutar (lihat `player_bar.rs`) ----------
 
 /// (judul, nama Arab terbentuk, meta) trek aktif.
 pub(super) fn track_title(app: &App) -> Option<(String, String, String)> {
@@ -653,182 +543,6 @@ pub(super) fn track_title(app: &App) -> Option<(String, String, String)> {
     }
     meta.push(origin_label(tr_.origin, app.lang).into());
     Some((title, ar, meta.join(" · ")))
-}
-
-fn ayah_indicator(app: &App) -> Option<String> {
-    let tr_ = app.current_track()?;
-    let v = app.verses_for(tr_.surah)?;
-    let st = app.status.as_ref()?;
-    let i = estimate_ayah(v, tr_.surah, st.position?, st.duration?)?;
-    Some(format!(
-        "≈ {} {}/{}",
-        tr(app.lang, "ayat", "ayah"),
-        i + 1,
-        v.len()
-    ))
-}
-
-fn draw_player(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
-    if r.height == 0 {
-        return;
-    }
-    fill(buf, r, theme::on(Tok::Text, Tok::Bg1));
-    let st = app.status.as_ref();
-    let pos = st.and_then(|s| s.position);
-    let dur = st.and_then(|s| s.duration);
-    let ratio = match (pos, dur) {
-        (Some(p), Some(d)) if d > 0.0 => p / d,
-        _ => 0.0,
-    };
-    let info = track_title(app);
-    let idle = tr(
-        app.lang,
-        "Belum ada yang diputar — pilih reciter, lalu Enter",
-        "Nothing playing — pick a reciter, then Enter",
-    );
-    let eq = if is_playing(app) {
-        icon(Icon::Eq)
-    } else {
-        icon(Icon::Note)
-    };
-    let queue_label = format!("{} {}", icon(Icon::Queue), app.queue_len());
-    let qw = display_width(&queue_label) as u16;
-    if r.height >= 3 {
-        let t0 = fmt_time(pos);
-        let t1 = fmt_time(dur);
-        let y0 = r.y;
-        let t0w = put(buf, r.x + 2, y0, &t0, theme::fg(Tok::Text2), 8);
-        let tw = display_width(&t1) as u16;
-        put(
-            buf,
-            r.right().saturating_sub(tw + 2),
-            y0,
-            &t1,
-            theme::fg(Tok::Text2),
-            tw,
-        );
-        let px = r.x + 3 + t0w;
-        let pw = r.right().saturating_sub(tw + 3).saturating_sub(px);
-        progress(buf, px, y0, pw, ratio, hits);
-        let y1 = r.y + 1;
-        let cw = controls_width(false);
-        let cx = r.x + r.width.saturating_sub(cw) / 2;
-        let title_w = cx.saturating_sub(r.x + 4);
-        match &info {
-            Some((title, ar, meta)) => {
-                put(buf, r.x + 2, y1, eq, theme::fg(Tok::Acc), 3);
-                let w = put(
-                    buf,
-                    r.x + 6,
-                    y1,
-                    title,
-                    theme::bold(Tok::Text),
-                    title_w.saturating_sub(4),
-                );
-                let aw = display_width(ar) as u16;
-                if !ar.is_empty() && w + 2 + aw <= title_w.saturating_sub(4) {
-                    put(buf, r.x + 8 + w, y1, ar, theme::fg(Tok::Gold), aw);
-                }
-                put(
-                    buf,
-                    r.x + 6,
-                    y1 + 1,
-                    meta,
-                    theme::fg(Tok::Dim),
-                    title_w.saturating_sub(4),
-                );
-            }
-            None => {
-                put(buf, r.x + 2, y1, idle, theme::fg(Tok::Dim), title_w);
-            }
-        }
-        hits.push(Rect::new(r.x, y1, title_w + 2, 2), Hit::NowPlaying);
-        controls(buf, app, cx, y1, false, hits);
-        let right = r.right().saturating_sub(2);
-        let qx = right.saturating_sub(qw);
-        put(buf, qx, y1, &queue_label, theme::fg(Tok::Text2), qw);
-        hits.push(Rect::new(qx, y1, qw, 1), Hit::Ctrl(Ctrl::Queue));
-        let vx = qx.saturating_sub(12);
-        if vx > cx + cw + 2 {
-            volume(buf, app, vx, y1, hits);
-        }
-        let y2 = r.y + 2;
-        if let Some(ind) = ayah_indicator(app) {
-            let iw = display_width(&ind) as u16;
-            put(
-                buf,
-                r.x + r.width.saturating_sub(iw) / 2,
-                y2,
-                &ind,
-                theme::fg(Tok::Gold),
-                iw,
-            );
-        }
-        let mode = match app.repeat_mode() {
-            RepeatMode::Continuous => tr(app.lang, "Beruntun", "Continuous"),
-            RepeatMode::RepeatOne => tr(app.lang, "Ulang 1", "Repeat 1"),
-            RepeatMode::Off => tr(app.lang, "Ulang mati", "Repeat off"),
-        };
-        let open = format!("{mode} · n {}", tr(app.lang, "buka", "open"));
-        let ow = display_width(&open) as u16;
-        put(buf, right.saturating_sub(ow), y2, &open, theme::fg(Tok::Dim), ow);
-    } else if r.height == 2 {
-        progress(buf, r.x, r.y, r.width, ratio, hits);
-        let y = r.y + 1;
-        let cw = controls_width(true);
-        let times = format!("{}/{}", fmt_time(pos), fmt_time(dur));
-        let tw = display_width(&times) as u16;
-        let show_times = r.width >= 64;
-        let right_w = cw + 2 + qw + if show_times { tw + 2 } else { 0 };
-        let cx = r.right().saturating_sub(right_w + 1);
-        let title_w = cx.saturating_sub(r.x + 6);
-        match &info {
-            Some((title, _, meta)) => {
-                put(buf, r.x + 1, y, eq, theme::fg(Tok::Acc), 3);
-                let w = put(buf, r.x + 5, y, title, theme::bold(Tok::Text), title_w);
-                put(
-                    buf,
-                    r.x + 6 + w,
-                    y,
-                    meta,
-                    theme::fg(Tok::Dim),
-                    title_w.saturating_sub(w + 1),
-                );
-            }
-            None => {
-                put(buf, r.x + 1, y, idle, theme::fg(Tok::Dim), title_w + 4);
-            }
-        }
-        hits.push(Rect::new(r.x, y, title_w + 5, 1), Hit::NowPlaying);
-        let mut x = controls(buf, app, cx, y, true, hits) + 2;
-        if show_times {
-            put(buf, x, y, &times, theme::fg(Tok::Text2), tw);
-            x += tw + 2;
-        }
-        put(buf, x, y, &queue_label, theme::fg(Tok::Text2), qw);
-        hits.push(Rect::new(x, y, qw, 1), Hit::Ctrl(Ctrl::Queue));
-    } else {
-        let y = r.y;
-        let cw = controls_width(true);
-        let cx = r.right().saturating_sub(cw + qw + 3);
-        let title_w = cx.saturating_sub(r.x + 2);
-        match &info {
-            Some((title, _, _)) => {
-                let w = put(buf, r.x + 1, y, title, theme::bold(Tok::Text), title_w);
-                let rest = title_w.saturating_sub(w + 1);
-                if rest > 5 {
-                    put(buf, r.x + 2 + w, y, &fmt_time(pos), theme::fg(Tok::Dim), rest);
-                }
-            }
-            None => {
-                put(buf, r.x + 1, y, idle, theme::fg(Tok::Dim), title_w);
-            }
-        }
-        hits.push(Rect::new(r.x, y, title_w + 1, 1), Hit::NowPlaying);
-        let x = controls(buf, app, cx, y, true, hits) + 1;
-        put(buf, x, y, &queue_label, theme::fg(Tok::Text2), qw);
-        hits.push(Rect::new(x, y, qw, 1), Hit::Ctrl(Ctrl::Queue));
-    }
 }
 
 // ---------- beranda ----------

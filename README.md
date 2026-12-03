@@ -104,8 +104,8 @@ Desain **"Malam Madinah"** (hijau-emas di latar gelap). Enam bagian: **Beranda �
 Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
 
 - **Minimum 40×12** — lebih kecil dari itu tampil pesan *Perbesar terminal*.
-- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail), pemutar 3 baris. **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
-- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah, pemutar 2 baris (1 baris jika terminal sangat pendek).
+- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail), pemutar 4 baris. **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
+- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah, pemutar 3 baris (1 baris tanpa bingkai jika tinggi terminal < 16).
 - Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Arab, …); judul dipotong dengan `…` menurut lebar Unicode (termasuk Arab). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak.
 - Baris petunjuk di bawah berubah sesuai konteks; `?` membuka bantuan lengkap.
 
@@ -120,6 +120,9 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `<` / `>` | trek sebelumnya / berikutnya |
 | `←` / `→` (atau `,` / `.`) | mundur / maju 10 detik (`Shift`: 30 detik) |
 | `+` / `-` | volume |
+| `M` | bisu / suarakan |
+| `V` | kecepatan putar **1.0× → 1.25× → 1.5× → 0.75×** (hanya backend `mpv`) |
+| `T` | timer tidur: **mati → 15 → 30 → 60 menit** (lalu pemutaran dijeda) |
 | `r` | mode: **Beruntun → Ulang 1 → Mati** |
 | `s` / `S` | acak antrean berikutnya / stop |
 | `L` | bahasa antarmuka Indonesia ↔ English |
@@ -149,6 +152,22 @@ Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/
 **Pustaka** — sub-tab `[` `]`: Favorit & Riwayat · **Antrean** (`Enter` putar, `x`/`Delete` hapus, `K`/`J` geser naik/turun, `C` kosongkan berikutnya) · Unduhan (progres, `x` hentikan).
 **Setelan**: `Enter` ubah (tersimpan otomatis) — bahasa, tetikus, mode teks Arab (RTL), naskah, harakat, penanda ayat, folder & paralel unduhan.
 
+### Bilah pemutar
+
+Kartu berbingkai bulat di bawah layar. Identitas dan waktu ditanam di garis bingkai, sehingga isi cukup **4 baris** (≥ 100 kolom) atau **3 baris** (< 100 kolom):
+
+- **Bingkai atas**: `♪ 1 Al-Fatihah` · nama Arab · reciter · riwayat · lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) · `≈ ayat 2/7` · `≡ 5` antrean. Item kurang penting dipendekkan/dijatuhkan bila sempit.
+- **4 baris**: progres penuh lebar (presisi sub-sel), lalu kluster di tengah `⇄` `‹‹` `❚❚`/`▶` `››` `↻` · volume · chip `Beruntun` `1.0×` `tidur`; waktu berjalan dan sisa di bingkai bawah.
+- **3 baris**: waktu + progres + `‹‹` `❚❚` `››` + volume dalam satu baris; lencana pindah ke bingkai bawah bila tidak muat. Tanpa chip.
+- **Keadaan**: memutar, jeda (`· jeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `memuat aliran…`), diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
+- Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
+
+Warna bilah lewat token tema semantik (`bar.*`, `pill.*`, `progress.*`, `badge.*`); saat ini hanya tema bawaan **Malam Madinah** (dengan cadangan 256/16 warna dan `NO_COLOR`). Berkas tema belum didukung.
+
+![Bilah pemutar 140 kolom](docs/screenshots/player-bar-140.png)
+![Bilah pemutar 64 kolom](docs/screenshots/player-bar-64.png)
+![Keadaan bilah pemutar](docs/screenshots/player-bar-states.png)
+
 **Sedang diputar** (bacaan): ayat aktif disorot emas dan diikuti otomatis. Posisinya **perkiraan** (`≈`, dari panjang teks tiap ayat — audio tidak punya penanda waktu ayat). `j` `k` / `PgUp` `PgDn` gulir, `[` `]` ayat sebelumnya/berikutnya (meloncat ke perkiraan waktu jika surah itu sedang diputar), `{` `}` surah lain (teks), `t` tampilan Arab · ID · EN, `f` ikuti ayat, `Esc` kembali.
 
 ![Sedang diputar](docs/screenshots/now-playing.png)
@@ -165,7 +184,10 @@ Tangkapan tetikus aktif secara bawaan. Yang bisa diklik:
 | Baris daftar/tabel/kartu | pilih; klik lagi (atau klik ganda) membuka/memutar |
 | Chip filter, sub-tab, chip riwayat | ganti filter / sub-tab / moshaf |
 | Tombol `▶ Putar semua` `⇄ Acak` `+ Antrean` `☆ Favorit` `‹ Kembali` `Lihat semua ›` | sesuai label |
-| Pemutar `⇄` `«` `▶`/`❚❚` `»` `↻`, volume, `≡` antrean | acak, sebelumnya, putar/jeda, berikutnya, mode ulang, volume, laci antrean |
+| Pemutar `⇄` `‹‹` `▶`/`❚❚` `››` `↻`, `≡` antrean | acak, sebelumnya, putar/jeda, berikutnya, mode ulang, laci antrean |
+| Volume: `−`, segmen, angka/`bisu` (`⨯`) | turunkan, set tingkat, bisu/suarakan |
+| Chip `Beruntun` / `1.0×` / `tidur` | mode ulang, kecepatan, timer tidur |
+| Pil `coba lagi` (saat galat) | deteksi ulang pemutar lalu putar lagi |
 | Judul trek di pemutar | buka Sedang diputar |
 | Bilah progres | klik atau seret untuk loncat (seek) |
 | Antrean `↑` `↓` `✕`, chip mode | geser / hapus trek, Beruntun · Ulang 1 · Mati |

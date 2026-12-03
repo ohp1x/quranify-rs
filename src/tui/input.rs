@@ -320,6 +320,9 @@ impl App {
                 "stop" => self.player_cmd(Ctrl::Stop),
                 "repeat" => self.cycle_repeat(),
                 "shuffle" => self.shuffle_queue(),
+                "mute" => self.player_cmd(Ctrl::Mute),
+                "speed" => self.player_cmd(Ctrl::Speed),
+                "sleep" => self.player_cmd(Ctrl::Sleep),
                 "drawer" => self.overlay = Overlay::Drawer,
                 "nowplaying" => self.set_tab(Tab::NowPlaying),
                 "continue" => self.continue_last(),
@@ -420,6 +423,10 @@ impl App {
                     self.set_tab(Tab::NowPlaying)
                 }
             }
+            Ctrl::Mute => self.toggle_mute(),
+            Ctrl::Speed => self.cycle_speed(),
+            Ctrl::Sleep => self.cycle_sleep(),
+            Ctrl::Retry => self.retry(),
         }
         self.last_status = Instant::now() - Duration::from_secs(1);
     }
@@ -445,6 +452,9 @@ impl App {
             KeyCode::Char('+') | KeyCode::Char('=') => self.player_cmd(Ctrl::VolUp),
             KeyCode::Char('-') => self.player_cmd(Ctrl::VolDown),
             KeyCode::Char('S') => self.player_cmd(Ctrl::Stop),
+            KeyCode::Char('M') => self.player_cmd(Ctrl::Mute),
+            KeyCode::Char('V') => self.player_cmd(Ctrl::Speed),
+            KeyCode::Char('T') => self.player_cmd(Ctrl::Sleep),
             KeyCode::Char('r') => self.cycle_repeat(),
             KeyCode::Char('s') => self.shuffle_queue(),
             _ => return false,
@@ -963,7 +973,15 @@ impl App {
         }
         let (x, y) = (ev.column, ev.row);
         match ev.kind {
+            MouseEventKind::Down(_) | MouseEventKind::Drag(_) | MouseEventKind::Moved => {
+                self.hover = Some((x, y))
+            }
+            MouseEventKind::Up(_) => self.pressed = None,
+            _ => {}
+        }
+        match ev.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                self.pressed = Some((x, y));
                 self.mouse_down(x, y);
                 self.sync_details();
             }

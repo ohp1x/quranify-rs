@@ -34,8 +34,31 @@ pub struct PlaybackStatus {
     pub position: Option<f64>,
     pub duration: Option<f64>,
     pub volume: u8,
+    /// Bisu (volume disimpan, suara dimatikan).
+    pub muted: bool,
+    /// Kecepatan putar (1.0 = normal).
+    pub speed: f64,
+    /// Aliran sedang mengisi cache (mpv `paused-for-cache`).
+    pub buffering: bool,
     pub backend: Option<String>,
     pub error: Option<String>,
+}
+
+impl PlaybackStatus {
+    /// Status kosong (belum ada sesi), dipakai juga oleh tes/tangkapan layar.
+    pub fn idle(volume: u8) -> Self {
+        PlaybackStatus {
+            state: PlayState::Idle,
+            position: None,
+            duration: None,
+            volume,
+            muted: false,
+            speed: 1.0,
+            buffering: false,
+            backend: None,
+            error: None,
+        }
+    }
 }
 
 enum Session {
@@ -54,6 +77,8 @@ pub fn quranify_headers() -> Vec<String> {
 pub struct Engine {
     pub ao: Option<String>,
     pub volume: u8,
+    pub muted: bool,
+    pub speed: f64,
     pub backend: Option<BackendInfo>,
     session: Option<Session>,
     source: Option<String>,
@@ -66,6 +91,8 @@ impl Engine {
         Self {
             ao,
             volume: volume.min(100),
+            muted: false,
+            speed: 1.0,
             backend: detect_backend(preferred),
             session: None,
             source: None,
@@ -98,13 +125,12 @@ impl Engine {
             let b = self.backend.clone().ok_or_else(|| anyhow!(install_hints()))?;
             let path = b.path.to_string_lossy().into_owned();
             self.session = Some(if b.kind == "mpv" {
-                Session::Mpv(Box::new(MpvSession::start(
-                    &path,
-                    self.ao.as_deref(),
-                    self.volume,
-                )?))
+                let mut m = MpvSession::start(&path, self.ao.as_deref(), self.volume)?;
+                m.muted = self.muted;
+                m.speed = self.speed;
+                Session::Mpv(Box::new(m))
             } else {
-                Session::Fallback(FallbackSession::new(&b.kind, &path, self.volume))
+                Session::Fallback(FallbackSession::new(&b.kind, &path, self.effective_volume()))
             });
         }
         Ok(self.session.as_mut().expect("sesi"))
@@ -177,14 +203,80 @@ impl Engine {
         }
     }
 
+    /// Volume yang benar-benar dipakai backend cadangan (0 saat bisu).
+    fn effective_volume(&self) -> u8 {
+        if self.muted {
+            0
+        } else {
+            self.volume
+        }
+    }
+
     pub fn set_volume(&mut self, v: i32) {
         self.volume = v.clamp(0, 100) as u8;
         let vol = self.volume;
+        let eff = self.effective_volume();
         let _ = match self.session.as_mut() {
             Some(Session::Mpv(m)) => m.set_volume(vol),
-            Some(Session::Fallback(f)) => f.set_volume(vol),
+            Some(Session::Fallback(f)) => f.set_volume(eff),
             None => Ok(()),
         };
+    }
+
+    /// Bisu/suarakan. mpv: properti `mute`; cadangan: volume 0.
+    pub fn set_mute(&mut self, m: bool) {
+        self.muted = m;
+        let eff = self.effective_volume();
+        let _ = match self.session.as_mut() {
+            Some(Session::Mpv(s)) => s.set_mute(m),
+            Some(Session::Fallback(f)) => f.set_volume(eff),
+            None => Ok(()),
+        };
+    }
+
+    pub fn toggle_mute(&mut self) {
+        self.set_mute(!self.muted);
+    }
+
+    /// Kecepatan hanya didukung mpv.
+    pub fn supports_speed(&self) -> bool {
+        self.backend.as_ref().is_some_and(|b| b.kind == "mpv")
+    }
+
+    pub fn set_speed(&mut self, s: f64) {
+        if !self.supports_speed() {
+            return;
+        }
+        self.speed = s.clamp(0.5, 2.0);
+        let sp = self.speed;
+        if let Some(Session::Mpv(m)) = self.session.as_mut() {
+            let _ = m.set_speed(sp);
+        }
+    }
+
+    /// Jeda (bukan toggle); dipakai timer tidur.
+    pub fn pause(&mut self) {
+        if self.stopped {
+            return;
+        }
+        match self.session.as_mut() {
+            Some(Session::Mpv(m)) => {
+                let _ = m.set_pause(true);
+            }
+            Some(Session::Fallback(f)) if !f.paused() => {
+                let _ = f.toggle_pause();
+            }
+            Some(Session::Fallback(_)) => {}
+            None => {}
+        }
+    }
+
+    /// Bersihkan galat dan deteksi ulang backend (tombol "coba lagi").
+    pub fn reset_error(&mut self) {
+        self.error = None;
+        if self.backend.is_none() {
+            self.backend = detect_backend(None);
+        }
     }
 
     pub fn adjust_volume(&mut self, d: i32) {
@@ -226,61 +318,47 @@ impl Engine {
     }
 
     pub fn status(&mut self) -> PlaybackStatus {
-        let backend = self.backend.as_ref().map(|b| b.kind.clone());
-        let volume = self.volume;
+        let mut st = PlaybackStatus::idle(self.volume);
+        st.backend = self.backend.as_ref().map(|b| b.kind.clone());
+        st.muted = self.muted;
+        st.speed = self.speed;
         if self.backend.is_none() {
-            return PlaybackStatus {
-                state: PlayState::Error,
-                position: None,
-                duration: None,
-                volume,
-                backend,
-                error: Some(install_hints()),
-            };
+            st.state = PlayState::Error;
+            st.error = Some(install_hints());
+            return st;
         }
         if let Some(e) = &self.error {
-            return PlaybackStatus {
-                state: PlayState::Error,
-                position: None,
-                duration: None,
-                volume,
-                backend,
-                error: Some(e.clone()),
-            };
+            st.state = PlayState::Error;
+            st.error = Some(e.clone());
+            return st;
         }
         if self.stopped || self.session.is_none() {
-            return PlaybackStatus {
-                state: if self.source.is_some() {
-                    PlayState::Stopped
-                } else {
-                    PlayState::Idle
-                },
-                position: None,
-                duration: None,
-                volume,
-                backend,
-                error: None,
-            };
+            if self.source.is_some() {
+                st.state = PlayState::Stopped;
+            }
+            return st;
         }
-        let (paused, pos, dur, eof) = match self.session.as_mut().unwrap() {
-            Session::Mpv(m) => (m.paused(), m.position(), m.duration(), false),
-            Session::Fallback(f) => (f.paused(), f.position(), None, f.eof()),
+        let (paused, pos, dur, eof, buffering) = match self.session.as_mut().unwrap() {
+            Session::Mpv(m) => {
+                let paused = m.paused();
+                let pos = m.position();
+                let dur = m.duration();
+                let buf = !paused && m.buffering();
+                (paused, pos, dur, false, buf)
+            }
+            Session::Fallback(f) => (f.paused(), f.position(), None, f.eof(), false),
         };
-        let state = if eof {
+        st.state = if eof {
             PlayState::Stopped
         } else if paused {
             PlayState::Paused
         } else {
             PlayState::Playing
         };
-        PlaybackStatus {
-            state,
-            position: pos,
-            duration: dur,
-            volume,
-            backend,
-            error: None,
-        }
+        st.position = pos;
+        st.duration = dur;
+        st.buffering = buffering;
+        st
     }
 
     pub fn close(&mut self) {

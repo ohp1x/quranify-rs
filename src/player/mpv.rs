@@ -42,6 +42,8 @@ pub struct MpvSession {
     reader: BufReader<Stream>,
     req: u64,
     pub volume: u8,
+    pub muted: bool,
+    pub speed: f64,
 }
 
 impl MpvSession {
@@ -83,6 +85,8 @@ impl MpvSession {
             reader,
             req: 0,
             volume: volume.min(100),
+            muted: false,
+            speed: 1.0,
         })
     }
 
@@ -145,7 +149,11 @@ impl MpvSession {
             let _ = self.ok(json!(["seek", s, "absolute"]));
         }
         let v = self.volume;
-        self.ok(json!(["set_property", "volume", v]))
+        self.ok(json!(["set_property", "volume", v]))?;
+        let (m, sp) = (self.muted, self.speed);
+        let _ = self.ok(json!(["set_property", "mute", m]));
+        let _ = self.ok(json!(["set_property", "speed", sp]));
+        Ok(())
     }
 
     pub fn toggle_pause(&mut self) -> Result<()> {
@@ -165,8 +173,23 @@ impl MpvSession {
         let v = self.volume;
         self.ok(json!(["set_property", "volume", v]))
     }
+    pub fn set_mute(&mut self, m: bool) -> Result<()> {
+        self.muted = m;
+        self.ok(json!(["set_property", "mute", m]))
+    }
+    /// Kecepatan putar (properti `speed` mpv; nada dijaga oleh mpv).
+    pub fn set_speed(&mut self, s: f64) -> Result<()> {
+        self.speed = s;
+        self.ok(json!(["set_property", "speed", s]))
+    }
     pub fn stop(&mut self) -> Result<()> {
         self.ok(json!(["stop"]))
+    }
+    /// Sedang menunggu cache/jaringan (aliran belum cukup terisi).
+    pub fn buffering(&mut self) -> bool {
+        self.get("paused-for-cache")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     }
 
     pub fn position(&mut self) -> Option<f64> {

@@ -185,6 +185,123 @@ pub fn color(t: Tok) -> Option<Color> {
     }
 }
 
+// ---------- token tema semantik (siap tema; hanya Malam Madinah dikirim) ----------
+
+/// Satu warna tema dengan cadangan per profil: truecolor, indeks 256, ANSI 16.
+/// Pada NO_COLOR semua swatch menjadi `None` (warna bawaan terminal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Swatch {
+    pub rgb: u32,
+    pub idx: u8,
+    pub ansi: Option<Color>,
+}
+
+const fn sw(rgb: u32, idx: u8, ansi: Option<Color>) -> Swatch {
+    Swatch { rgb, idx, ansi }
+}
+
+impl Swatch {
+    pub fn color(self) -> Option<Color> {
+        self.color_in(profile())
+    }
+
+    /// Warna untuk profil tertentu (murni; mudah dites).
+    pub fn color_in(self, p: Profile) -> Option<Color> {
+        match p {
+            Profile::TrueColor => Some(hex(self.rgb)),
+            Profile::Ansi256 => Some(Color::Indexed(self.idx)),
+            Profile::Ansi16 => self.ansi,
+            Profile::Mono => None,
+        }
+    }
+}
+
+/// Token khusus bilah pemutar (`bar.*`, `pill.*`, `progress.*`, `badge.*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BarTokens {
+    pub bg: Swatch,
+    pub border: Swatch,
+    pub shadow: Swatch,
+    pub pill_bg: Swatch,
+    pub pill_fg: Swatch,
+    pub pill_hover: Swatch,
+    pub pill_pressed: Swatch,
+    pub progress_fill: Swatch,
+    pub progress_track: Swatch,
+    pub badge_stream_fg: Swatch,
+    pub badge_stream_bg: Swatch,
+    pub badge_queue_fg: Swatch,
+    pub badge_queue_bg: Swatch,
+}
+
+/// Tema: token semantik umum + token bilah. Tata letak tidak bergantung tema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Theme {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub app_bg: Swatch,
+    pub accent: Swatch,
+    pub accent_on: Swatch,
+    pub accent2: Swatch,
+    pub text_primary: Swatch,
+    pub text_secondary: Swatch,
+    pub text_dim: Swatch,
+    pub danger: Swatch,
+    pub danger_on: Swatch,
+    pub info: Swatch,
+    pub warn: Swatch,
+    pub bar: BarTokens,
+}
+
+/// Tema bawaan "Malam Madinah".
+pub const MALAM_MADINAH: Theme = Theme {
+    id: "malam-madinah",
+    name: "Malam Madinah",
+    app_bg: sw(0x0e1411, 233, None),
+    accent: sw(0x2ec48b, 42, Some(Color::Green)),
+    accent_on: sw(0x06150f, 232, Some(Color::Black)),
+    accent2: sw(0xe8c06a, 179, Some(Color::Yellow)),
+    text_primary: sw(0xe8eee9, 255, Some(Color::White)),
+    text_secondary: sw(0xaab7b0, 145, Some(Color::Gray)),
+    text_dim: sw(0x7b8b83, 244, Some(Color::DarkGray)),
+    danger: sw(0xf0716b, 203, Some(Color::Red)),
+    danger_on: sw(0x1a0806, 232, Some(Color::Black)),
+    info: sw(0x6cb6ff, 75, Some(Color::Cyan)),
+    warn: sw(0xf0b34a, 215, Some(Color::Yellow)),
+    bar: BarTokens {
+        bg: sw(0x1a2420, 235, None),
+        border: sw(0x7a9086, 102, Some(Color::Gray)),
+        shadow: sw(0x080c0a, 232, None),
+        pill_bg: sw(0x223029, 236, None),
+        pill_fg: sw(0xaab7b0, 145, Some(Color::Gray)),
+        pill_hover: sw(0x3d5348, 239, None),
+        pill_pressed: sw(0x121a17, 234, None),
+        progress_fill: sw(0x2ec48b, 42, Some(Color::Green)),
+        progress_track: sw(0x3a4a43, 238, None),
+        badge_stream_fg: sw(0x6cb6ff, 75, Some(Color::Cyan)),
+        badge_stream_bg: sw(0x1a2830, 236, None),
+        badge_queue_fg: sw(0xaab7b0, 145, Some(Color::Gray)),
+        badge_queue_bg: sw(0x223029, 236, None),
+    },
+};
+
+/// Tema aktif. Pemuatan berkas tema (TOML) belum ada; selalu Malam Madinah.
+pub fn current() -> &'static Theme {
+    &MALAM_MADINAH
+}
+
+/// Gaya `fg` di atas `bg` dari swatch (latar dilewati jika profil tak punya warna).
+pub fn swatch_style(fg: Swatch, bg: Option<Swatch>) -> Style {
+    let mut s = Style::default();
+    if let Some(c) = fg.color() {
+        s = s.fg(c);
+    }
+    if let Some(c) = bg.and_then(Swatch::color) {
+        s = s.bg(c);
+    }
+    s
+}
+
 /// Gaya teks `fg` (tanpa latar).
 pub fn fg(t: Tok) -> Style {
     match color(t) {
@@ -293,7 +410,7 @@ pub fn icon(i: Icon) -> &'static str {
             if a {
                 "||"
             } else {
-                "‖"
+                "❚❚"
             }
         }
         Icon::Stop => {
@@ -307,14 +424,14 @@ pub fn icon(i: Icon) -> &'static str {
             if a {
                 "<<"
             } else {
-                "«"
+                "‹‹"
             }
         }
         Icon::Next => {
             if a {
                 ">>"
             } else {
-                "»"
+                "››"
             }
         }
         Icon::Shuffle => {
@@ -490,12 +607,16 @@ mod tests {
     #[test]
     fn icons_are_single_cell() {
         use unicode_width::UnicodeWidthStr;
+        for i in [Icon::Pause, Icon::Prev, Icon::Next] {
+            // dua glif 1 sel: target klik lebih nyaman
+            assert_eq!(UnicodeWidthStr::width(icon(i)), 2, "{i:?}");
+            assert!(icon(i)
+                .chars()
+                .all(|c| UnicodeWidthStr::width(c.to_string().as_str()) == 1));
+        }
         for i in [
             Icon::Play,
-            Icon::Pause,
             Icon::Stop,
-            Icon::Prev,
-            Icon::Next,
             Icon::Shuffle,
             Icon::Repeat,
             Icon::Note,
@@ -513,5 +634,24 @@ mod tests {
         ] {
             assert_eq!(UnicodeWidthStr::width(icon(i)), 1, "{i:?}");
         }
+    }
+
+    #[test]
+    fn bar_tokens_follow_profile() {
+        let th = current();
+        assert_eq!(th.id, "malam-madinah");
+        assert_eq!(
+            th.bar.bg.color_in(Profile::TrueColor),
+            Some(Color::Rgb(0x1a, 0x24, 0x20))
+        );
+        assert_eq!(th.accent.color_in(Profile::Ansi256), Some(Color::Indexed(42)));
+        assert_eq!(
+            th.bar.bg.color_in(Profile::Ansi16),
+            None,
+            "16 warna: tanpa latar kartu"
+        );
+        assert_eq!(th.accent.color_in(Profile::Ansi16), Some(Color::Green));
+        assert_eq!(th.accent.color_in(Profile::Mono), None);
+        assert_eq!(th.bar.progress_track.color_in(Profile::Mono), None);
     }
 }
