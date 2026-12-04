@@ -6,6 +6,8 @@
 
 use ratatui::layout::Rect;
 
+use std::collections::HashMap;
+
 /// Daftar yang bisa diklik/digulir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListId {
@@ -167,11 +169,98 @@ pub struct Region {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hits {
     pub regions: Vec<Region>,
+    /// Posisi gulir (viewport) per daftar. Bertahan antarbingkai: `ui::draw`
+    /// membawanya ke `Hits` baru, roda tetikus mengubahnya, seleksi tidak.
+    pub views: HashMap<ListId, View>,
 }
+
+/// Viewport satu daftar: baris teratas yang tampak, terpisah dari seleksi.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct View {
+    pub offset: usize,
+    /// Seleksi/panjang/tinggi saat bingkai terakhir; bila berubah (tombol,
+    /// klik, filter, ukuran) viewport digeser seperlunya agar seleksi tampak.
+    sel: Option<usize>,
+    len: usize,
+    visible: usize,
+}
+
+/// Baris per takik roda tetikus.
+pub const WHEEL_ROWS: isize = 3;
 
 impl Hits {
     pub fn new() -> Self {
-        Self { regions: Vec::new() }
+        Self::default()
+    }
+
+    /// `Hits` baru untuk bingkai berikutnya; posisi gulir dibawa.
+    pub fn next_frame(&mut self) -> Self {
+        Self {
+            regions: Vec::new(),
+            views: std::mem::take(&mut self.views),
+        }
+    }
+
+    /// Offset viewport `list` untuk bingkai ini (`len` baris, `visible` tampak).
+    ///
+    /// Viewport disimpan per daftar. Hanya bila seleksi, panjang, atau tinggi
+    /// berubah sejak bingkai lalu, ia digeser **seperlunya** agar seleksi tampak
+    /// (bukan dipaku ke baris bawah). Gulir roda tidak mengubah seleksi, jadi
+    /// viewport hasil roda dipertahankan.
+    pub fn view_offset(&mut self, list: ListId, sel: usize, len: usize, visible: usize) -> usize {
+        let v = self.views.entry(list).or_default();
+        let max = len.saturating_sub(visible);
+        let mut off = v.offset;
+        if (v.sel != Some(sel) || v.len != len || v.visible != visible) && visible > 0 && sel < len {
+            if sel < off {
+                off = sel;
+            } else if sel >= off + visible {
+                off = sel + 1 - visible;
+            }
+        }
+        off = off.min(max);
+        *v = View {
+            offset: off,
+            sel: Some(sel),
+            len,
+            visible,
+        };
+        off
+    }
+
+    /// Gulir viewport `list` sebanyak `delta` baris (dibatasi). `false` bila
+    /// daftar belum pernah digambar atau tidak bergerak.
+    pub fn scroll_view(&mut self, list: ListId, delta: isize) -> bool {
+        let Some(v) = self.views.get_mut(&list) else {
+            return false;
+        };
+        let max = v.len.saturating_sub(v.visible);
+        let off = (v.offset as isize + delta).clamp(0, max as isize) as usize;
+        let moved = off != v.offset;
+        v.offset = off;
+        moved
+    }
+
+    /// Viewport terakhir `list` (untuk tes/diagnosa).
+    pub fn view(&self, list: ListId) -> Option<View> {
+        self.views.get(&list).copied()
+    }
+
+    /// Daftar di bawah `(x, y)` untuk roda tetikus: daerah daftar teratas di
+    /// titik itu. Tombol di dalam baris (mis. hapus antrean) dilewati; lapisan
+    /// penyerap (`Absorb`, di luar overlay) menghentikan pencarian.
+    pub fn list_at(&self, x: u16, y: u16) -> Option<ListId> {
+        for r in self.regions.iter().rev() {
+            if !contains(r.rect, x, y) {
+                continue;
+            }
+            match r.hit {
+                Hit::Table { list, .. } | Hit::Row { list, .. } | Hit::Area(list) => return Some(list),
+                Hit::Absorb => return None,
+                _ => {}
+            }
+        }
+        None
     }
 
     pub fn clear(&mut self) {
@@ -406,5 +495,56 @@ mod tests {
         h.push(r(0, 0, 5, 1), Hit::Volume { max: 5 });
         assert_eq!(h.at(0, 0), Some(HitKind::Volume { level: 1, max: 5 }));
         assert_eq!(h.at(4, 0), Some(HitKind::Volume { level: 5, max: 5 }));
+    }
+
+    #[test]
+    fn view_offset_is_sticky_and_wheel_moves_it() {
+        let mut h = Hits::new();
+        let l = ListId::SurList;
+        // awal: seleksi di atas
+        assert_eq!(h.view_offset(l, 0, 114, 30), 0);
+        // End: geser seperlunya → seleksi di baris bawah
+        assert_eq!(h.view_offset(l, 113, 114, 30), 84);
+        // panah ke atas di dalam layar: viewport tetap
+        assert_eq!(h.view_offset(l, 100, 114, 30), 84);
+        // roda: viewport bergerak, seleksi tetap; bingkai berikut mempertahankannya
+        assert!(h.scroll_view(l, -3));
+        assert_eq!(h.view_offset(l, 100, 114, 30), 81);
+        assert!(h.scroll_view(l, -WHEEL_ROWS * 40));
+        assert_eq!(
+            h.view_offset(l, 100, 114, 30),
+            0,
+            "dibatasi di puncak; seleksi boleh di luar layar"
+        );
+        assert!(!h.scroll_view(l, -3), "sudah di puncak");
+        // tombol lagi: viewport kembali ke seleksi
+        assert_eq!(h.view_offset(l, 99, 114, 30), 70);
+        // dibatasi di dasar
+        h.scroll_view(l, 1000);
+        assert_eq!(h.view_offset(l, 99, 114, 30), 84);
+        // filter memendekkan daftar: offset dibatasi
+        assert_eq!(h.view_offset(l, 0, 10, 30), 0);
+        // per daftar; daftar yang belum digambar tidak bisa digulir
+        assert!(!h.scroll_view(ListId::Qari, 3));
+        // dibawa ke bingkai berikutnya
+        h.scroll_view(l, 0);
+        let mut n = h.next_frame();
+        assert!(n.regions.is_empty());
+        assert_eq!(n.view(l).map(|v| v.offset), Some(0));
+        assert_eq!(n.view_offset(l, 0, 10, 30), 0);
+    }
+
+    #[test]
+    fn list_at_skips_buttons_and_stops_at_absorb() {
+        let mut h = Hits::new();
+        h.push(Rect::new(0, 0, 40, 20), Hit::Area(ListId::PlayQueue));
+        h.push(Rect::new(30, 2, 3, 1), Hit::QueueRemove(0));
+        h.push(Rect::new(0, 20, 40, 2), Hit::Ctrl(Ctrl::Next));
+        assert_eq!(h.list_at(31, 2), Some(ListId::PlayQueue));
+        assert_eq!(h.list_at(5, 20), None, "bilah pemutar");
+        h.push(Rect::new(0, 0, 40, 22), Hit::Absorb);
+        h.push(Rect::new(10, 5, 20, 10), Hit::Area(ListId::Palette));
+        assert_eq!(h.list_at(12, 6), Some(ListId::Palette));
+        assert_eq!(h.list_at(2, 2), None, "di luar overlay");
     }
 }

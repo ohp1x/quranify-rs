@@ -10,6 +10,202 @@ use quranify::tui::mouse::{Act, Ctrl, HitKind, ListId};
 use quranify::tui::qf::View;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
+fn off(a: &quranify::tui::app::App, l: ListId) -> usize {
+    a.hits.view(l).expect("daftar digambar").offset
+}
+
+fn row_y(a: &quranify::tui::app::App, l: ListId, i: usize) -> Option<u16> {
+    a.hits.row_rect(l, i).map(|r| r.y)
+}
+
+/// QUR-5: di bawah daftar Surah (seleksi di baris terakhir), roda ke atas harus
+/// menggulir tampilan, bukan menyeret seleksi yang terpaku di baris bawah.
+#[test]
+fn wheel_up_from_bottom_scrolls_viewport_not_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    a.set_tab(Tab::Surah);
+    render(&mut a, 140, 42);
+    key(&mut a, KeyCode::End);
+    render(&mut a, 140, 42);
+    let last = a.b(BrowseId::SurList).selected;
+    assert_eq!(last, 113);
+    let bottom = off(&a, ListId::SurList);
+    assert!(bottom > 10, "daftar lebih panjang dari layar: {bottom}");
+    let sel_y = row_y(&a, ListId::SurList, last).expect("terpilih tampak");
+    let r = a.hits.row_rect(ListId::SurList, bottom).unwrap();
+    // satu takik: tampilan naik 3 baris, seleksi tetap (ikut turun 3 baris di layar)
+    a.on_mouse(wheel(r.x + 2, r.y + 3, false));
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::SurList), bottom - 3);
+    assert_eq!(a.b(BrowseId::SurList).selected, last);
+    assert_eq!(
+        row_y(&a, ListId::SurList, last),
+        None,
+        "seleksi keluar layar, tidak dipaku"
+    );
+    assert_eq!(
+        row_y(&a, ListId::SurList, bottom - 3),
+        Some(r.y),
+        "baris atas = 3 baris lebih awal"
+    );
+    let _ = sel_y;
+    // terus ke atas sampai puncak, lalu berhenti (dibatasi)
+    for _ in 0..60 {
+        a.on_mouse(wheel(r.x + 2, r.y + 3, false));
+    }
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::SurList), 0);
+    assert_eq!(a.b(BrowseId::SurList).selected, last);
+    // tombol membawa seleksi kembali ke layar (geser seperlunya)
+    key(&mut a, KeyCode::Up);
+    render(&mut a, 140, 42);
+    assert_eq!(a.b(BrowseId::SurList).selected, 112);
+    let o = off(&a, ListId::SurList);
+    assert!(row_y(&a, ListId::SurList, 112).is_some());
+    // panah di dalam tampilan tidak menggeser viewport (seleksi tidak terpaku di bawah)
+    for _ in 0..5 {
+        key(&mut a, KeyCode::Up);
+    }
+    render(&mut a, 140, 42);
+    assert_eq!(a.b(BrowseId::SurList).selected, 107);
+    assert_eq!(
+        off(&a, ListId::SurList),
+        o,
+        "viewport tetap selama seleksi tampak"
+    );
+    // roda ke bawah di dasar: dibatasi
+    for _ in 0..10 {
+        a.on_mouse(wheel(r.x + 2, r.y + 3, true));
+    }
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::SurList), bottom);
+}
+
+#[test]
+fn wheel_targets_list_under_cursor_and_keeps_position_per_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    load_player(&mut a);
+    a.set_tab(Tab::Reciter);
+    render(&mut a, 140, 42);
+    let r = a.hits.row_rect(ListId::RecList, 0).unwrap();
+    for _ in 0..4 {
+        a.on_mouse(wheel(r.x + 2, r.y, true));
+    }
+    render(&mut a, 140, 42);
+    let rec = off(&a, ListId::RecList);
+    assert!(rec > 0, "daftar reciter tergulir");
+    assert_eq!(a.b(BrowseId::RecList).selected, 0);
+    // panel detail (tidak fokus) di bawah penunjuk yang digulir, bukan panel fokus
+    let d = a.hits.row_rect(ListId::RecDetail, 0).expect("detail reciter");
+    let before_detail = off(&a, ListId::RecDetail);
+    for _ in 0..2 {
+        a.on_mouse(wheel(d.x + 2, d.y, true));
+    }
+    render(&mut a, 140, 42);
+    assert!(off(&a, ListId::RecDetail) > before_detail, "detail tergulir");
+    assert_eq!(off(&a, ListId::RecList), rec, "daftar fokus tidak ikut");
+    // posisi per daftar bertahan saat pindah bagian
+    a.set_tab(Tab::Surah);
+    render(&mut a, 140, 42);
+    a.set_tab(Tab::Reciter);
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::RecList), rec);
+
+    // roda di atas bilah pemutar: tidak ada efek (tidak ada perilaku volume roda)
+    let views = a.hits.views.clone();
+    let vol = a.player.as_mut().map(|p| p.engine.status().volume);
+    let sel = a.b(BrowseId::RecList).selected;
+    let mut tried = 0;
+    let bar_hit = |h: &HitKind| {
+        matches!(
+            h,
+            HitKind::Ctrl(_) | HitKind::Progress { .. } | HitKind::Volume { .. }
+        )
+    };
+    let ys: Vec<(u16, u16)> = (0..42u16)
+        .flat_map(|y| (0..140u16).map(move |x| (x, y)))
+        .filter(|(x, y)| a.hits.at(*x, *y).is_some_and(|k| bar_hit(&k)))
+        .collect();
+    for (x, y) in ys.iter().step_by(7) {
+        a.on_mouse(wheel(*x, *y, true));
+        a.on_mouse(wheel(*x, *y, false));
+        a.on_mouse(wheel(*x, *y, true));
+        tried += 1;
+    }
+    assert!(tried >= 5, "tombol bilah: {tried}");
+    assert_eq!(a.hits.views, views);
+    assert_eq!(a.player.as_mut().map(|p| p.engine.status().volume), vol);
+    assert_eq!(a.b(BrowseId::RecList).selected, sel);
+}
+
+#[test]
+fn wheel_scrolls_palette_settings_and_drawer() {
+    let dir = tempfile::tempdir().unwrap();
+    // Setelan di layar pendek
+    let mut a = app(dir.path());
+    a.set_tab(Tab::Settings);
+    render(&mut a, 80, 16);
+    let (x, y) = at(&a, |k| {
+        matches!(
+            k,
+            HitKind::Area(ListId::Settings)
+                | HitKind::Row {
+                    list: ListId::Settings,
+                    ..
+                }
+        )
+    });
+    a.on_mouse(wheel(x, y, true));
+    render(&mut a, 80, 16);
+    assert_eq!(off(&a, ListId::Settings), 3);
+    assert_eq!(a.settings_sel, 0);
+
+    // Palet: daftar panjang tanpa kueri
+    ctrl(&mut a, 'p');
+    render(&mut a, 100, 30);
+    let (x, y) = at(&a, |k| {
+        matches!(
+            k,
+            HitKind::Row {
+                list: ListId::Palette,
+                ..
+            }
+        )
+    });
+    a.on_mouse(wheel(x, y, true));
+    render(&mut a, 100, 30);
+    assert_eq!(off(&a, ListId::Palette), 3);
+    assert_eq!(a.palette.selected, 0);
+    assert_eq!(a.overlay, Overlay::Palette, "roda tidak menutup palet");
+    key(&mut a, KeyCode::Esc);
+
+    // Laci antrean dengan antrean panjang
+    let mut a = app(dir.path());
+    let rec = quranify::quranify::catalog().reciter(92).unwrap();
+    let res = quranify::quranify::resolve_reciter_offline(rec, None, None, quranify::quranify::catalog());
+    a.load_playlist(res.tracks, 0);
+    a.overlay = Overlay::Drawer;
+    render(&mut a, 140, 42);
+    let (x, y) = at(&a, |k| {
+        matches!(
+            k,
+            HitKind::Row {
+                list: ListId::Drawer,
+                ..
+            }
+        )
+    });
+    let sel = a.play_sel;
+    a.on_mouse(wheel(x, y, true));
+    a.on_mouse(wheel(x, y, true));
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::Drawer), 6);
+    assert_eq!(a.play_sel, sel);
+    assert_eq!(a.overlay, Overlay::Drawer);
+}
+
 #[test]
 fn render_records_sections_search_lang_and_player() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,9 +346,12 @@ fn wheel_scrolls_lists_and_reading() {
     for _ in 0..3 {
         a.on_mouse(wheel(r.x + 2, r.y, true));
     }
-    assert_eq!(a.b(BrowseId::SurList).selected, 3);
+    assert_eq!(a.b(BrowseId::SurList).selected, 0, "roda tidak memindah seleksi");
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::SurList), 9, "3 takik × 3 baris");
     a.on_mouse(wheel(r.x + 2, r.y, false));
-    assert_eq!(a.b(BrowseId::SurList).selected, 2);
+    render(&mut a, 140, 42);
+    assert_eq!(off(&a, ListId::SurList), 6);
 
     let mut a = now_playing_app(dir.path());
     a.text.follow = false;

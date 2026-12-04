@@ -178,11 +178,7 @@ pub(super) fn draw_table(
         y += 1;
     }
     let visible = area.bottom().saturating_sub(y) as usize;
-    let offset = if visible == 0 || selected < visible {
-        0
-    } else {
-        selected + 1 - visible
-    };
+    let offset = hits.view_offset(list, selected, rows.len(), visible);
     let skip: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -279,7 +275,7 @@ pub(super) fn browse_rows(b: &Browse, order: &[usize], styles: &[Tok]) -> Vec<TR
 pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
     app.size = (area.width, area.height);
-    let mut hits = Hits::new();
+    let mut hits = app.hits.next_frame();
     let buf = f.buffer_mut();
     fill(buf, area, theme::on(Tok::Text, Tok::Bg0));
     if layout::too_small(area.width, area.height) {
@@ -1127,11 +1123,7 @@ fn draw_two_line_list(
     let row_h: u16 = if area.height >= 12 { 2 } else { 1 };
     let visible = (area.height / row_h) as usize;
     let sel = b.selected;
-    let offset = if visible == 0 || sel < visible {
-        0
-    } else {
-        sel + 1 - visible
-    };
+    let offset = hits.view_offset(list, sel, b.rows.len(), visible);
     hits.push(
         area,
         Hit::Table {

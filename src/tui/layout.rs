@@ -558,7 +558,10 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                 ),
                 (
                     l("Roda", "Wheel"),
-                    l("Gulir panel di bawah penunjuk", "Scroll pane under pointer"),
+                    l(
+                        "Gulir daftar di bawah penunjuk (seleksi tetap)",
+                        "Scroll list under pointer (selection stays)",
+                    ),
                 ),
                 (l("Seret progres", "Drag progress"), l("Loncat (seek)", "Seek")),
                 (

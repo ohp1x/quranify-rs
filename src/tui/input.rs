@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use super::app::*;
-use super::mouse::{Act, Ctrl, HitKind, ListId, DOUBLE_CLICK_MS};
+use super::mouse::{Act, Ctrl, HitKind, ListId, DOUBLE_CLICK_MS, WHEEL_ROWS};
 use super::palette::{self, PalKind};
 use super::qf::{RowAction, View};
 use crate::labels::t;
@@ -1325,67 +1325,31 @@ impl App {
         }
     }
 
+    /// Roda tetikus: gulir **viewport** daftar di bawah penunjuk (bukan panel
+    /// yang fokus), [`WHEEL_ROWS`] baris per takik. Seleksi tidak berubah; tombol
+    /// panah berikutnya membawa viewport kembali ke seleksi. Di atas bilah
+    /// pemutar, bilah atas, atau di luar overlay: tidak ada efek.
     fn mouse_scroll(&mut self, x: u16, y: u16, down: bool) {
-        let list = match self.hits.at(x, y) {
-            Some(HitKind::Area(l) | HitKind::Row { list: l, .. }) => Some(l),
-            _ => None,
+        let Some(list) = self.hits.list_at(x, y) else {
+            return;
         };
-        let list = list.or_else(|| match self.overlay {
-            Overlay::Drawer => Some(ListId::Drawer),
-            Overlay::Palette => Some(ListId::Palette),
-            Overlay::ThemePicker => Some(ListId::Themes),
-            _ => match self.tab {
-                Tab::NowPlaying => Some(ListId::Reading),
-                Tab::Settings => Some(ListId::Settings),
-                _ => self.active_browse().map(|b| b.list()),
-            },
-        });
-        if let Some(l) = list {
-            self.scroll_list(l, down);
-        }
+        self.scroll_list(list, down);
     }
 
     fn scroll_list(&mut self, list: ListId, down: bool) {
-        let code = if down { KeyCode::Down } else { KeyCode::Up };
-        if list == ListId::Home {
-            let cols = self.home_cols.max(1);
-            self.home_vertical(if down { 1 } else { -1 }, cols);
-            return;
-        }
-        if let Some(id) = BrowseId::from_list(list) {
-            self.b_mut(id).move_sel(if down { 1 } else { -1 });
-            return;
-        }
+        let step = if down { WHEEL_ROWS } else { -WHEEL_ROWS };
         match list {
-            ListId::Reading => self.scroll_reading(if down { 2 } else { -2 }),
-            ListId::Qari => {
-                let len = self.qari_list().len();
-                list_nav(code, &mut self.qari.selected, len);
+            // Kisi kartu Beranda tidak berbaris rata: roda memindah baris kartu.
+            ListId::Home => {
+                let cols = self.home_cols.max(1);
+                self.home_vertical(if down { 1 } else { -1 }, cols);
             }
-            ListId::QariSurah => {
-                list_nav(code, &mut self.surah.selected, 114);
-            }
-            ListId::PlayQueue | ListId::Drawer => {
-                let len = self.queue_len();
-                list_nav(code, &mut self.play_sel, len);
-            }
-            ListId::Catalog => {
-                let len = super::ui::catalog_rows(self).len();
-                list_nav(code, &mut self.catalog_sel, len);
-            }
-            ListId::Downloads => {
-                let len = self.queue.items.len();
-                list_nav(code, &mut self.queue.selected, len);
-            }
-            ListId::Settings => {
-                list_nav(code, &mut self.settings_sel, SETTING_KEYS.len());
-            }
-            ListId::Palette => {
-                let n = palette::items(self, &self.palette.query).len();
-                list_nav(code, &mut self.palette.selected, n);
-            }
+            // Pemilih tema: roda = pratinjau tema berikut/sebelumnya.
             ListId::Themes => self.picker_move(if down { 1 } else { -1 }),
-            _ => {}
+            ListId::Reading => self.scroll_reading(step as i32),
+            _ => {
+                self.hits.scroll_view(list, step);
+            }
         }
     }
 }

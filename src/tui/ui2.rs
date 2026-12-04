@@ -426,11 +426,7 @@ pub(super) fn draw_queue_panel(
     let area = Rect::new(r.x, y, r.width, r.bottom().saturating_sub(y));
     let visible = area.height as usize;
     let sel = app.play_sel.min(n.saturating_sub(1));
-    let offset = if visible == 0 || sel < visible {
-        0
-    } else {
-        sel + 1 - visible
-    };
+    let offset = hits.view_offset(list, sel, n, visible);
     hits.push(area, Hit::Area(list));
     for (k, (i, tr_)) in ctrl
         .playlist
@@ -565,11 +561,7 @@ pub fn draw_palette(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
     let area = Rect::new(r.x, y + 2, r.width, r.bottom().saturating_sub(y + 2));
     let visible = area.height as usize;
     let sel = app.palette.selected.min(items.len().saturating_sub(1));
-    let offset = if visible == 0 || sel < visible {
-        0
-    } else {
-        sel + 1 - visible
-    };
+    let offset = hits.view_offset(ListId::Palette, sel, items.len(), visible);
     if items.is_empty() {
         put(
             buf,
@@ -1066,11 +1058,7 @@ pub fn draw_settings(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
         .iter()
         .position(|(i, _)| *i == Some(app.settings_sel))
         .unwrap_or(0);
-    let offset = if visible == 0 || sel_line < visible {
-        0
-    } else {
-        sel_line + 1 - visible
-    };
+    let offset = hits.view_offset(ListId::Settings, sel_line, lines.len(), visible);
     hits.push(area, Hit::Area(ListId::Settings));
     for (k, (idx, text)) in lines.iter().enumerate().skip(offset).take(visible) {
         let y = area.y + (k - offset) as u16;
