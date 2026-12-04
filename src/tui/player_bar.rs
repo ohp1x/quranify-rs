@@ -184,7 +184,9 @@ fn pill(
         }
         .add_modifier(Modifier::REVERSED | Modifier::BOLD);
     }
-    if hover || (pressed && !rich) {
+    // Hover hanya mengganti warna latar pil (tanpa garis bawah). 16 warna /
+    // NO_COLOR tidak punya latar pil, jadi saat ditekan diberi garis bawah.
+    if pressed && !rich {
         style = style.add_modifier(Modifier::UNDERLINED);
     }
     let text = if !rich && matches!(kind, PillKind::Normal | PillKind::Disabled) {

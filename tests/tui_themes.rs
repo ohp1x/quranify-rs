@@ -238,6 +238,8 @@ fn themes_cycle_persist_picker_and_render() {
                     }
                 }
             }
+            a.set_tab(Tab::Home);
+            assert_bar_hover_not_underlined(&mut a, 120, 32, &format!("hover {id} {prof:?}"));
             a.open_theme_picker();
             let (buf, _) = render(&mut a, 80, 24);
             assert_no_overflow(&buf, 80, 24, &format!("picker {id} {prof:?}"));

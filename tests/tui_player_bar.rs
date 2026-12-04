@@ -442,6 +442,25 @@ fn hover_and_press_do_not_break_layout() {
 }
 
 #[test]
+fn hovered_bar_buttons_are_not_underlined() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = app(d.path());
+    load_player(&mut a);
+    playing(&mut a);
+    for (w, h) in [(140, 42), (100, 30), (64, 20), (40, 14)] {
+        let n = assert_bar_hover_not_underlined(&mut a, w, h, &format!("{w}x{h}"));
+        assert!(n >= 3, "{w}x{h}: {n}");
+    }
+    // hover tetap mengubah latar pil (isyarat yang sudah ada dipertahankan)
+    render(&mut a, 140, 42);
+    let (x, y) = at(&a, |k| *k == HitKind::Ctrl(Ctrl::Next));
+    let plain = render(&mut a, 140, 42).0[(x, y)].bg;
+    a.hover = Some((x, y));
+    let hov = render(&mut a, 140, 42).0[(x, y)].bg;
+    assert_ne!(plain, hov, "hover mengganti latar");
+}
+
+#[test]
 fn no_overflow_and_hits_inside_bar_at_many_widths() {
     let d = tempfile::tempdir().unwrap();
     let mut a = app(d.path());

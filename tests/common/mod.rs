@@ -180,3 +180,37 @@ pub fn find(a: &App, pred: impl Fn(&HitKind) -> bool) -> Option<(u16, u16)> {
 pub fn at(a: &App, pred: impl Fn(&HitKind) -> bool) -> (u16, u16) {
     find(a, pred).expect("hit tidak ditemukan")
 }
+
+/// Arahkan kursor ke setiap tombol/chip di bilah pemutar; tidak boleh ada garis bawah.
+/// Kembalikan jumlah tombol yang diuji.
+pub fn assert_bar_hover_not_underlined(a: &mut App, w: u16, h: u16, label: &str) -> usize {
+    use ratatui::style::Modifier;
+    let c = quranify::tui::layout::chrome(w, h);
+    let y0 = c.top_h + c.body_h(h);
+    let y1 = y0 + c.player_h;
+    a.hover = None;
+    a.pressed = None;
+    render(a, w, h);
+    let rects: Vec<_> = a
+        .hits
+        .regions
+        .iter()
+        .map(|r| r.rect)
+        .filter(|r| r.y >= y0 && r.y < y1)
+        .collect();
+    assert!(!rects.is_empty(), "{label}: tidak ada tombol di bilah");
+    for r in &rects {
+        a.hover = Some((r.x + r.width / 2, r.y));
+        let (buf, _) = render(a, w, h);
+        for y in y0..y1 {
+            for x in 0..w {
+                assert!(
+                    !buf[(x, y)].modifier.contains(Modifier::UNDERLINED),
+                    "{label}: garis bawah saat hover {r:?} di ({x},{y})"
+                );
+            }
+        }
+    }
+    a.hover = None;
+    rects.len()
+}
