@@ -10,6 +10,9 @@ pub mod palette;
 pub mod player_bar;
 pub mod qf;
 pub mod theme;
+mod theme_app;
+mod theme_builtin;
+pub mod theme_file;
 pub mod ui;
 mod ui2;
 
@@ -125,7 +128,8 @@ impl BackgroundPanicHook {
     }
 }
 
-pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool) -> i32 {
+/// `theme_flag` = nilai `--theme` (nama atau path berkas TOML).
+pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_flag: Option<String>) -> i32 {
     let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -145,6 +149,25 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool) -> i32 {
     if let Err(e) = enable_raw_mode() {
         eprintln!("Terminal tidak mendukung mode TUI: {e}");
         return 1;
+    }
+    {
+        let env = std::env::var("QURANIFY_THEME")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let wants_auto = app.settings.theme_auto || app.settings.theme.trim().eq_ignore_ascii_case("auto");
+        let detected = if wants_auto && theme_flag.is_none() && env.is_none() {
+            theme_file::detect_terminal_kind()
+        } else {
+            None
+        };
+        let r = theme_file::resolve(
+            theme_flag.as_deref(),
+            env.as_deref(),
+            &app.settings,
+            detected,
+            &app.themes,
+        );
+        app.apply_resolved(r);
     }
     let mut guard = TerminalGuard {
         mouse: false,

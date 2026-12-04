@@ -97,7 +97,7 @@ Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan ver
 
 ## TUI
 
-Desain **"Malam Madinah"** (hijau-emas di latar gelap). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
+Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
 
 ![Reciter](docs/screenshots/reciter.png)
 
@@ -127,6 +127,7 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `r` | mode: **Beruntun → Ulang 1 → Mati** |
 | `s` / `S` | acak antrean berikutnya / stop |
 | `L` | bahasa antarmuka Indonesia ↔ English |
+| `Ctrl+T` / `Ctrl+Shift+T` | tema berikutnya / sebelumnya (langsung disimpan) |
 | `?` | bantuan pintasan |
 | `Q`, `Ctrl+Q`, `Ctrl+C` | keluar |
 
@@ -151,7 +152,7 @@ Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/
 **Koleksi** — sub-tab `[` `]`: Koleksi · Grup · Cerita Audio · MP3Quran · Katalog. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
 **MP3Quran**: `/` cari, `l` hanya yang lengkap, `Spasi` tandai, `Enter` pilih qari → daftar surah, `e` rentang (mis. `1,36,67-114`), `m` moshaf, `p` putar, `d` unduh (yang ditandai / terpilih), `t` baca. **Katalog**: `{` `}` ganti jenis.
 **Pustaka** — sub-tab `[` `]`: Favorit & Riwayat · **Antrean** (`Enter` putar, `x`/`Delete` hapus, `K`/`J` geser naik/turun, `C` kosongkan berikutnya) · Unduhan (progres, `x` hentikan).
-**Setelan**: `Enter` ubah (tersimpan otomatis) — bahasa, tetikus, mode teks Arab (RTL), naskah, harakat, penanda ayat, folder & paralel unduhan.
+**Setelan**: `Enter` ubah (tersimpan otomatis) — bahasa, **tema** (pemilih dengan pratinjau), ikuti terang/gelap terminal, tetikus, mode teks Arab (RTL), naskah, harakat, penanda ayat, folder & paralel unduhan.
 
 ### Bilah pemutar
 
@@ -238,11 +239,73 @@ Atau matikan **Kontrol media OS** di Setelan (disimpan di `settings.json`). Sete
 
 > Di macOS, tombol media fisik ditangkap sistem (bukan terminal), jadi jalurnya lewat Now Playing; protokol kitty terutama berguna di Linux/terminal yang meneruskan tombol media.
 
+### Tema
+
+Enam tema bawaan (urutan `Ctrl+T`):
+
+| id | Nama | Jenis | Ciri |
+| --- | --- | --- | --- |
+| `malam-madinah` | Malam Madinah *(bawaan)* | ☾ gelap | hijau tua, aksen zamrud & emas |
+| `fajar` | Fajar | ☀ terang | kertas putih hangat, tinta hijau tua |
+| `arang` | Arang | ☾ gelap | grafit netral, aksen teal redup |
+| `mushaf` | Mushaf | ☀ terang | kertas sepia, tinta cokelat, hijau & merah iluminasi |
+| `kontras` | Kontras Tinggi | ☾ gelap | hitam pekat, teks putih — semua teks ≥ 7:1 |
+| `laut-malam` | Laut Malam | ☾ gelap | biru malam tenang, biru langit & pasir |
+
+![Enam tema](docs/screenshots/themes-contact-sheet.png)
+
+Cara memilih:
+
+- **`Ctrl+T`** — tema berikutnya, langsung disimpan ke `settings.json` (`Ctrl+Shift+T` mundur). Ditangkap sebelum `t` biasa, jadi `t` (baca surah / ganti tampilan teks) tidak berubah.
+- **Setelan › Tema** (`Enter`) — pemilih dengan **pratinjau langsung**: `↑`/`↓` mencoba, `Enter` menyimpan, `Esc` membatalkan (kembali ke tema semula). Panel kanan menampilkan kontras teks terhadap latar dan peringatan berkas kustom.
+- **Palet** `Ctrl+P` → `>tema` (pemilih, berikutnya, sebelumnya, muat ulang berkas kustom) atau `>tema fajar` untuk langsung memakai satu tema.
+- **`--theme <nama|path>`** atau **`QURANIFY_THEME=<nama|path>`** — untuk satu sesi (nama, id, atau path berkas `.toml`).
+- `quranify themes` — daftar tema (`*` = aktif) beserta peringatan; `quranify themes <nama>` — rincian token.
+
+**Prioritas:** `--theme` > `QURANIFY_THEME` > `settings.json` > `malam-madinah`. Tema yang tidak ditemukan tidak pernah menggagalkan start: dipakai Malam Madinah dengan pemberitahuan.
+
+**Ikuti terang/gelap terminal** (Setelan, **bawaan mati**): saat start — hanya bila tidak ada `--theme`/`QURANIFY_THEME` — Quranify menanyakan warna latar terminal (OSC 11, ±200 ms; cadangan `COLORFGBG`) lalu memakai `theme_light` (bawaan `fajar`) atau `theme_dark` (bawaan `malam-madinah`) dari `settings.json`. Memilih tema secara manual mematikan opsi ini.
+
+#### Tema kustom (TOML)
+
+Taruh berkas `.toml` di folder `themes/` di samping `settings.json` (Linux `~/.config/quranify-dl/themes/`, macOS `~/Library/Application Support/quranify-dl/themes/`, Windows `%APPDATA%\quranify-dl\themes\`). Id = nama berkas. Tema kustom muncul setelah tema bawaan di `Ctrl+T`, pemilih, dan palet; `>tema muat ulang` membaca ulang tanpa restart.
+
+```toml
+# ~/.config/quranify-dl/themes/subuh-ungu.toml
+[meta]
+name = "Subuh Ungu"            # nama tampilan (bawaan: nama berkas)
+extends = "laut-malam"         # tema dasar (bawaan: malam-madinah); boleh tema kustom lain
+kind = "dark"                  # dark | light (bawaan: dari tema dasar)
+
+[colors]                       # hanya token yang ditimpa; sisanya dari tema dasar
+"bg.app"   = "#120f1c"
+"bg.card"  = "#1b1630"
+accent     = "#b48cf0"
+"accent.on" = "#140c22"
+gold       = "#f0c987"
+"sel.bg"   = { rgb = "#2e2450", ansi256 = 54 }   # bentuk lengkap: indeks 256 dipaksa
+"text.dim" = { rgb = "#8a80a6", ansi16 = "dark-gray" }
+
+[colors.bar]                   # tabel bersarang = awalan "bar."
+border = "#7d6fa8"
+"progress.track" = "#3a3158"
+
+[hue]                          # opsional: warna monogram
+list = ["accent", "gold", "info", "#e88fb0", "warn"]   # token atau hex
+```
+
+- **Token**: `bg.app` `bg.panel` `bg.card` `bg.chip` `sel.bg` `sel.fg` `border` `border.focus` `text` `text.secondary` `text.dim` `accent` `accent.soft` `accent.on` `gold` `gold.soft` `info` `warn` `danger` `danger.on` `prem` `quran.arabic` `quran.active.bg` dan bilah pemutar `bar.bg` `bar.border` `bar.shadow` `bar.pill.bg` `bar.pill.fg` `bar.pill.hover` `bar.pill.pressed` `bar.progress.fill` `bar.progress.track` `bar.badge.stream.fg` `bar.badge.stream.bg` `bar.badge.queue.fg` `bar.badge.queue.bg`. Semua UI — termasuk bilah pemutar — membaca token yang sama.
+- **Nilai**: `"#rrggbb"`, `"#rgb"`, nama token lain (alias), atau `{ rgb, ansi256, ansi16 }`. Tanpa `ansi256` → indeks xterm terdekat; tanpa `ansi16` → dari tema dasar.
+- **Turunan** dihitung setelah penimpaan: mengganti `accent` ikut mengganti `border.focus`, `bar.progress.fill`, dan warna monogram pertama, kecuali ditulis sendiri.
+- **`extends`** rekursif (maks. 4 tingkat). Id yang sama dengan tema bawaan menjadi `<id>-kustom`, kecuali `[meta] override = true`.
+- **Validasi** — tidak pernah gagal start: warna tidak valid → nilai tema dasar + peringatan; token/kunci tak dikenal → diabaikan + peringatan; `extends` tak dikenal/berputar → Malam Madinah; TOML rusak → tema ditandai `⚠`, memakai Malam Madinah; berkas tidak ada → Malam Madinah. Kontras teks < 4.5:1 diberi peringatan. Peringatan tampil di pemilih, di toast saat start, dan di `quranify themes`.
+
 ### Warna & ikon
 
 Profil warna dideteksi otomatis: **true color** (Ghostty, iTerm2, WezTerm, Kitty, Windows Terminal, `COLORTERM=truecolor`), **256 warna** (`TERM=*256color`), **16 warna** (tanpa latar, pilihan memakai video terbalik), dan **monokrom** bila `NO_COLOR` diset.
 
 - `QURANIFY_COLORS=truecolor|256|16|mono` — paksa profil.
+- Setiap tema punya padanan 256 dan 16 warna. Di **16 warna** latar milik terminal dan teks memakai warna bawaan terminal (`Reset`), jadi tema terang/gelap tetap terbaca di terminal terang maupun gelap. `NO_COLOR` mengabaikan tema.
 - `QURANIFY_ICONS=ascii` — ikon ASCII (`>` `||` `<<` …) untuk font tanpa simbol Unicode.
 
 ![Palet perintah](docs/screenshots/palette.png)

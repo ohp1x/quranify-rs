@@ -64,6 +64,24 @@ pub struct Settings {
     /// Kontrol media OS (Now Playing macOS, MPRIS Linux, SMTC Windows).
     #[serde(default = "default_true")]
     pub media_controls: bool,
+    /// Id tema (bawaan atau kustom `themes/<id>.toml`).
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Ikuti terang/gelap terminal (opt-in).
+    #[serde(default)]
+    pub theme_auto: bool,
+    #[serde(default = "default_theme_light")]
+    pub theme_light: String,
+    #[serde(default = "default_theme")]
+    pub theme_dark: String,
+}
+
+fn default_theme() -> String {
+    "malam-madinah".into()
+}
+
+fn default_theme_light() -> String {
+    "fajar".into()
 }
 
 fn default_true() -> bool {
@@ -88,6 +106,10 @@ impl Default for Settings {
             ui_lang: "id".into(),
             mouse: true,
             media_controls: true,
+            theme: default_theme(),
+            theme_auto: false,
+            theme_light: default_theme_light(),
+            theme_dark: default_theme(),
         }
     }
 }
@@ -151,6 +173,22 @@ impl Settings {
         }
         if let Some(b) = map.get("media_controls").and_then(truthy) {
             self.media_controls = b;
+        }
+        for (k, slot) in [
+            ("theme", &mut self.theme),
+            ("theme_light", &mut self.theme_light),
+            ("theme_dark", &mut self.theme_dark),
+        ] {
+            if let Some(s) = map
+                .get(k)
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
+                *slot = s.trim().to_string();
+            }
+        }
+        if let Some(b) = map.get("theme_auto").and_then(truthy) {
+            self.theme_auto = b;
         }
     }
 

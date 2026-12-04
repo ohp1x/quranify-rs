@@ -99,6 +99,8 @@ pub enum Overlay {
     Drawer,
     Palette,
     Help,
+    /// Setelan › Tema: pemilih dengan pratinjau langsung.
+    ThemePicker,
 }
 
 /// Sub-tab seksi Koleksi.
@@ -291,8 +293,10 @@ pub struct PaletteState {
     pub selected: usize,
 }
 
-pub const SETTING_KEYS: [&str; 11] = [
+pub const SETTING_KEYS: [&str; 13] = [
     "ui_lang",
+    "theme",
+    "theme_auto",
     "mouse",
     "media_controls",
     "rtl_mode",
@@ -364,6 +368,14 @@ pub struct App {
     pub media_status: crate::media::MediaStatus,
     /// Protokol papan ketik kitty aktif (tombol media dari terminal).
     pub kb_media: bool,
+    /// Katalog tema (bawaan + kustom).
+    pub themes: super::theme_file::Catalog,
+    /// Id tema aktif.
+    pub theme_id: String,
+    /// Asal pilihan tema saat start (untuk catatan saat menyimpan).
+    pub theme_source: super::theme_file::Source,
+    /// Pemilih tema yang sedang terbuka.
+    pub theme_pick: Option<super::theme_app::ThemePick>,
     /// Kolom kartu beranda pada bingkai terakhir (navigasi ↑↓ grid).
     pub home_cols: usize,
     /// Ukuran terminal pada bingkai terakhir.
@@ -402,6 +414,7 @@ impl App {
         let rtl = RtlOptions::from_process_env(&overrides, &settings);
         rtl::set_current(rtl);
         let library = Library::load_from(&library_path);
+        let themes = super::theme_file::Catalog::load(&library_path.with_file_name("themes"));
         let lang = Lang::parse(&settings.ui_lang);
         let mouse = settings.mouse;
         let settings_media = settings.media_controls;
@@ -459,6 +472,10 @@ impl App {
             media_controls: settings_media,
             media_status: crate::media::MediaStatus::Off,
             kb_media: false,
+            themes,
+            theme_id: super::theme::current().id.clone(),
+            theme_source: super::theme_file::Source::Default,
+            theme_pick: None,
             home_cols: 4,
             size: (140, 42),
             last_status: Instant::now() - Duration::from_secs(5),
@@ -1591,6 +1608,11 @@ impl App {
             "show_harakat" => on_off(s.show_harakat),
             "ayah_marker" => s.ayah_marker.clone(),
             "mouse" => on_off(self.mouse),
+            "theme" => {
+                let t = super::theme::current();
+                format!("{} {}", t.name, t.kind.icon())
+            }
+            "theme_auto" => on_off(s.theme_auto),
             "media_controls" => {
                 if self.media_controls {
                     self.media_status.label(self.lang == Lang::Id)
@@ -1637,6 +1659,22 @@ impl App {
             self.mouse = !self.mouse;
             self.settings.mouse = self.mouse;
             self.apply_settings();
+            return;
+        }
+        if SETTING_KEYS[i] == "theme" {
+            self.open_theme_picker();
+            return;
+        }
+        if SETTING_KEYS[i] == "theme_auto" {
+            self.settings.theme_auto = !self.settings.theme_auto;
+            let path = self.library_path.with_file_name("settings.json");
+            let _ = self.settings.save_to(&path);
+            self.flash(match (self.lang, self.settings.theme_auto) {
+                (Lang::Id, true) => "Ikuti terang/gelap terminal: aktif (berlaku saat start berikutnya)",
+                (Lang::Id, false) => "Ikuti terang/gelap terminal: mati",
+                (_, true) => "Follow terminal light/dark: on (applies on next start)",
+                (_, false) => "Follow terminal light/dark: off",
+            });
             return;
         }
         if SETTING_KEYS[i] == "media_controls" {

@@ -221,7 +221,8 @@ pub(super) fn draw_table(
                     theme::bg(Tok::Bg3)
                 },
             );
-            put(buf, area.x, y, icon(Icon::Bar), theme::fg(Tok::Acc), 1);
+            let mark = if focused { Tok::BorderFocus } else { Tok::Acc };
+            put(buf, area.x, y, icon(Icon::Bar), theme::fg(mark), 1);
         }
         if let Some((m, st)) = &row.mark {
             put(buf, area.x, y, m, *st, 1);
@@ -326,6 +327,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Overlay::Drawer => super::ui2::draw_drawer_overlay(buf, app, area, body, &mut hits),
         Overlay::Palette => super::ui2::draw_palette(buf, app, area, &mut hits),
         Overlay::Help => super::ui2::draw_help(buf, app, area, &mut hits),
+        Overlay::ThemePicker => super::ui2::draw_theme_picker(buf, app, area, &mut hits),
         Overlay::None => {}
     }
     if let Some(inp) = &app.input {

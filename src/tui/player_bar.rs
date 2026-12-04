@@ -28,7 +28,7 @@ use ratatui::style::{Modifier, Style};
 use super::app::{App, RepeatMode};
 use super::layout::{display_width, truncate_ellipsis};
 use super::mouse::{Ctrl, Hit, Hits};
-use super::theme::{self, icon, swatch_style, Icon, Swatch, Theme};
+use super::theme::{self, icon, swatch_style, Icon, Swatch, Theme, Tok};
 use super::ui::{put, tr, track_title};
 use crate::labels::t as lbl;
 use crate::player::engine::PlayState;
@@ -75,7 +75,7 @@ pub fn bar_state(app: &App) -> BarState {
     }
 }
 
-fn th() -> &'static Theme {
+fn th() -> std::sync::Arc<Theme> {
     theme::current()
 }
 
@@ -169,18 +169,18 @@ fn pill(
     let pressed = kind != PillKind::Disabled && inside(app.pressed, r);
     let hover = kind != PillKind::Disabled && !pressed && inside(app.hover, r);
     let mut style = match kind {
-        PillKind::Normal if pressed => sty(t.text_primary, t.bar.pill_pressed),
-        PillKind::Normal if hover => sty(t.text_primary, t.bar.pill_hover),
-        PillKind::Normal => sty(t.bar.pill_fg, t.bar.pill_bg),
-        PillKind::Active => sty(t.accent_on, t.accent).add_modifier(Modifier::BOLD),
-        PillKind::Disabled => sty(t.text_dim, t.bar.bg),
-        PillKind::Danger => sty(t.danger_on, t.danger).add_modifier(Modifier::BOLD),
+        PillKind::Normal if pressed => sty(t.get(Tok::Text), t.get(Tok::PillPressed)),
+        PillKind::Normal if hover => sty(t.get(Tok::Text), t.get(Tok::PillHover)),
+        PillKind::Normal => sty(t.get(Tok::PillFg), t.get(Tok::PillBg)),
+        PillKind::Active => sty(t.get(Tok::OnAcc), t.get(Tok::Acc)).add_modifier(Modifier::BOLD),
+        PillKind::Disabled => sty(t.get(Tok::Dim), t.get(Tok::BarBg)),
+        PillKind::Danger => sty(t.get(Tok::DangerOn), t.get(Tok::Danger)).add_modifier(Modifier::BOLD),
     };
     if !rich && matches!(kind, PillKind::Active | PillKind::Danger) {
         // 16 warna / NO_COLOR: pil aktif = reverse
         style = match kind {
-            PillKind::Danger => swatch_style(t.danger, None),
-            _ => swatch_style(t.accent, None),
+            PillKind::Danger => swatch_style(t.get(Tok::Danger), None),
+            _ => swatch_style(t.get(Tok::Acc), None),
         }
         .add_modifier(Modifier::REVERSED | Modifier::BOLD);
     }
@@ -211,9 +211,9 @@ fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, l
     let rich = theme::rich();
     let ascii = theme::ascii();
     let rest_style = if rich {
-        sty(t.bar.progress_track, t.bar.progress_track)
+        sty(t.get(Tok::ProgressTrack), t.get(Tok::ProgressTrack))
     } else {
-        swatch_style(t.text_dim, None)
+        swatch_style(t.get(Tok::Dim), None)
     };
     let rest = if rich {
         " "
@@ -236,9 +236,9 @@ fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, l
             let cx = off + k;
             if cx >= 0 && cx < width as i32 {
                 let (s, st) = if rich {
-                    (" ", sty(t.info, t.info))
+                    (" ", sty(t.get(Tok::Info), t.get(Tok::Info)))
                 } else {
-                    (done, swatch_style(t.info, None))
+                    (done, swatch_style(t.get(Tok::Info), None))
                 };
                 put(buf, x + cx as u16, y, s, st, 1);
             }
@@ -256,7 +256,7 @@ fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, l
                     x + i,
                     y,
                     " ",
-                    sty(t.bar.progress_fill, t.bar.progress_fill),
+                    sty(t.get(Tok::ProgressFill), t.get(Tok::ProgressFill)),
                     1,
                 );
             }
@@ -266,14 +266,21 @@ fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, l
                     x + full,
                     y,
                     SUB[part],
-                    sty(t.bar.progress_fill, t.bar.progress_track),
+                    sty(t.get(Tok::ProgressFill), t.get(Tok::ProgressTrack)),
                     1,
                 );
             }
         } else {
             let n = (r * width as f64).round() as u16;
             for i in 0..n.min(width) {
-                put(buf, x + i, y, done, swatch_style(t.bar.progress_fill, None), 1);
+                put(
+                    buf,
+                    x + i,
+                    y,
+                    done,
+                    swatch_style(t.get(Tok::ProgressFill), None),
+                    1,
+                );
             }
         }
     }
@@ -321,7 +328,14 @@ fn progress_row(
             tr(app.lang, "memuat aliran…", "loading stream…")
         );
         let lw = w(&label).min(r.width.saturating_sub(8));
-        put(buf, r.x, r.y, &label, sty(t.info, t.bar.bg), lw);
+        put(
+            buf,
+            r.x,
+            r.y,
+            &label,
+            sty(t.get(Tok::Info), t.get(Tok::BarBg)),
+            lw,
+        );
         let px = r.x + lw + 1;
         if r.right() > px {
             progress(buf, px, r.y, r.right() - px, None, true, hits);
@@ -331,7 +345,7 @@ fn progress_row(
     let t0 = short_time(pos.or(if state == BarState::Idle { None } else { Some(0.0) }));
     let t1 = remaining(pos, dur);
     let tw = w(&t0).max(w(&t1)).max(6);
-    let ts = sty(t.text_secondary, t.bar.bg);
+    let ts = sty(t.get(Tok::Text2), t.get(Tok::BarBg));
     let show_times = r.width >= 2 * tw + 2 + 6;
     if !show_times {
         progress(buf, r.x, r.y, r.width, ratio, false, hits);
@@ -364,7 +378,7 @@ fn volume_w(app: &App, segs: u16) -> u16 {
 /// `−`/`⨯` + jalur kontinu + angka/`bisu`. Kembalikan lebar.
 fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hits) -> u16 {
     let t = th();
-    let bg = t.bar.bg;
+    let bg = t.get(Tok::BarBg);
     let muted = app.status.as_ref().is_some_and(|s| s.muted);
     let vol = app.status.as_ref().map(|s| s.volume).unwrap_or(70) as f64;
     let mut cx = x;
@@ -374,7 +388,7 @@ fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hit
             cx,
             y,
             if theme::ascii() { "x" } else { "⨯" },
-            sty(t.danger, bg).add_modifier(Modifier::BOLD),
+            sty(t.get(Tok::Danger), bg).add_modifier(Modifier::BOLD),
             1,
         );
         hits.push(Rect::new(cx, y, 1, 1), Hit::Ctrl(Ctrl::Mute));
@@ -384,7 +398,7 @@ fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hit
             cx,
             y,
             if theme::ascii() { "-" } else { "−" },
-            sty(t.text_secondary, bg),
+            sty(t.get(Tok::Text2), bg),
             1,
         );
         hits.push(Rect::new(cx, y, 1, 1), Hit::Ctrl(Ctrl::VolDown));
@@ -399,9 +413,9 @@ fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hit
     let label = volume_label(app);
     let lw = w(&label);
     let ls = if muted {
-        sty(t.danger, bg).add_modifier(Modifier::BOLD)
+        sty(t.get(Tok::Danger), bg).add_modifier(Modifier::BOLD)
     } else {
-        sty(t.text_secondary, bg)
+        sty(t.get(Tok::Text2), bg)
     };
     put(buf, cx, y, &label, ls, lw);
     hits.push(Rect::new(cx, y, lw, 1), Hit::Ctrl(Ctrl::Mute));
@@ -581,7 +595,7 @@ fn frame(buf: &mut Buffer, card: Rect, border: Style) {
 /// Pada kartu sempit (< 52 kolom) dipendekkan: `▶ Diputar`.
 fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
     let t = th();
-    let bg = t.bar.bg;
+    let bg = t.get(Tok::BarBg);
     let lang = app.lang;
     let bold = Modifier::BOLD;
     match state {
@@ -595,7 +609,7 @@ fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
                     tr(lang, "Sedang diputar", "Now playing")
                 }
             ),
-            sty(t.accent, bg).add_modifier(bold),
+            sty(t.get(Tok::Acc), bg).add_modifier(bold),
         ),
         BarState::Paused => (
             format!(
@@ -607,11 +621,11 @@ fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
                     tr(lang, "Dijeda", "Paused")
                 }
             ),
-            sty(t.accent, bg).add_modifier(bold),
+            sty(t.get(Tok::Acc), bg).add_modifier(bold),
         ),
         BarState::Loading => (
             format!("{} {}", loading_icon(), tr(lang, "Memuat", "Loading")),
-            sty(t.info, bg).add_modifier(bold),
+            sty(t.get(Tok::Info), bg).add_modifier(bold),
         ),
         BarState::Error => (
             format!(
@@ -619,11 +633,11 @@ fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
                 if theme::ascii() { "x" } else { "✕" },
                 tr(lang, "Galat", "Error")
             ),
-            sty(t.danger, bg).add_modifier(bold),
+            sty(t.get(Tok::Danger), bg).add_modifier(bold),
         ),
         BarState::Idle | BarState::Ready => (
             tr(lang, "Siap", "Ready").to_string(),
-            sty(t.accent2, bg).add_modifier(bold),
+            sty(t.get(Tok::Gold), bg).add_modifier(bold),
         ),
     }
 }
@@ -694,7 +708,7 @@ fn draw_queue(buf: &mut Buffer, app: &App, right: u16, y: u16, hits: &mut Hits) 
         x,
         y,
         &text,
-        sty(t.bar.badge_queue_fg, t.bar.badge_queue_bg),
+        sty(t.get(Tok::BadgeQueueFg), t.get(Tok::BadgeQueueBg)),
         qw,
     );
     hits.push(Rect::new(x, y, qw, 1), Hit::Ctrl(Ctrl::Queue));
@@ -729,7 +743,7 @@ fn badge_alts(app: &App) -> (Vec<String>, Option<Swatch>) {
                     ),
                     format!("{cloud} {}", tr(lang, "aliran", "stream")),
                 ],
-                Some(t.bar.badge_stream_bg),
+                Some(t.get(Tok::BadgeStreamBg)),
             )
         }
         Origin::Stream => (
@@ -757,12 +771,19 @@ fn draw_badge(buf: &mut Buffer, app: &App, x: u16, y: u16, max_w: u16, right_ali
                     bx,
                     y,
                     &format!(" {lab} "),
-                    sty(t.bar.badge_stream_fg, bgc),
+                    sty(t.get(Tok::BadgeStreamFg), bgc),
                     bw,
                 );
             }
             None => {
-                put(buf, bx, y, &format!(" {lab} "), sty(t.text_dim, t.bar.bg), bw);
+                put(
+                    buf,
+                    bx,
+                    y,
+                    &format!(" {lab} "),
+                    sty(t.get(Tok::Dim), t.get(Tok::BarBg)),
+                    bw,
+                );
             }
         }
         return bw;
@@ -923,24 +944,24 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
         return;
     }
     let t = th();
-    super::ui::fill(buf, r, swatch_style(t.text_primary, Some(t.app_bg)));
+    super::ui::fill(buf, r, swatch_style(t.get(Tok::Text), Some(t.get(Tok::Bg0))));
     let state = bar_state(app);
     if r.height < 3 {
         draw_line(buf, app, r, state, hits);
         return;
     }
     let (card, inner) = card_geom(r);
-    super::ui::fill(buf, card, sty(t.text_primary, t.bar.bg));
+    super::ui::fill(buf, card, sty(t.get(Tok::Text), t.get(Tok::BarBg)));
     if card.x > r.x && theme::rich() && !theme::ascii() {
         let sx = card.right();
         for y in r.y + 1..r.bottom() {
-            put(buf, sx, y, "▄", sty(t.bar.shadow, t.app_bg), 1);
+            put(buf, sx, y, "▄", sty(t.get(Tok::BarShadow), t.get(Tok::Bg0)), 1);
         }
     }
     let border = if state == BarState::Error {
-        sty(t.danger, t.bar.bg)
+        sty(t.get(Tok::Danger), t.get(Tok::BarBg))
     } else {
-        sty(t.bar.border, t.bar.bg)
+        sty(t.get(Tok::BarBorder), t.get(Tok::BarBg))
     };
     frame(buf, card, border);
     draw_border_title(buf, app, card, state, hits);
@@ -1024,7 +1045,7 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
 fn draw_error(buf: &mut Buffer, app: &App, inner: Rect, hits: &mut Hits) {
     let t = th();
     let (first, rest) = error_text(app);
-    let ds = sty(t.danger, t.bar.bg).add_modifier(Modifier::BOLD);
+    let ds = sty(t.get(Tok::Danger), t.get(Tok::BarBg)).add_modifier(Modifier::BOLD);
     put(buf, inner.x, inner.y, &format!("! {first}"), ds, inner.width);
     let label = tr(app.lang, "coba lagi", "retry");
     let pw = pill_w(label);
@@ -1036,7 +1057,7 @@ fn draw_error(buf: &mut Buffer, app: &App, inner: Rect, hits: &mut Hits) {
             inner.x,
             y2,
             &rest,
-            sty(t.text_secondary, t.bar.bg),
+            sty(t.get(Tok::Text2), t.get(Tok::BarBg)),
             px.saturating_sub(inner.x + 2),
         );
         pill(
@@ -1080,8 +1101,8 @@ fn draw_identity(
     hits: &mut Hits,
 ) {
     let t = th();
-    let bg = t.bar.bg;
-    let title_st = sty(t.text_primary, bg).add_modifier(Modifier::BOLD);
+    let bg = t.get(Tok::BarBg);
+    let title_st = sty(t.get(Tok::Text), bg).add_modifier(Modifier::BOLD);
     let limit = if narrow {
         right_start
     } else {
@@ -1118,7 +1139,7 @@ fn draw_identity(
                     inner.x + tw0 + 2
                 };
                 if ax > inner.x + tw0 && ax + ar_w <= right_limit {
-                    put(buf, ax, y, &ar, sty(t.accent2, bg), ar_w);
+                    put(buf, ax, y, &ar, sty(t.get(Tok::Gold), bg), ar_w);
                     end = ax + ar_w;
                 }
             }
@@ -1210,8 +1231,8 @@ fn draw_meta_row(
     let t = th();
     let qw = draw_queue(buf, app, inner.right(), y, hits);
     let right = inner.right().saturating_sub(qw + 1);
-    let ms = sty(t.text_secondary, t.bar.bg);
-    let dim = sty(t.text_dim, t.bar.bg);
+    let ms = sty(t.get(Tok::Text2), t.get(Tok::BarBg));
+    let dim = sty(t.get(Tok::Dim), t.get(Tok::BarBg));
     if state == BarState::Idle {
         let meta = fit_meta(
             meta_parts(app, state, inner.width),
@@ -1241,8 +1262,8 @@ fn draw_meta_row(
 
 fn draw_line(buf: &mut Buffer, app: &App, r: Rect, state: BarState, hits: &mut Hits) {
     let t = th();
-    let bg = t.bar.bg;
-    super::ui::fill(buf, r, sty(t.text_primary, bg));
+    let bg = t.get(Tok::BarBg);
+    super::ui::fill(buf, r, sty(t.get(Tok::Text), bg));
     let y = r.y;
     let q = queue_label(app);
     let qw = pill_w(&q);
@@ -1267,21 +1288,21 @@ fn draw_line(buf: &mut Buffer, app: &App, r: Rect, state: BarState, hits: &mut H
         ),
     };
     let ts = match state {
-        BarState::Error => sty(t.danger, bg).add_modifier(Modifier::BOLD),
-        BarState::Idle => sty(t.text_dim, bg),
-        _ => sty(t.text_primary, bg).add_modifier(Modifier::BOLD),
+        BarState::Error => sty(t.get(Tok::Danger), bg).add_modifier(Modifier::BOLD),
+        BarState::Idle => sty(t.get(Tok::Dim), bg),
+        _ => sty(t.get(Tok::Text), bg).add_modifier(Modifier::BOLD),
     };
     let tw_ = put(buf, r.x + 1, y, &title, ts, title_w);
     let rest = title_w.saturating_sub(tw_ + 1);
     if rest > 5 && !extra.is_empty() {
-        put(buf, r.x + 2 + tw_, y, &extra, sty(t.text_secondary, bg), rest);
+        put(buf, r.x + 2 + tw_, y, &extra, sty(t.get(Tok::Text2), bg), rest);
     }
     hits.push(Rect::new(r.x, y, title_w + 1, 1), Hit::NowPlaying);
     if r.width < right_w + 4 {
         return;
     }
     let mut x = cx + draw_btns(buf, app, cx, y, &tb, 1, hits) + 1;
-    let qs = sty(t.bar.badge_queue_fg, t.bar.badge_queue_bg);
+    let qs = sty(t.get(Tok::BadgeQueueFg), t.get(Tok::BadgeQueueBg));
     x += put(buf, x, y, &format!(" {q} "), qs, qw);
     hits.push(Rect::new(x - qw, y, qw, 1), Hit::Ctrl(Ctrl::Queue));
 }

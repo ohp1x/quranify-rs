@@ -29,6 +29,8 @@ pub enum ListId {
     Reading,
     Drawer,
     Palette,
+    /// Daftar tema di pemilih Setelan › Tema.
+    Themes,
 }
 
 /// Tombol aksi di header/panel.

@@ -53,6 +53,17 @@ impl App {
             self.open_palette("");
             return;
         }
+        // Ctrl+T: tema berikutnya (ditangkap sebelum `t` biasa), Ctrl+Shift+T sebelumnya.
+        if ctrl && matches!(k.code, KeyCode::Char('t') | KeyCode::Char('T')) {
+            let back = k.modifiers.contains(KeyModifiers::SHIFT) || k.code == KeyCode::Char('T');
+            let step = if back { -1 } else { 1 };
+            if self.overlay == Overlay::ThemePicker {
+                self.picker_move(step);
+            } else {
+                self.cycle_theme(step);
+            }
+            return;
+        }
         // Tombol media terminal (protokol kitty: Ghostty, kitty, WezTerm, foot).
         if let KeyCode::Media(m) = k.code {
             if let Some(cmd) = crate::media::from_media_key(m) {
@@ -66,6 +77,21 @@ impl App {
         }
         match self.overlay {
             Overlay::Palette => return self.palette_key(k),
+            Overlay::ThemePicker => {
+                match k.code {
+                    KeyCode::Esc | KeyCode::Char('q') => self.picker_cancel(),
+                    KeyCode::Enter => self.picker_confirm(),
+                    KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => self.picker_move(-1),
+                    KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.picker_move(1),
+                    KeyCode::Home => self.picker_select(0),
+                    KeyCode::End => {
+                        let n = self.themes.themes.len();
+                        self.picker_select(n.saturating_sub(1))
+                    }
+                    _ => {}
+                }
+                return;
+            }
             Overlay::Help => {
                 match k.code {
                     KeyCode::Down | KeyCode::Char('j') => {
@@ -320,6 +346,9 @@ impl App {
             }
             PalKind::Section(tab) => self.set_tab(tab),
             PalKind::Read(n, a) => self.open_reading(n, a),
+            PalKind::Theme(id) => {
+                self.choose_theme(&id);
+            }
             PalKind::Cmd(c) => match c {
                 "play" => self.player_cmd(Ctrl::Play),
                 "next" => self.player_cmd(Ctrl::Next),
@@ -335,6 +364,10 @@ impl App {
                 "continue" => self.continue_last(),
                 "lang" => self.toggle_lang(),
                 "help" => self.overlay = Overlay::Help,
+                "theme" => self.open_theme_picker(),
+                "theme_next" => self.cycle_theme(1),
+                "theme_prev" => self.cycle_theme(-1),
+                "theme_reload" => self.reload_themes(),
                 "quit" => self.quit = true,
                 _ => {}
             },
@@ -1077,6 +1110,7 @@ impl App {
             HitKind::QueueRemove(i) => self.queue_remove(i),
             HitKind::QueueUp(i) => self.queue_move(i, -1),
             HitKind::QueueDown(i) => self.queue_move(i, 1),
+            HitKind::Absorb if self.overlay == Overlay::ThemePicker => self.picker_cancel(),
             HitKind::Absorb => self.overlay = Overlay::None,
             HitKind::Progress { .. } => {}
         }
@@ -1222,6 +1256,7 @@ impl App {
             ListId::Downloads => self.queue.selected == index,
             ListId::Settings => self.settings_sel == index,
             ListId::Palette => self.palette.selected == index,
+            ListId::Themes => self.theme_pick.as_ref().is_some_and(|p| p.sel == index),
             _ => false,
         }
     }
@@ -1256,6 +1291,7 @@ impl App {
             ListId::Downloads if index < self.queue.items.len() => self.queue.selected = index,
             ListId::Settings if index < SETTING_KEYS.len() => self.settings_sel = index,
             ListId::Palette => self.palette.selected = index,
+            ListId::Themes => self.picker_select(index),
             _ => {}
         }
     }
@@ -1283,6 +1319,7 @@ impl App {
             ListId::PlayQueue | ListId::Drawer => self.play_queue_index(index),
             ListId::Settings => self.activate_setting(),
             ListId::Palette => self.run_palette(index),
+            ListId::Themes => self.picker_confirm(),
             ListId::Reading => self.goto_ayah(index),
             _ => {}
         }
@@ -1296,6 +1333,7 @@ impl App {
         let list = list.or_else(|| match self.overlay {
             Overlay::Drawer => Some(ListId::Drawer),
             Overlay::Palette => Some(ListId::Palette),
+            Overlay::ThemePicker => Some(ListId::Themes),
             _ => match self.tab {
                 Tab::NowPlaying => Some(ListId::Reading),
                 Tab::Settings => Some(ListId::Settings),
@@ -1346,6 +1384,7 @@ impl App {
                 let n = palette::items(self, &self.palette.query).len();
                 list_nav(code, &mut self.palette.selected, n);
             }
+            ListId::Themes => self.picker_move(if down { 1 } else { -1 }),
             _ => {}
         }
     }

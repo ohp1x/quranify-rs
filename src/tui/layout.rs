@@ -270,6 +270,14 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
             ]
         }
         Overlay::Help => return vec![("Esc", l("tutup", "close")), ("↑↓", l("gulir", "scroll"))],
+        Overlay::ThemePicker => {
+            return vec![
+                ("↑↓", l("pratinjau", "preview")),
+                ("Enter", l("simpan", "save")),
+                ("Esc", l("batal", "cancel")),
+                ("Ctrl+T", l("tema berikutnya", "next theme")),
+            ]
+        }
         Overlay::Drawer => {
             return vec![
                 ("Enter", l("putar", "play")),
@@ -443,6 +451,13 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                     l("Sub-tab (Koleksi, Pustaka)", "Sub-tab (Collections, Library)"),
                 ),
                 ("L", l("Bahasa Indonesia ↔ English", "Indonesian ↔ English")),
+                (
+                    "Ctrl+T",
+                    l(
+                        "Tema berikutnya (langsung disimpan; Setelan › Tema)",
+                        "Next theme (saved; Settings › Theme)",
+                    ),
+                ),
                 ("?", l("Bantuan ini", "This help")),
                 ("Q / Ctrl+Q / Ctrl+C", l("Keluar", "Quit")),
             ],

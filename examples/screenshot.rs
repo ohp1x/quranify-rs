@@ -5,7 +5,9 @@
 //!   narrow-reciter.png, narrow-now-playing.png (64 kolom),
 //!   player-bar-140.png, player-bar-100.png, player-bar-64.png, player-bar-40.png
 //!   (hanya bilah pemutar), player-bar-compact.png (kartu 5 baris, tinggi 20),
-//!   player-bar-states.png (keadaan bilah, 140 kolom)
+//!   player-bar-states.png (keadaan bilah, 140 kolom),
+//!   theme-<id>.png (Beranda per tema), theme-picker.png (Setelan › Tema),
+//!   themes-contact-sheet.png (6 tema, 2×3, setengah skala)
 //!
 //! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
 //! Noto Sans Arabic).
@@ -17,8 +19,10 @@ use quranify::player::engine::{PlayState, PlaybackStatus};
 use quranify::quranify::{catalog, resolve_reciter_offline};
 use quranify::rtl::RtlOverrides;
 use quranify::textcache;
+use quranify::tui::app::Overlay;
 use quranify::tui::app::{App, Focus, Tab};
 use quranify::tui::layout::chrome;
+use quranify::tui::theme::{self, Tok};
 use quranify::tui::ui::draw;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -141,6 +145,12 @@ fn draw_char(img: &mut RgbImage, fonts: &Fonts, c: char, cx: u32, cy: u32, fg: R
 }
 
 fn render(buf: &Buffer, fonts: &Fonts, path: &str) {
+    let img = to_image(buf, fonts);
+    img.save(path).expect("simpan png");
+    println!("{path}");
+}
+
+fn to_image(buf: &Buffer, fonts: &Fonts) -> RgbImage {
     let w = buf.area.width as u32;
     let h = buf.area.height as u32;
     let mut img = RgbImage::new(w * CW, h * CH);
@@ -168,8 +178,7 @@ fn render(buf: &Buffer, fonts: &Fonts, path: &str) {
             }
         }
     }
-    img.save(path).expect("simpan png");
-    println!("{path}");
+    img
 }
 
 fn snap(app: &mut App, w: u16, h: u16) -> Buffer {
@@ -199,7 +208,7 @@ fn bar_crop(buf: &Buffer, w: u16, h: u16) -> Buffer {
 fn stack(parts: &[(&Buffer, u16, u16)], w: u16) -> Buffer {
     let total: u16 = parts.iter().map(|p| p.2).sum::<u16>() + parts.len() as u16 - 1;
     let mut out = Buffer::empty(Rect::new(0, 0, w, total));
-    let bg = ratatui::style::Style::default().bg(Color::Rgb(0x0e, 0x14, 0x11));
+    let bg = ratatui::style::Style::default().bg(theme::color(Tok::Bg0).unwrap_or(Color::Reset));
     out.set_style(out.area, bg);
     let mut oy = 0;
     for (buf, y0, n) in parts {
@@ -350,5 +359,58 @@ fn main() {
         &fonts,
         &format!("{prefix}player-bar-states.png"),
     );
+
+    // --- tema: Beranda per tema + lembar kontak 2×3 + pemilih ---
+    app.set_tab(Tab::Home);
+    app.overlay = Overlay::None;
+    app.status = Some(fake_status(PlayState::Playing));
+    let ids: Vec<String> = theme::builtins().iter().map(|t| t.id.clone()).collect();
+    let mut tiles = Vec::new();
+    for id in &ids {
+        let t = theme::builtin(id).unwrap().clone();
+        let label = format!(" {} {}  ·  {} ", t.kind.icon(), t.name, t.describe(true));
+        app.use_theme(t);
+        let screen = snap(&mut app, w, h);
+        render(&screen, &fonts, &format!("{prefix}theme-{id}.png"));
+        let mut head = Buffer::empty(Rect::new(0, 0, w, 1));
+        head.set_style(head.area, theme::on(Tok::OnAcc, Tok::Acc));
+        head.set_string(
+            1,
+            0,
+            &label,
+            theme::on(Tok::OnAcc, Tok::Acc).add_modifier(Modifier::BOLD),
+        );
+        let tile = stack(&[(&head, 0, 1), (&screen, 0, h)], w);
+        let img = to_image(&tile, &fonts);
+        let (iw, ih) = (img.width() / 2, img.height() / 2);
+        tiles.push(image::imageops::resize(
+            &img,
+            iw,
+            ih,
+            image::imageops::FilterType::Triangle,
+        ));
+    }
+    let (tw, th) = (tiles[0].width(), tiles[0].height());
+    let gap = 12;
+    let mut sheet = RgbImage::from_pixel(tw * 2 + gap * 3, th * 3 + gap * 4, Rgb([0x20, 0x24, 0x22]));
+    for (i, t) in tiles.iter().enumerate() {
+        let (cx, cy) = ((i % 2) as u32, (i / 2) as u32);
+        image::imageops::overlay(
+            &mut sheet,
+            t,
+            (gap + cx * (tw + gap)) as i64,
+            (gap + cy * (th + gap)) as i64,
+        );
+    }
+    let path = format!("{prefix}themes-contact-sheet.png");
+    sheet.save(&path).expect("simpan png");
+    println!("{path}");
+    app.use_theme(theme::default_theme().clone());
+    app.set_tab(Tab::Settings);
+    app.settings_sel = 1;
+    app.open_theme_picker();
+    app.picker_move(1);
+    shot(&mut app, w, h, "theme-picker");
+    app.picker_cancel();
     let _ = std::fs::remove_dir_all(&tmp);
 }

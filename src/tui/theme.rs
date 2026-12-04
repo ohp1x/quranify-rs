@@ -1,10 +1,12 @@
-//! Tema "Malam Madinah" (hijau–emas) dengan cadangan 256/16 warna dan NO_COLOR.
+//! Sistem tema (QUR-4): token semantik tunggal, enam tema bawaan (Malam Madinah
+//! bawaan), tema kustom TOML, dan cadangan 256/16 warna serta NO_COLOR.
 //!
 //! Profil dipilih sekali saat TUI mulai ([`init_from_env`]); bawaan (tes,
 //! tangkapan layar) adalah truecolor. Ikon BMP satu sel, dengan cadangan ASCII
 //! (`QURANIFY_ICONS=ascii`).
 
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, LazyLock, RwLock};
 
 use ratatui::style::{Color, Modifier, Style};
 
@@ -116,76 +118,141 @@ pub fn init_from_env() {
     );
 }
 
-/// Token warna semantik.
+/// Jenis tema: menentukan pemetaan 16 warna, mode `auto`, dan label ☾/☀.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tok {
-    Bg0,
-    Bg1,
-    Bg2,
-    Bg3,
-    Sel,
-    Border,
-    Text,
-    Text2,
-    Dim,
-    Acc,
-    AccSoft,
-    Gold,
-    GoldSoft,
-    Info,
-    Warn,
-    Danger,
-    Prem,
-    OnAcc,
+pub enum Kind {
+    Dark,
+    Light,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Kind> {
+        match s.trim().to_lowercase().as_str() {
+            "dark" | "gelap" => Some(Kind::Dark),
+            "light" | "terang" => Some(Kind::Light),
+            _ => None,
+        }
+    }
+
+    pub fn label(self, indonesian: bool) -> &'static str {
+        match (self, indonesian) {
+            (Kind::Dark, true) => "gelap",
+            (Kind::Dark, false) => "dark",
+            (Kind::Light, true) => "terang",
+            (Kind::Light, false) => "light",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Kind::Dark => "☾",
+            Kind::Light => "☀",
+        }
+    }
+}
+
+macro_rules! tokens {
+    ($($v:ident = $key:literal $(=> $from:ident)?),* $(,)?) => {
+        /// Token warna semantik — satu-satunya sumber warna UI (termasuk bilah pemutar).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Tok {
+            $($v),*
+        }
+
+        impl Tok {
+            pub const ALL: &'static [Tok] = &[$(Tok::$v),*];
+
+            /// Kunci di berkas tema TOML (`"bg.app"`, `"bar.pill.hover"`, …).
+            pub fn key(self) -> &'static str {
+                match self {
+                    $(Tok::$v => $key),*
+                }
+            }
+
+            /// Token turunan: bila tema tidak menulisnya, ikut token ini.
+            pub fn derived_from(self) -> Option<Tok> {
+                match self {
+                    $(Tok::$v => tokens!(@from $($from)?)),*
+                }
+            }
+        }
+    };
+    (@from $from:ident) => { Some(Tok::$from) };
+    (@from) => { None };
+}
+
+tokens! {
+    Bg0 = "bg.app",
+    Bg1 = "bg.panel",
+    Bg2 = "bg.card",
+    Bg3 = "bg.chip",
+    Sel = "sel.bg",
+    SelFg = "sel.fg" => Text,
+    Border = "border",
+    BorderFocus = "border.focus" => Acc,
+    Text = "text",
+    Text2 = "text.secondary",
+    Dim = "text.dim",
+    Acc = "accent",
+    AccSoft = "accent.soft",
+    OnAcc = "accent.on",
+    Gold = "gold",
+    GoldSoft = "gold.soft",
+    Info = "info",
+    Warn = "warn",
+    Danger = "danger",
+    DangerOn = "danger.on",
+    Prem = "prem",
+    QuranArabic = "quran.arabic" => Text,
+    QuranActiveBg = "quran.active.bg" => GoldSoft,
+    BarBg = "bar.bg" => Bg2,
+    BarBorder = "bar.border",
+    BarShadow = "bar.shadow",
+    PillBg = "bar.pill.bg" => Bg3,
+    PillFg = "bar.pill.fg" => Text2,
+    PillHover = "bar.pill.hover",
+    PillPressed = "bar.pill.pressed",
+    ProgressFill = "bar.progress.fill" => Acc,
+    ProgressTrack = "bar.progress.track",
+    BadgeStreamFg = "bar.badge.stream.fg" => Info,
+    BadgeStreamBg = "bar.badge.stream.bg",
+    BadgeQueueFg = "bar.badge.queue.fg" => Text2,
+    BadgeQueueBg = "bar.badge.queue.bg" => Bg3,
+    Hue0 = "hue.0" => Acc,
+    Hue1 = "hue.1" => Gold,
+    Hue2 = "hue.2" => Info,
+    Hue3 = "hue.3" => Prem,
+    Hue4 = "hue.4" => Warn,
+}
+
+impl Tok {
+    pub const COUNT: usize = Tok::ALL.len();
+
+    pub fn from_key(k: &str) -> Option<Tok> {
+        let k = k.trim().to_lowercase();
+        // alias lama dari struct Theme sebelumnya
+        let k = match k.as_str() {
+            "app_bg" | "bg" => "bg.app",
+            "accent2" => "gold",
+            "accent_on" => "accent.on",
+            "text_primary" => "text",
+            "text_secondary" => "text.secondary",
+            "text_dim" | "dim" => "text.dim",
+            "danger_on" => "danger.on",
+            "sel" => "sel.bg",
+            other => other,
+        };
+        Tok::ALL.iter().copied().find(|t| t.key() == k)
+    }
+
+    fn index(self) -> usize {
+        self as usize
+    }
 }
 
 fn hex(v: u32) -> Color {
     Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
-
-/// Warna token sesuai profil. `None` = biarkan warna bawaan terminal.
-pub fn color(t: Tok) -> Option<Color> {
-    let (rgb, idx): (u32, u8) = match t {
-        Tok::Bg0 => (0x0e1411, 233),
-        Tok::Bg1 => (0x131b17, 234),
-        Tok::Bg2 => (0x1a2420, 235),
-        Tok::Bg3 => (0x223029, 236),
-        Tok::Sel => (0x1d4a3a, 22),
-        Tok::Border => (0x2a3832, 238),
-        Tok::Text => (0xe8eee9, 255),
-        Tok::Text2 => (0xaab7b0, 145),
-        Tok::Dim => (0x7b8b83, 244),
-        Tok::Acc => (0x2ec48b, 42),
-        Tok::AccSoft => (0x16372c, 236),
-        Tok::Gold => (0xe8c06a, 179),
-        Tok::GoldSoft => (0x2a2515, 237),
-        Tok::Info => (0x6cb6ff, 75),
-        Tok::Warn => (0xf0b34a, 215),
-        Tok::Danger => (0xf0716b, 203),
-        Tok::Prem => (0xc792ea, 176),
-        Tok::OnAcc => (0x06150f, 232),
-    };
-    match profile() {
-        Profile::TrueColor => Some(hex(rgb)),
-        Profile::Ansi256 => Some(Color::Indexed(idx)),
-        Profile::Mono => None,
-        Profile::Ansi16 => match t {
-            Tok::Bg0 | Tok::Bg1 | Tok::Bg2 | Tok::Bg3 | Tok::AccSoft | Tok::GoldSoft => None,
-            Tok::Sel => Some(Color::Green),
-            Tok::Border | Tok::Dim => Some(Color::DarkGray),
-            Tok::Text => Some(Color::White),
-            Tok::Text2 => Some(Color::Gray),
-            Tok::Acc => Some(Color::Green),
-            Tok::Gold | Tok::Warn => Some(Color::Yellow),
-            Tok::Info => Some(Color::Cyan),
-            Tok::Danger => Some(Color::Red),
-            Tok::Prem => Some(Color::Magenta),
-            Tok::OnAcc => Some(Color::Black),
-        },
-    }
-}
-
-// ---------- token tema semantik (siap tema; hanya Malam Madinah dikirim) ----------
 
 /// Satu warna tema dengan cadangan per profil: truecolor, indeks 256, ANSI 16.
 /// Pada NO_COLOR semua swatch menjadi `None` (warna bawaan terminal).
@@ -193,10 +260,11 @@ pub fn color(t: Tok) -> Option<Color> {
 pub struct Swatch {
     pub rgb: u32,
     pub idx: u8,
+    /// `None` = tidak dicat pada 16 warna (warna terminal).
     pub ansi: Option<Color>,
 }
 
-const fn sw(rgb: u32, idx: u8, ansi: Option<Color>) -> Swatch {
+pub const fn sw(rgb: u32, idx: u8, ansi: Option<Color>) -> Swatch {
     Swatch { rgb, idx, ansi }
 }
 
@@ -214,80 +282,143 @@ impl Swatch {
             Profile::Mono => None,
         }
     }
+
+    pub fn hex(self) -> String {
+        format!("#{:06x}", self.rgb)
+    }
 }
 
-/// Token khusus bilah pemutar (`bar.*`, `pill.*`, `progress.*`, `badge.*`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BarTokens {
-    pub bg: Swatch,
-    pub border: Swatch,
-    pub shadow: Swatch,
-    pub pill_bg: Swatch,
-    pub pill_fg: Swatch,
-    pub pill_hover: Swatch,
-    pub pill_pressed: Swatch,
-    pub progress_fill: Swatch,
-    pub progress_track: Swatch,
-    pub badge_stream_fg: Swatch,
-    pub badge_stream_bg: Swatch,
-    pub badge_queue_fg: Swatch,
-    pub badge_queue_bg: Swatch,
-}
-
-/// Tema: token semantik umum + token bilah. Tata letak tidak bergantung tema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Tema: token semantik lengkap. Tata letak tidak bergantung tema.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub app_bg: Swatch,
-    pub accent: Swatch,
-    pub accent_on: Swatch,
-    pub accent2: Swatch,
-    pub text_primary: Swatch,
-    pub text_secondary: Swatch,
-    pub text_dim: Swatch,
-    pub danger: Swatch,
-    pub danger_on: Swatch,
-    pub info: Swatch,
-    pub warn: Swatch,
-    pub bar: BarTokens,
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    /// Deskripsi (Indonesia, Inggris).
+    pub description: (String, String),
+    /// Berkas TOML untuk tema kustom; `None` = bawaan.
+    pub path: Option<std::path::PathBuf>,
+    /// Tema dasar (`extends`) untuk tema kustom.
+    pub extends: Option<String>,
+    /// Token yang ditulis eksplisit (sisanya turunan).
+    explicit: Vec<Option<Swatch>>,
+    resolved: Vec<Swatch>,
 }
 
-/// Tema bawaan "Malam Madinah".
-pub const MALAM_MADINAH: Theme = Theme {
-    id: "malam-madinah",
-    name: "Malam Madinah",
-    app_bg: sw(0x0e1411, 233, None),
-    accent: sw(0x2ec48b, 42, Some(Color::Green)),
-    accent_on: sw(0x06150f, 232, Some(Color::Black)),
-    accent2: sw(0xe8c06a, 179, Some(Color::Yellow)),
-    text_primary: sw(0xe8eee9, 255, Some(Color::White)),
-    text_secondary: sw(0xaab7b0, 145, Some(Color::Gray)),
-    text_dim: sw(0x7b8b83, 244, Some(Color::DarkGray)),
-    danger: sw(0xf0716b, 203, Some(Color::Red)),
-    danger_on: sw(0x1a0806, 232, Some(Color::Black)),
-    info: sw(0x6cb6ff, 75, Some(Color::Cyan)),
-    warn: sw(0xf0b34a, 215, Some(Color::Yellow)),
-    bar: BarTokens {
-        bg: sw(0x1a2420, 235, None),
-        border: sw(0x7a9086, 102, Some(Color::Gray)),
-        shadow: sw(0x080c0a, 232, None),
-        pill_bg: sw(0x223029, 236, None),
-        pill_fg: sw(0xaab7b0, 145, Some(Color::Gray)),
-        pill_hover: sw(0x3d5348, 239, None),
-        pill_pressed: sw(0x121a17, 234, None),
-        progress_fill: sw(0x2ec48b, 42, Some(Color::Green)),
-        progress_track: sw(0x3a4a43, 238, None),
-        badge_stream_fg: sw(0x6cb6ff, 75, Some(Color::Cyan)),
-        badge_stream_bg: sw(0x1a2830, 236, None),
-        badge_queue_fg: sw(0xaab7b0, 145, Some(Color::Gray)),
-        badge_queue_bg: sw(0x223029, 236, None),
-    },
-};
+impl Theme {
+    /// Tema bawaan dari daftar token eksplisit (token turunan dihitung).
+    pub fn builtin(id: &str, name: &str, kind: Kind, desc: (&str, &str), tokens: &[(Tok, Swatch)]) -> Theme {
+        let mut explicit = vec![None; Tok::COUNT];
+        for (t, s) in tokens {
+            explicit[t.index()] = Some(*s);
+        }
+        let mut th = Theme {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            description: (desc.0.into(), desc.1.into()),
+            path: None,
+            extends: None,
+            explicit,
+            resolved: vec![sw(0, 0, None); Tok::COUNT],
+        };
+        th.resolve();
+        th
+    }
 
-/// Tema aktif. Pemuatan berkas tema (TOML) belum ada; selalu Malam Madinah.
-pub fn current() -> &'static Theme {
-    &MALAM_MADINAH
+    /// Hitung ulang token turunan (setelah penimpaan).
+    pub fn resolve(&mut self) {
+        for t in Tok::ALL {
+            let mut cur = *t;
+            let mut v = None;
+            for _ in 0..4 {
+                if let Some(s) = self.explicit[cur.index()] {
+                    v = Some(s);
+                    break;
+                }
+                match cur.derived_from() {
+                    Some(f) => cur = f,
+                    None => break,
+                }
+            }
+            // token inti yang hilang (hanya mungkin pada data rusak): abu-abu netral
+            self.resolved[t.index()] = v.unwrap_or(sw(0x808080, 244, Some(Color::Gray)));
+        }
+    }
+
+    pub fn get(&self, t: Tok) -> Swatch {
+        self.resolved[t.index()]
+    }
+
+    pub fn explicit(&self, t: Tok) -> Option<Swatch> {
+        self.explicit[t.index()]
+    }
+
+    /// Timpa satu token (lalu panggil [`Theme::resolve`]).
+    pub fn set(&mut self, t: Tok, s: Option<Swatch>) {
+        self.explicit[t.index()] = s;
+    }
+
+    pub fn is_custom(&self) -> bool {
+        self.path.is_some()
+    }
+
+    pub fn describe(&self, indonesian: bool) -> &str {
+        if indonesian {
+            &self.description.0
+        } else {
+            &self.description.1
+        }
+    }
+}
+
+/// Id tema bawaan.
+pub const DEFAULT_THEME: &str = "malam-madinah";
+
+static BUILTINS: LazyLock<Vec<Theme>> = LazyLock::new(super::theme_builtin::builtins);
+
+/// Enam tema bawaan (urutan siklus).
+pub fn builtins() -> &'static [Theme] {
+    &BUILTINS
+}
+
+/// Malam Madinah.
+pub fn default_theme() -> &'static Theme {
+    &BUILTINS[0]
+}
+
+pub fn builtin(id: &str) -> Option<&'static Theme> {
+    BUILTINS.iter().find(|t| t.id == id)
+}
+
+static CURRENT: LazyLock<RwLock<Arc<Theme>>> =
+    LazyLock::new(|| RwLock::new(Arc::new(default_theme().clone())));
+
+/// Tema aktif.
+pub fn current() -> Arc<Theme> {
+    CURRENT
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_else(|e| e.into_inner().clone())
+}
+
+/// Pasang tema aktif (global, seperti profil warna).
+pub fn set_current(t: Theme) {
+    let mut g = CURRENT.write().unwrap_or_else(|e| e.into_inner());
+    *g = Arc::new(t);
+}
+
+/// Swatch token pada tema aktif.
+pub fn swatch(t: Tok) -> Swatch {
+    match CURRENT.read() {
+        Ok(g) => g.get(t),
+        Err(e) => e.into_inner().get(t),
+    }
+}
+
+/// Warna token sesuai profil dan tema aktif. `None` = biarkan warna bawaan terminal.
+pub fn color(t: Tok) -> Option<Color> {
+    swatch(t).color()
 }
 
 /// Gaya `fg` di atas `bg` dari swatch (latar dilewati jika profil tak punya warna).
@@ -330,7 +461,7 @@ pub fn bg(b: Tok) -> Style {
 pub fn selected() -> Style {
     match profile() {
         Profile::Mono | Profile::Ansi16 => Style::default().add_modifier(Modifier::REVERSED),
-        _ => on(Tok::Text, Tok::Sel).add_modifier(Modifier::BOLD),
+        _ => on(Tok::SelFg, Tok::Sel).add_modifier(Modifier::BOLD),
     }
 }
 
@@ -338,10 +469,6 @@ pub fn selected() -> Style {
 pub fn active_chip() -> Style {
     match profile() {
         Profile::Mono => Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD),
-        Profile::Ansi16 => Style::default()
-            .fg(Color::Black)
-            .bg(Color::Green)
-            .add_modifier(Modifier::BOLD),
         _ => on(Tok::OnAcc, Tok::Acc).add_modifier(Modifier::BOLD),
     }
 }
@@ -360,9 +487,9 @@ pub fn rich() -> bool {
     matches!(profile(), Profile::TrueColor | Profile::Ansi256)
 }
 
-/// Warna monogram stabil per id.
+/// Warna monogram stabil per id (token `hue.0`–`hue.4` tema).
 pub fn hue(n: u64) -> Tok {
-    [Tok::Acc, Tok::Gold, Tok::Info, Tok::Prem, Tok::Warn][(n % 5) as usize]
+    [Tok::Hue0, Tok::Hue1, Tok::Hue2, Tok::Hue3, Tok::Hue4][(n % 5) as usize]
 }
 
 /// Ikon satu sel (BMP) atau cadangan ASCII.
@@ -638,20 +765,49 @@ mod tests {
 
     #[test]
     fn bar_tokens_follow_profile() {
-        let th = current();
+        let th = default_theme();
         assert_eq!(th.id, "malam-madinah");
+        let bar = th.get(Tok::BarBg);
+        let acc = th.get(Tok::Acc);
         assert_eq!(
-            th.bar.bg.color_in(Profile::TrueColor),
+            bar.color_in(Profile::TrueColor),
             Some(Color::Rgb(0x1a, 0x24, 0x20))
         );
-        assert_eq!(th.accent.color_in(Profile::Ansi256), Some(Color::Indexed(42)));
+        assert_eq!(acc.color_in(Profile::Ansi256), Some(Color::Indexed(42)));
+        assert_eq!(bar.color_in(Profile::Ansi16), None, "16 warna: tanpa latar kartu");
+        assert_eq!(acc.color_in(Profile::Ansi16), Some(Color::Green));
+        assert_eq!(acc.color_in(Profile::Mono), None);
+        assert_eq!(th.get(Tok::ProgressTrack).color_in(Profile::Mono), None);
+        // satu sumber: token bilah turunan dari token inti
+        assert_eq!(th.get(Tok::ProgressFill), acc);
         assert_eq!(
-            th.bar.bg.color_in(Profile::Ansi16),
-            None,
-            "16 warna: tanpa latar kartu"
+            th.get(Tok::Text).ansi,
+            Some(Color::Reset),
+            "16 warna: teks = Reset"
         );
-        assert_eq!(th.accent.color_in(Profile::Ansi16), Some(Color::Green));
-        assert_eq!(th.accent.color_in(Profile::Mono), None);
-        assert_eq!(th.bar.progress_track.color_in(Profile::Mono), None);
+        assert_eq!(th.get(Tok::Dim).rgb, 0x7f8f87);
+    }
+
+    #[test]
+    fn all_builtins_complete_and_ordered() {
+        let ids: Vec<_> = builtins().iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "malam-madinah",
+                "fajar",
+                "arang",
+                "mushaf",
+                "kontras",
+                "laut-malam"
+            ]
+        );
+        for t in builtins() {
+            for tok in Tok::ALL {
+                assert_eq!(Tok::from_key(tok.key()), Some(*tok));
+                let _ = t.get(*tok);
+            }
+            assert_eq!(t.get(Tok::Text).ansi, Some(Color::Reset), "{}", t.id);
+        }
     }
 }

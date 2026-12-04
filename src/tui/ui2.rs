@@ -164,7 +164,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
         } else if past {
             Tok::Text2
         } else {
-            Tok::Text
+            Tok::QuranArabic
         };
         let mut lines = Vec::new();
         if app.text.show_arabic {
@@ -245,12 +245,12 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
             vis_bot.saturating_sub(vis_top),
         );
         if is_active {
-            fill(buf, rect, theme::bg(Tok::GoldSoft));
+            fill(buf, rect, theme::bg(Tok::QuranActiveBg));
         } else if is_cursor {
             fill(buf, rect, theme::bg(Tok::Bg2));
         }
         let bgs = if is_active {
-            theme::bg(Tok::GoldSoft)
+            theme::bg(Tok::QuranActiveBg)
         } else if is_cursor {
             theme::bg(Tok::Bg2)
         } else {
@@ -641,6 +641,15 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
     for (k, v) in [
         (tr(app.lang, "Media OS", "OS media"), os),
         (tr(app.lang, "Media terminal", "Terminal media"), term.to_string()),
+        (tr(app.lang, "Tema", "Theme"), {
+            let t = theme::current();
+            format!(
+                "{} {} · {} · Ctrl+T",
+                t.name,
+                t.kind.icon(),
+                theme::profile().label()
+            )
+        }),
     ] {
         lines.push(vec![
             (pad_to(k, 18), theme::on(Tok::Dim, Tok::Bg2)),
@@ -910,6 +919,26 @@ fn setting_label(key: &str, lang: Lang) -> (&'static str, &'static str) {
             },
             "id / en",
         ),
+        "theme" => (
+            if id { "Tema" } else { "Theme" },
+            if id {
+                "Enter: pilih dengan pratinjau · Ctrl+T"
+            } else {
+                "Enter: pick with preview · Ctrl+T"
+            },
+        ),
+        "theme_auto" => (
+            if id {
+                "Ikuti terang/gelap terminal"
+            } else {
+                "Follow terminal light/dark"
+            },
+            if id {
+                "saat start: Fajar / Malam Madinah"
+            } else {
+                "at start: Fajar / Malam Madinah"
+            },
+        ),
         "mouse" => (
             if id { "Tetikus" } else { "Mouse" },
             if id {
@@ -1000,11 +1029,11 @@ fn rtl_mode_label(app: &App) -> String {
 pub fn draw_settings(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let lang = app.lang;
     let groups: [(&str, std::ops::Range<usize>); 3] = [
-        (tr(lang, "Tampilan", "Display"), 0..3),
-        (tr(lang, "Teks Arab", "Arabic text"), 3..7),
+        (tr(lang, "Tampilan", "Display"), 0..5),
+        (tr(lang, "Teks Arab", "Arabic text"), 5..9),
         (
             tr(lang, "Unduhan MP3Quran", "MP3Quran downloads"),
-            7..SETTING_KEYS.len(),
+            9..SETTING_KEYS.len(),
         ),
     ];
     // baris virtual: (Some(i) setelan | None judul, teks)
@@ -1486,4 +1515,265 @@ pub fn catalog_rows(app: &App) -> Vec<Vec<String>> {
             })
             .collect(),
     }
+}
+
+// ---------- Setelan › Tema ----------
+
+/// Pemilih tema: daftar kiri (swatch, nama, jenis), info kanan, pratinjau langsung.
+pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
+    let lang = app.lang;
+    let id = lang == Lang::Id;
+    let n = app.themes.themes.len() as u16;
+    let h = (n + 8).max(18);
+    let r = overlay_box(buf, full, 88, h, if full.height >= h + 4 { 2 } else { 1 }, hits);
+    hits.push(r, Hit::Area(ListId::Themes));
+    let sel = app.theme_pick.as_ref().map(|p| p.sel).unwrap_or(0);
+    let cur = theme::current();
+    let title = format!(
+        "{} {}",
+        if theme::ascii() { "*" } else { "◐" },
+        tr(lang, "Tema", "Theme")
+    );
+    put(
+        buf,
+        r.x + 2,
+        r.y + 1,
+        &title,
+        theme::on(Tok::Gold, Tok::Bg2).add_modifier(Modifier::BOLD),
+        20,
+    );
+    let note = tr(lang, "pratinjau langsung", "live preview");
+    let nw = display_width(note) as u16;
+    if r.width > nw + 24 {
+        put(
+            buf,
+            r.right() - nw - 2,
+            r.y + 1,
+            note,
+            theme::on(Tok::Dim, Tok::Bg2),
+            nw,
+        );
+    }
+    let two = r.width >= 70;
+    let lw = if two {
+        38u16.min(r.width.saturating_sub(4))
+    } else {
+        r.width.saturating_sub(4)
+    };
+    let x0 = r.x + 2;
+    let top = r.y + 3;
+    let body_h = r.height.saturating_sub(6);
+    let scroll = (sel as u16).saturating_sub(body_h.saturating_sub(1));
+    for (i, t) in app.themes.themes.iter().enumerate().skip(scroll as usize) {
+        let y = top + i as u16 - scroll;
+        if y >= top + body_h {
+            break;
+        }
+        let is_sel = i == sel;
+        let bgt = if is_sel { Tok::Sel } else { Tok::Bg2 };
+        let line = Rect::new(x0, y, lw, 1);
+        if is_sel {
+            tint(buf, line, theme::selected());
+            put(buf, x0, y, "▌", theme::on(Tok::BorderFocus, bgt), 1);
+        }
+        let mut x = x0 + 2;
+        for tok in [Tok::Bg0, Tok::Bg2, Tok::Acc, Tok::Gold, Tok::Text] {
+            let s = t.get(tok);
+            let st = match s.color() {
+                Some(c) => Style::default().fg(c),
+                None => Style::default(),
+            };
+            put(buf, x, y, if theme::ascii() { "#" } else { "█" }, st, 1);
+            x += 1;
+        }
+        let saved = app.settings.theme == t.id;
+        let mut name = t.name.clone();
+        if t.is_custom() {
+            name.push_str(if id { " ·kustom" } else { " ·custom" });
+        }
+        if !app.themes.warnings_for(t).is_empty() {
+            name.push_str(" ⚠");
+        }
+        let nst = if is_sel {
+            theme::selected()
+        } else {
+            theme::on(Tok::Text2, Tok::Bg2)
+        };
+        let tag = format!(
+            "{}{} {}",
+            if saved { "✓ " } else { "" },
+            t.kind.icon(),
+            t.kind.label(id)
+        );
+        let tw = display_width(&tag) as u16;
+        put(buf, x + 1, y, &name, nst, lw.saturating_sub(x - x0 + 2 + tw));
+        put(
+            buf,
+            x0 + lw - tw,
+            y,
+            &tag,
+            if is_sel {
+                theme::selected()
+            } else {
+                theme::on(Tok::Dim, Tok::Bg2)
+            },
+            tw,
+        );
+        hits.push(
+            line,
+            Hit::Row {
+                list: ListId::Themes,
+                index: i,
+            },
+        );
+    }
+    // panel kanan: tema yang dipratinjau
+    if two {
+        let rx = x0 + lw + 3;
+        let rw = r.right().saturating_sub(rx + 2);
+        for y in top..top + body_h {
+            put(
+                buf,
+                rx - 2,
+                y,
+                if theme::ascii() { "|" } else { "│" },
+                theme::on(Tok::Border, Tok::Bg2),
+                1,
+            );
+        }
+        let t = app.themes.themes.get(sel).unwrap_or(&cur);
+        let mut y = top;
+        let nm = put(
+            buf,
+            rx,
+            y,
+            &t.name,
+            theme::on(Tok::Text, Tok::Bg2).add_modifier(Modifier::BOLD),
+            rw,
+        );
+        let origin = match &t.extends {
+            Some(b) if t.is_custom() => {
+                format!("· {} · {} {b}", t.kind.label(id), tr(lang, "mewarisi", "extends"))
+            }
+            _ => format!("· {} · {}", t.kind.label(id), tr(lang, "bawaan", "built-in")),
+        };
+        put(
+            buf,
+            rx + nm + 1,
+            y,
+            &origin,
+            theme::on(Tok::Dim, Tok::Bg2),
+            rw.saturating_sub(nm + 1),
+        );
+        y += 2;
+        for l in wrap_plain(t.describe(id), rw as usize).into_iter().take(2) {
+            put(buf, rx, y, &l, theme::on(Tok::Text2, Tok::Bg2), rw);
+            y += 1;
+        }
+        y += 1;
+        let bg = t.get(Tok::Bg0).rgb;
+        let rows = [
+            (tr(lang, "Teks", "Text"), Tok::Text),
+            (tr(lang, "Teks 2", "Text 2"), Tok::Text2),
+            (tr(lang, "Redup", "Dim"), Tok::Dim),
+            (tr(lang, "Aksen", "Accent"), Tok::Acc),
+            (tr(lang, "Emas", "Gold"), Tok::Gold),
+        ];
+        for (label, tok) in rows {
+            if y >= top + body_h {
+                break;
+            }
+            let c = super::theme_file::contrast(t.get(tok).rgb, bg);
+            let grade = if c >= 7.0 {
+                "AAA"
+            } else if c >= 4.5 {
+                "AA"
+            } else {
+                "<AA"
+            };
+            put(
+                buf,
+                rx,
+                y,
+                if theme::ascii() { "##" } else { "██" },
+                theme::on(tok, Tok::Bg2),
+                2,
+            );
+            put(buf, rx + 3, y, label, theme::on(tok, Tok::Bg2), 9);
+            put(
+                buf,
+                rx + 13,
+                y,
+                &format!("{c:.1}:1 {grade}"),
+                theme::on(Tok::Dim, Tok::Bg2),
+                rw.saturating_sub(13),
+            );
+            y += 1;
+        }
+        y += 1;
+        if y < top + body_h {
+            let auto = format!(
+                "{}: {}",
+                tr(lang, "Ikuti terang/gelap terminal", "Follow terminal light/dark"),
+                super::app::on_off(app.settings.theme_auto)
+            );
+            put(buf, rx, y, &auto, theme::on(Tok::Text2, Tok::Bg2), rw);
+            y += 1;
+        }
+        if y < top + body_h {
+            let prof = format!(
+                "{}: {}",
+                tr(lang, "Mode warna", "Colors"),
+                theme::profile().label()
+            );
+            put(buf, rx, y, &prof, theme::on(Tok::Dim, Tok::Bg2), rw);
+            y += 1;
+        }
+        if theme::profile() == theme::Profile::Mono && y < top + body_h {
+            put(
+                buf,
+                rx,
+                y,
+                tr(
+                    lang,
+                    "NO_COLOR aktif — tema tidak dipakai",
+                    "NO_COLOR set — themes have no effect",
+                ),
+                theme::on(Tok::Warn, Tok::Bg2),
+                rw,
+            );
+            y += 1;
+        }
+        for wmsg in app.themes.warnings_for(t).into_iter().take(2) {
+            if y >= top + body_h {
+                break;
+            }
+            let short = wmsg.rsplit(": ").next().unwrap_or(wmsg);
+            put(
+                buf,
+                rx,
+                y,
+                &format!("⚠ {short}"),
+                theme::on(Tok::Warn, Tok::Bg2),
+                rw,
+            );
+            y += 1;
+        }
+    }
+    // kaki
+    let fy = r.bottom().saturating_sub(2);
+    let dir = app.themes_dir();
+    let hint = format!(
+        "+ {}: {}/<nama>.toml",
+        tr(lang, "kustom", "custom"),
+        dir.display()
+    );
+    put(
+        buf,
+        x0,
+        fy,
+        &hint,
+        theme::on(Tok::Dim, Tok::Bg2),
+        r.width.saturating_sub(4),
+    );
 }

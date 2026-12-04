@@ -19,6 +19,8 @@ pub enum PalKind {
     /// Buka bacaan surah (dan ayat) di "Sedang diputar".
     Read(u32, Option<u32>),
     Cmd(&'static str),
+    /// Pakai + simpan tema (id).
+    Theme(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -78,6 +80,34 @@ fn cmds(lang: Lang) -> Vec<(&'static str, &'static str, &'static str)> {
             "L",
         ),
         ("help", if id { "Bantuan pintasan" } else { "Keyboard help" }, "?"),
+        (
+            "theme",
+            if id {
+                "Tema… (pilih dengan pratinjau)"
+            } else {
+                "Theme… (pick with preview)"
+            },
+            "",
+        ),
+        (
+            "theme_next",
+            if id { "Tema berikutnya" } else { "Next theme" },
+            "Ctrl+T",
+        ),
+        (
+            "theme_prev",
+            if id { "Tema sebelumnya" } else { "Previous theme" },
+            "",
+        ),
+        (
+            "theme_reload",
+            if id {
+                "Tema: muat ulang berkas kustom"
+            } else {
+                "Theme: reload custom files"
+            },
+            "",
+        ),
         ("quit", if id { "Keluar" } else { "Quit" }, "Q"),
     ]
 }
@@ -133,6 +163,26 @@ pub fn items(app: &App, query: &str) -> Vec<PalItem> {
                     label: label.into(),
                     hint: hint.into(),
                     kind: PalKind::Cmd(key),
+                });
+            }
+        }
+    }
+    if want('>') && !rest.is_empty() {
+        let group = if lang == Lang::Id { "Tema" } else { "Theme" };
+        for th in &app.themes.themes {
+            let label = format!("{group}: {}", th.name);
+            let c1 = format!("tema {}", th.id);
+            let c2 = format!("theme {}", th.id);
+            if m(&[&label, &c1, &c2, &th.name]) {
+                let mut hint = format!("{} {}", th.kind.icon(), th.kind.label(lang == Lang::Id));
+                if th.id == app.theme_id {
+                    hint = format!("✓ {hint}");
+                }
+                out.push(PalItem {
+                    group,
+                    label,
+                    hint,
+                    kind: PalKind::Theme(th.id.clone()),
                 });
             }
         }
