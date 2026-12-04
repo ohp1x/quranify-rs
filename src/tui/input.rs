@@ -1339,11 +1339,6 @@ impl App {
     fn scroll_list(&mut self, list: ListId, down: bool) {
         let step = if down { WHEEL_ROWS } else { -WHEEL_ROWS };
         match list {
-            // Kisi kartu Beranda tidak berbaris rata: roda memindah baris kartu.
-            ListId::Home => {
-                let cols = self.home_cols.max(1);
-                self.home_vertical(if down { 1 } else { -1 }, cols);
-            }
             // Pemilih tema: roda = pratinjau tema berikut/sebelumnya.
             ListId::Themes => self.picker_move(if down { 1 } else { -1 }),
             ListId::Reading => self.scroll_reading(step as i32),

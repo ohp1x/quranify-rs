@@ -185,6 +185,16 @@ pub struct View {
     visible: usize,
 }
 
+/// Baris yang ditempati butir terpilih pada halaman virtual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub top: usize,
+    /// Eksklusif.
+    pub bottom: usize,
+    /// Baris judul seksi butir ini (ikut ditampilkan saat menggulir ke atas bila muat).
+    pub head: Option<usize>,
+}
+
 /// Baris per takik roda tetikus.
 pub const WHEEL_ROWS: isize = 3;
 
@@ -208,14 +218,38 @@ impl Hits {
     /// (bukan dipaku ke baris bawah). Gulir roda tidak mengubah seleksi, jadi
     /// viewport hasil roda dipertahankan.
     pub fn view_offset(&mut self, list: ListId, sel: usize, len: usize, visible: usize) -> usize {
+        let span = (sel < len).then_some(Span {
+            top: sel,
+            bottom: sel + 1,
+            head: None,
+        });
+        self.view_offset_span(list, sel, span, len, visible)
+    }
+
+    /// Seperti [`Hits::view_offset`], untuk halaman berbaris virtual (Beranda):
+    /// `span` = baris yang ditempati butir terpilih `sel`, `len` = tinggi halaman.
+    pub fn view_offset_span(
+        &mut self,
+        list: ListId,
+        sel: usize,
+        span: Option<Span>,
+        len: usize,
+        visible: usize,
+    ) -> usize {
         let v = self.views.entry(list).or_default();
         let max = len.saturating_sub(visible);
         let mut off = v.offset;
-        if (v.sel != Some(sel) || v.len != len || v.visible != visible) && visible > 0 && sel < len {
-            if sel < off {
-                off = sel;
-            } else if sel >= off + visible {
-                off = sel + 1 - visible;
+        if let Some(sp) =
+            span.filter(|_| (v.sel != Some(sel) || v.len != len || v.visible != visible) && visible > 0)
+        {
+            if sp.top < off {
+                off = sp.top;
+                // ke atas: sertakan judul seksi bila muat bersama butirnya
+                if let Some(h) = sp.head.filter(|h| *h <= sp.top && sp.bottom - h <= visible) {
+                    off = h;
+                }
+            } else if sp.bottom > off + visible {
+                off = sp.bottom.saturating_sub(visible).min(sp.top);
             }
         }
         off = off.min(max);

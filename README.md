@@ -198,7 +198,7 @@ Tangkapan tetikus aktif secara bawaan. Yang bisa diklik:
 | Bilah progres | klik atau seret untuk loncat (seek) |
 | Antrean `↑` `↓` `✕`, chip mode | geser / hapus trek, Beruntun · Ulang 1 · Mati |
 | Ayat di layar bacaan | pilih / loncat ke ayat |
-| Roda gulir | gulir tampilan daftar di bawah penunjuk (3 baris per takik); seleksi tidak ikut berpindah — tombol panah membawa tampilan kembali ke seleksi. Posisi gulir diingat per daftar. Di atas bilah pemutar: tidak ada efek |
+| Roda gulir | gulir tampilan daftar di bawah penunjuk — termasuk halaman Beranda (3 baris per takik); seleksi tidak ikut berpindah — tombol panah membawa tampilan kembali ke seleksi. Posisi gulir diingat per daftar. Di atas bilah pemutar: tidak ada efek |
 | Di luar laci/palet | menutupnya |
 
 Di kebanyakan terminal, **Shift+seret** tetap menyeleksi teks. Untuk menyeleksi tanpa Shift, matikan tangkapan tetikus:

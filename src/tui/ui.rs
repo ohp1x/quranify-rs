@@ -12,7 +12,7 @@ use super::input::home_groups;
 use super::layout::{
     self, chrome, display_width, fit_columns, pad_left, pad_to, truncate_ellipsis, Col, WIDE_COLS,
 };
-use super::mouse::{Act, Hit, Hits, ListId};
+use super::mouse::{Act, Hit, Hits, ListId, Span};
 use super::qf::{surah_meaning, usable_moshafs, Browse, RowAction, View};
 use super::theme::{self, icon, Icon, Tok};
 use crate::labels::{t, Lang};
@@ -621,50 +621,64 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
         let nrows = (e - s).div_ceil(cols) as u16;
         y += nrows * (card_h + row_gap) + 1;
     }
-    // gulir agar kartu terpilih tampak (beserta judul seksinya bila muat)
+    // Viewport halaman Beranda: disimpan per daftar (roda menggulirnya, seleksi
+    // tetap); hanya digeser seperlunya saat seleksi/ukuran berubah.
+    let total = y as usize;
     let sel = b.selected;
-    let mut offset = 0u16;
-    if let Some(se) = els
+    let span = els
         .iter()
         .find(|e| matches!(e.kind, HomeKind::Card(i, _, _) if i == sel))
-    {
-        let bottom = se.y + se.h + 1;
-        if bottom > area.height {
-            offset = bottom - area.height;
-            if let Some(ti) = els
+        .map(|se| Span {
+            top: se.y as usize,
+            bottom: ((se.y + se.h + 1) as usize).min(total),
+            head: els
                 .iter()
                 .filter(|e| matches!(e.kind, HomeKind::Title(..)) && e.y <= se.y)
-                .map(|e| e.y)
+                .map(|e| e.y as usize)
                 .max()
-            {
-                if bottom - ti <= area.height {
-                    offset = offset.min(ti);
-                }
-            }
-        }
-    }
+                // seksi pertama: sertakan hero di puncak halaman bila muat
+                .map(|t| {
+                    if els
+                        .iter()
+                        .any(|e| matches!(e.kind, HomeKind::Title(..)) && (e.y as usize) < t)
+                    {
+                        t
+                    } else {
+                        0
+                    }
+                }),
+        });
+    let offset = hits.view_offset_span(ListId::Home, sel, span, total, area.height as usize) as u16;
     hits.push(area, Hit::Area(ListId::Home));
+    // Gambar seluruh halaman ke buffer sementara lalu salin jendela yang tampak,
+    // agar kartu di tepi terpotong rapi (bukan hilang) saat digulir per baris.
+    let page = Rect::new(area.x, 0, area.width, (total as u16).max(area.height));
+    let mut pbuf = Buffer::empty(page);
+    fill(&mut pbuf, page, theme::on(Tok::Text, Tok::Bg0));
+    let mut phits = Hits::new();
     for el in &els {
-        if el.y < offset || el.y + el.h > offset + area.height {
-            continue;
-        }
-        let vy = area.y + el.y - offset;
+        let vy = el.y;
         match &el.kind {
-            HomeKind::Hero => draw_hero(buf, app, Rect::new(inner.x, vy, inner.width, el.h), hits),
+            HomeKind::Hero => draw_hero(
+                &mut pbuf,
+                app,
+                Rect::new(inner.x, vy, inner.width, el.h),
+                &mut phits,
+            ),
             HomeKind::Title(gi, title, see_all) => {
-                put(buf, inner.x, vy, title, theme::bold(Tok::Text), inner.width);
+                put(&mut pbuf, inner.x, vy, title, theme::bold(Tok::Text), inner.width);
                 if *see_all {
                     let label = format!("{} {}", tr(app.lang, "Lihat semua", "See all"), icon(Icon::More));
                     let w = display_width(&label) as u16;
                     let x = inner.right().saturating_sub(w);
-                    put(buf, x, vy, &label, theme::fg(Tok::Acc), w);
-                    hits.push(Rect::new(x, vy, w, 1), Hit::Action(Act::SeeAll(*gi)));
+                    put(&mut pbuf, x, vy, &label, theme::fg(Tok::Acc), w);
+                    phits.push(Rect::new(x, vy, w, 1), Hit::Action(Act::SeeAll(*gi)));
                 }
             }
             HomeKind::Card(idx, x, w) => {
                 let rect = Rect::new(*x, vy, *w, el.h);
-                draw_card(buf, app, &b.rows[*idx], *idx, *idx == sel, rect, compact);
-                hits.push(
+                draw_card(&mut pbuf, app, &b.rows[*idx], *idx, *idx == sel, rect, compact);
+                phits.push(
                     rect,
                     Hit::Row {
                         list: ListId::Home,
@@ -672,6 +686,24 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
                     },
                 );
             }
+        }
+    }
+    for dy in 0..area.height {
+        let py = offset + dy;
+        if py >= page.height {
+            break;
+        }
+        for x in area.x..area.right() {
+            buf[(x, area.y + dy)] = pbuf[(x, py)].clone();
+        }
+    }
+    // daerah klik: geser ke layar dan potong ke jendela yang tampak
+    for r in phits.regions {
+        let top = r.rect.y.max(offset);
+        let bottom = r.rect.bottom().min(offset + area.height);
+        if top < bottom {
+            let rect = Rect::new(r.rect.x, area.y + (top - offset), r.rect.width, bottom - top);
+            hits.push(rect, r.hit);
         }
     }
     cols

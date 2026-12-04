@@ -82,6 +82,121 @@ fn wheel_up_from_bottom_scrolls_viewport_not_selection() {
     assert_eq!(off(&a, ListId::SurList), bottom);
 }
 
+/// Beranda: roda menggulir halaman (viewport), seleksi kartu tetap, di semua ukuran.
+#[test]
+fn home_wheel_scrolls_page_not_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    for (w, h) in [(140u16, 42u16), (100, 30), (64, 20), (40, 14)] {
+        let mut a = app(dir.path());
+        load_player(&mut a);
+        a.set_tab(Tab::Home);
+        render(&mut a, w, h);
+        let v = a.hits.view(ListId::Home).unwrap();
+        assert_eq!(v.offset, 0);
+        let (x, y) = at(&a, |k| {
+            matches!(
+                k,
+                HitKind::Row {
+                    list: ListId::Home,
+                    ..
+                }
+            )
+        });
+        let sel = a.b(BrowseId::Home).selected;
+        let top_before = row_text_at(&mut a, w, h);
+        // roda ke bawah: halaman bergeser 3 baris per takik, seleksi tetap
+        a.on_mouse(wheel(x, y, true));
+        render(&mut a, w, h);
+        assert_eq!(off(&a, ListId::Home), 3, "{w}x{h}: Beranda meluap & tergulir");
+        assert_eq!(a.b(BrowseId::Home).selected, sel, "{w}x{h}: seleksi tetap");
+        assert_ne!(row_text_at(&mut a, w, h), top_before, "{w}x{h}: isi bergeser");
+        let (buf, _) = render(&mut a, w, h);
+        assert_no_overflow(&buf, w, h, &format!("home gulir {w}x{h}"));
+        // dibatasi di dasar
+        for _ in 0..200 {
+            a.on_mouse(wheel(x, y, true));
+        }
+        render(&mut a, w, h);
+        let bottom = off(&a, ListId::Home);
+        assert!(bottom > 3, "{w}x{h}: dasar {bottom}");
+        a.on_mouse(wheel(x, y, true));
+        render(&mut a, w, h);
+        assert_eq!(off(&a, ListId::Home), bottom, "{w}x{h}: dibatasi di dasar");
+        assert_eq!(a.b(BrowseId::Home).selected, sel);
+        assert!(
+            a.hits.row_rect(ListId::Home, sel).is_none(),
+            "{w}x{h}: kartu terpilih keluar layar"
+        );
+        // daerah klik tetap di dalam badan halaman
+        let c = quranify::tui::layout::chrome(w, h);
+        for r in &a.hits.regions {
+            if matches!(
+                r.hit,
+                quranify::tui::mouse::Hit::Row {
+                    list: ListId::Home,
+                    ..
+                }
+            ) {
+                assert!(
+                    r.rect.y >= c.top_h && r.rect.bottom() <= c.top_h + c.body_h(h),
+                    "{w}x{h}: {r:?}"
+                );
+            }
+        }
+        // ke atas sampai puncak, dibatasi
+        for _ in 0..200 {
+            a.on_mouse(wheel(x, y, false));
+        }
+        render(&mut a, w, h);
+        assert_eq!(off(&a, ListId::Home), 0);
+        // tombol pertama membawa seleksi kembali ke layar
+        for _ in 0..200 {
+            a.on_mouse(wheel(x, y, true));
+        }
+        render(&mut a, w, h);
+        key(&mut a, KeyCode::Right);
+        render(&mut a, w, h);
+        let s2 = a.b(BrowseId::Home).selected;
+        assert_ne!(s2, sel);
+        let r = a.hits.row_rect(ListId::Home, s2).expect("seleksi kembali tampak");
+        assert!(r.height >= 1);
+        // navigasi di dalam tampilan tidak memaku ke bawah: kembali ke atas lalu turun satu baris
+        key(&mut a, KeyCode::Home);
+        render(&mut a, w, h);
+        assert_eq!(off(&a, ListId::Home), 0, "{w}x{h}");
+        key(&mut a, KeyCode::Down);
+        render(&mut a, w, h);
+        if a.hits
+            .row_rect(ListId::Home, a.b(BrowseId::Home).selected)
+            .is_some_and(|r| r.bottom() < c.top_h + c.body_h(h))
+        {
+            assert_eq!(
+                off(&a, ListId::Home),
+                0,
+                "{w}x{h}: kartu masih tampak → viewport tetap"
+            );
+        }
+        // posisi diingat antarbagian
+        a.on_mouse(wheel(x, y, true));
+        render(&mut a, w, h);
+        let o = off(&a, ListId::Home);
+        a.set_tab(Tab::Surah);
+        render(&mut a, w, h);
+        a.set_tab(Tab::Home);
+        render(&mut a, w, h);
+        assert_eq!(off(&a, ListId::Home), o, "{w}x{h}: posisi diingat");
+    }
+}
+
+fn row_text_at(a: &mut quranify::tui::app::App, w: u16, h: u16) -> String {
+    let (buf, _) = render(a, w, h);
+    let c = quranify::tui::layout::chrome(w, h);
+    (c.top_h..c.top_h + 3)
+        .map(|y| row_text(&buf, y))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[test]
 fn wheel_targets_list_under_cursor_and_keeps_position_per_list() {
     let dir = tempfile::tempdir().unwrap();
