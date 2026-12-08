@@ -99,7 +99,9 @@ Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan ver
 
 Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
 
-![Reciter](docs/screenshots/reciter.png)
+Dari **Beranda**, tekan `t` untuk membaca surah yang dipilih (awalnya Al-Fatihah), atau `d` untuk memilih qari. Kedua kartu juga bisa diklik. Dalam detail Surah, panel **Qari pilihan** menampilkan nama yang akan diputar atau ditambahkan ke antrean.
+
+![Pilihan qari dalam detail Surah](docs/screenshots/surah-listen.png)
 
 Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
 

@@ -263,6 +263,8 @@ fn main() {
     app.status = Some(fake_status(PlayState::Playing));
 
     shot(&mut app, w, h, "home");
+    app.show_surah(1);
+    shot(&mut app, w, h, "surah-listen");
 
     app.set_tab(Tab::Reciter);
     app.show_reciter(92);

@@ -699,6 +699,8 @@ impl App {
             KeyCode::Right | KeyCode::Char('l') => self.b_mut(id).move_sel(1),
             KeyCode::Up | KeyCode::Char('k') => self.home_vertical(-1, cols),
             KeyCode::Down | KeyCode::Char('j') => self.home_vertical(1, cols),
+            KeyCode::Char('t') => self.click_action(Act::ReadSurah),
+            KeyCode::Char('d') => self.click_action(Act::ListenSurah),
             KeyCode::Char('c') => self.continue_last(),
             KeyCode::Char('/') => self.open_palette(""),
             _ => return self.browse_key(id, k),
@@ -1156,6 +1158,7 @@ impl App {
                     self.toggle_favorite_in(d)
                 }
             }
+            Act::ListenSurah => self.show_surah(self.sur_selected()),
             Act::ReadSurah => self.open_reading(self.sur_selected(), None),
             Act::PlaySelectedQari => self.activate_browse(BrowseId::SurDetail, true),
             Act::QueueSelectedQari => self.add_to_queue(BrowseId::SurDetail, false),

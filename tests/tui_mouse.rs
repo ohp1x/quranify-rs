@@ -657,3 +657,29 @@ fn surah_actions_follow_selection_and_reading_keeps_its_place() {
     assert_eq!(a.b(BrowseId::SurDetail).selected, selected);
     assert_eq!(a.queue_len(), 2);
 }
+
+#[test]
+fn home_read_and_listen_shortcuts_match_their_cards() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    for (w, h) in [(40, 12), (64, 24), (140, 42)] {
+        for (action, shortcut, tab) in [
+            (Act::ReadSurah, 't', Tab::Reading),
+            (Act::ListenSurah, 'd', Tab::Surah),
+        ] {
+            a.set_tab(Tab::Home);
+            render(&mut a, w, h);
+            let (x, y) = at(&a, |hit| *hit == HitKind::Action(action));
+            a.on_mouse(click(x, y));
+            assert_eq!(a.tab, tab);
+            a.set_tab(Tab::Home);
+            key(&mut a, KeyCode::Char(shortcut));
+            assert_eq!(a.tab, tab);
+            if tab == Tab::Surah {
+                assert_eq!(a.cur_focus(), Focus::Detail);
+                let text = screen(&mut a, w, h);
+                assert!(text.contains("Qari pilihan"));
+            }
+        }
+    }
+}

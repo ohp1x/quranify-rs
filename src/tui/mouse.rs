@@ -39,6 +39,7 @@ pub enum ListId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     ReadSurah,
+    ListenSurah,
     PlaySelectedQari,
     QueueSelectedQari,
     PlayAll,

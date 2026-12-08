@@ -558,6 +558,7 @@ struct HomeEl {
 
 enum HomeKind {
     Hero,
+    Resume,
     Title(usize, String, bool),
     Card(usize, u16, u16),
 }
@@ -586,15 +587,20 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
     };
     let card_h: u16 = if compact { 1 } else { 3 };
     let row_gap: u16 = u16::from(!compact);
-    let mut els = Vec::new();
-    let mut y = 0u16;
-    if !compact && area.height >= 20 {
+    let hero_h = if area.height >= 14 { 4 } else { 2 };
+    let mut els = vec![HomeEl {
+        y: 0,
+        h: hero_h,
+        kind: HomeKind::Hero,
+    }];
+    let mut y = hero_h + 1;
+    if !app.library.recent.is_empty() {
         els.push(HomeEl {
             y,
-            h: 5,
-            kind: HomeKind::Hero,
+            h: 1,
+            kind: HomeKind::Resume,
         });
-        y += 6;
+        y += 2;
     }
     let groups = home_groups(&b.rows);
     let titles: Vec<String> = b
@@ -670,6 +676,13 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
                 Rect::new(inner.x, vy, inner.width, el.h),
                 &mut phits,
             ),
+            HomeKind::Resume => {
+                if let Some(recent) = app.library.recent.first() {
+                    let name = format!("{}  c   {}", tr(app.lang, "Lanjutkan", "Continue"), recent.title);
+                    let w = put(&mut pbuf, inner.x, vy, &name, theme::fg(Tok::Acc), inner.width);
+                    phits.push(Rect::new(inner.x, vy, w, 1), Hit::Action(Act::Continue));
+                }
+            }
             HomeKind::Title(gi, title, see_all) => {
                 put(&mut pbuf, inner.x, vy, title, theme::bold(Tok::Text), inner.width);
                 if *see_all {
@@ -811,161 +824,55 @@ fn draw_card(
 
 fn draw_hero(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let lang = app.lang;
-    let gap = 2;
-    let w1 = (r.width - gap) * 3 / 5;
-    let left = Rect::new(r.x, r.y, w1, r.height);
-    let right = Rect::new(r.x + w1 + gap, r.y, r.width - w1 - gap, r.height);
-    fill(buf, left, theme::on(Tok::Text, Tok::AccSoft));
-    let lw = left.width.saturating_sub(4);
-    let on_l = |t: Tok| theme::on(t, Tok::AccSoft);
-    match app.library.recent.first() {
-        Some(f) => {
-            put(
-                buf,
-                left.x + 2,
-                left.y + 1,
-                tr(lang, "LANJUTKAN", "CONTINUE"),
-                on_l(Tok::Acc).add_modifier(Modifier::BOLD),
-                lw,
-            );
-            put(
-                buf,
-                left.x + 2,
-                left.y + 2,
-                &f.title,
-                on_l(Tok::Text).add_modifier(Modifier::BOLD),
-                lw,
-            );
-            let sub = match (f.kind.as_str(), f.surah) {
-                ("reciter", Some(s)) => catalog()
-                    .surah(s)
-                    .map(|x| format!("Surah {} · {}", s, x.transliteration))
-                    .unwrap_or_default(),
-                (k, _) => k.to_string(),
-            };
-            let btn = format!(" {} {}  c ", icon(Icon::Play), tr(lang, "Lanjutkan", "Continue"));
-            let bw = display_width(&btn) as u16;
-            put(
-                buf,
-                left.x + 2,
-                left.y + 3,
-                &sub,
-                on_l(Tok::Text2),
-                lw.saturating_sub(bw + 2),
-            );
-            put(
-                buf,
-                left.right().saturating_sub(bw + 2),
-                left.y + 3,
-                &btn,
-                theme::active_chip(),
-                bw,
-            );
-            hits.push(left, Hit::Action(Act::Continue));
-        }
-        None => {
-            put(
-                buf,
-                left.x + 2,
-                left.y + 1,
-                "Assalamu'alaikum",
-                on_l(Tok::Gold).add_modifier(Modifier::BOLD),
-                lw,
-            );
-            put(
-                buf,
-                left.x + 2,
-                left.y + 2,
-                tr(
-                    lang,
-                    "Pilih reciter atau surah untuk mulai mendengarkan.",
-                    "Pick a reciter or surah to start listening.",
-                ),
-                on_l(Tok::Text),
-                lw,
-            );
-            put(
-                buf,
-                left.x + 2,
-                left.y + 3,
-                tr(
-                    lang,
-                    "Ctrl+P cari apa saja · 2 Reciter · 3 Surah",
-                    "Ctrl+P search anything · 2 Reciter · 3 Surah",
-                ),
-                on_l(Tok::Text2),
-                lw,
-            );
-            hits.push(left, Hit::Palette);
-        }
-    }
-    // Reciter-mu: favorit pertama, lalu riwayat, lalu reciter teratas
-    fill(buf, right, theme::on(Tok::Text, Tok::GoldSoft));
-    let on_r = |t: Tok| theme::on(t, Tok::GoldSoft);
-    let rw = right.width.saturating_sub(4);
-    let cat = catalog();
-    let pick = app
-        .library
-        .favorites
-        .iter()
-        .chain(app.library.recent.iter())
-        .find(|f| f.kind == "reciter")
-        .and_then(|f| f.id.as_i64())
-        .or_else(|| {
-            cat.group("top-reciters")
-                .and_then(|g| g.reciter_ids.first().copied())
-        });
-    put(
-        buf,
-        right.x + 2,
-        right.y + 1,
-        tr(lang, "RECITER-MU", "YOUR RECITER"),
-        on_r(Tok::Gold).add_modifier(Modifier::BOLD),
-        rw,
-    );
-    if let Some(r) = pick.and_then(|id| cat.reciter(id)) {
-        let w = put(
+    let Some(surah) = catalog().surah(app.sur_selected()) else {
+        return;
+    };
+    let width = (r.width - 1) / 2;
+    let reading = Rect::new(r.x, r.y, width, r.height);
+    let listening = Rect::new(reading.right() + 1, r.y, r.width - width - 1, r.height);
+    for (rect, title, subtitle, shortcut, accent, bg, action) in [
+        (
+            reading,
+            tr(lang, "Baca", "Read"),
+            surah.transliteration.as_str(),
+            "t",
+            Tok::Gold,
+            Tok::GoldSoft,
+            Act::ReadSurah,
+        ),
+        (
+            listening,
+            tr(lang, "Dengarkan", "Listen"),
+            tr(lang, "Pilih qari", "Choose reciter"),
+            "d",
+            Tok::Acc,
+            Tok::AccSoft,
+            Act::ListenSurah,
+        ),
+    ] {
+        fill(buf, rect, theme::bg(bg));
+        let inset = if rect.width >= 24 { 2 } else { 1 };
+        let x = rect.x + inset;
+        let w = rect.width - 2 * inset;
+        let y = rect.y + u16::from(rect.height >= 4);
+        put(
             buf,
-            right.x + 2,
-            right.y + 2,
-            &r.name,
-            on_r(Tok::Text).add_modifier(Modifier::BOLD),
-            rw,
+            x,
+            y,
+            title,
+            theme::on(accent, bg).add_modifier(Modifier::BOLD),
+            w - 4,
         );
-        let ar = arabic_name(r, app);
-        let aw = display_width(&ar) as u16;
-        if !ar.is_empty() && w + 3 + aw <= rw {
-            put(
-                buf,
-                right.right().saturating_sub(aw + 2),
-                right.y + 2,
-                &ar,
-                on_r(Tok::Gold),
-                aw,
-            );
-        }
-        let n = r.surah_count.unwrap_or(r.surah_numbers.len() as u32);
-        let sub = format!(
-            "{} · {} surah · {}",
-            r.country_name.clone().unwrap_or_default(),
-            n,
-            r.riwayah()
+        put(
+            buf,
+            rect.right() - inset - 3,
+            y,
+            &format!("[{shortcut}]"),
+            theme::on(accent, bg),
+            3,
         );
-        put(buf, right.x + 2, right.y + 3, &sub, on_r(Tok::Text2), rw);
-        if let Some(i) = app
-            .b(BrowseId::Home)
-            .rows
-            .iter()
-            .position(|row| row.action == RowAction::OpenReciter(r.id))
-        {
-            hits.push(
-                right,
-                Hit::Row {
-                    list: ListId::Home,
-                    index: i,
-                },
-            );
-        }
+        put(buf, x, y + 1, subtitle, theme::on(Tok::Text, bg), w);
+        hits.push(rect, Hit::Action(action));
     }
 }
 
@@ -1502,159 +1409,176 @@ fn draw_surah_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mu
         back_link(buf, app, x0, y, hits);
         y += 1;
     }
+    let head_h = if r.height >= 17 { 4 } else { 2 };
+    let header = Rect::new(r.x, y, r.width, head_h);
+    fill(buf, header, theme::bg(Tok::GoldSoft));
+    let baseline = y + u16::from(head_h == 4);
+    let title = format!("{:03}  {}", s.id, s.transliteration);
     let tw = put(
         buf,
         x0,
-        y,
-        &format!("{} · {}", s.id, s.transliteration),
-        theme::bold(Tok::Text),
+        baseline,
+        &title,
+        theme::on(Tok::Text, Tok::GoldSoft).add_modifier(Modifier::BOLD),
         wmax,
     );
     let ar = rtl::shape_arabic(&s.name_arabic, app.rtl);
     let aw = display_width(&ar) as u16;
-    if tw + aw + 4 <= wmax {
+    if tw + aw + 2 <= wmax {
         put(
             buf,
-            r.right().saturating_sub(aw + 2),
-            y,
+            r.right() - aw - 2,
+            baseline,
             &ar,
-            theme::bold(Tok::Gold),
+            theme::on(Tok::Gold, Tok::GoldSoft),
             aw,
         );
     }
+    let meta = format!(
+        "{} · {} · {} {}",
+        surah_meaning(cat, n, lang),
+        place_label(&s.revelation_type, lang),
+        s.total_verses,
+        t("ayahs", lang)
+    );
     put(
         buf,
         x0,
-        y + 1,
-        &format!(
-            "{} · {} {} · {}",
-            surah_meaning(cat, n, lang),
-            s.total_verses,
-            t("ayahs", lang),
-            place_label(&s.revelation_type, lang)
-        ),
-        theme::fg(Tok::Text2),
+        baseline + 1,
+        &meta,
+        theme::on(Tok::Text2, Tok::GoldSoft),
         wmax,
     );
-    y += 2;
-    let fav = app.library.is_favorite("surah", &serde_json::json!(n));
-    let selected = b.rows.get(b.selected).and_then(|row| row.cells.get(1));
-    let mut actions = vec![(format!("{}  t", tr(lang, "Baca", "Read")), Act::ReadSurah, false)];
-    if selected.is_some() {
-        actions.extend([
-            (
-                format!("{} {}", icon(Icon::Play), t("play", lang)),
-                Act::PlaySelectedQari,
-                true,
-            ),
-            (
-                format!("+ {}", tr(lang, "Antrean", "Queue")),
-                Act::QueueSelectedQari,
-                false,
-            ),
-        ]);
-    }
-    actions.push(fav_btn(app, fav));
-    action_row(buf, x0, y, r.right(), &actions, hits);
-    y += 1;
-    if let Some(name) = selected {
-        put(
-            buf,
-            x0,
-            y,
-            &format!("{} · {name}", tr(lang, "Qari pilihan", "Selected reciter")),
-            theme::fg(Tok::Acc),
-            wmax,
-        );
-    }
-    y += 1;
-    let preview_h: u16 = if r.height >= 26 {
-        7
-    } else if r.height >= 20 {
-        4
-    } else {
-        0
+    y = header.bottom();
+    let listen = tr(lang, "Dengarkan", "Listen");
+    let Some(active) = chip(buf, x0, y, listen, theme::active_chip(), r.right()) else {
+        return;
     };
-    if preview_h > 0 {
-        put(
+    let read = format!("{}  t", tr(lang, "Baca", "Read"));
+    if let Some(rect) = chip(buf, active.right() + 1, y, &read, theme::chip(), r.right()) {
+        hits.push(rect, Hit::Action(Act::ReadSurah));
+    }
+    let fav = fav_btn(app, app.library.is_favorite("surah", &serde_json::json!(n)));
+    let fw = display_width(&fav.0) as u16 + 2;
+    if r.right().saturating_sub(fw + 1) > active.right() + display_width(&read) as u16 + 4 {
+        action_row(buf, r.right() - fw - 1, y, r.right(), &[fav], hits);
+    }
+    y += 1;
+    let side_by_side = r.width >= 76 && r.bottom().saturating_sub(y) >= 8;
+    let card_h = if r.height >= 17 { 4 } else { 2 };
+    let (card, list) = if side_by_side {
+        let cw = (r.width / 3).clamp(26, 38);
+        (
+            Rect::new(r.right() - cw, y + 1, cw, 5),
+            Rect::new(r.x, y + 1, r.width - cw - 1, r.bottom() - y - 1),
+        )
+    } else {
+        let card = Rect::new(r.x, y, r.width, card_h);
+        (
+            card,
+            Rect::new(
+                r.x,
+                card.bottom(),
+                r.width,
+                r.bottom().saturating_sub(card.bottom()),
+            ),
+        )
+    };
+    fill(buf, card, theme::bg(Tok::AccSoft));
+    let cx = card.x + 1;
+    let cw = card.width.saturating_sub(2);
+    let selected = b.rows.get(b.selected).and_then(|row| row.cells.get(1));
+    let label = tr(lang, "Qari pilihan", "Selected reciter");
+    let name = selected
+        .map(String::as_str)
+        .unwrap_or(tr(lang, "Belum ada qari", "No reciters"));
+    let (name_line, title) = if card.height >= 4 {
+        put(buf, cx, card.y, label, theme::on(Tok::Acc, Tok::AccSoft), cw);
+        (card.y + 1, name.to_string())
+    } else {
+        (card.y, format!("{label} · {name}"))
+    };
+    put(
+        buf,
+        cx,
+        name_line,
+        &title,
+        theme::on(Tok::Text, Tok::AccSoft).add_modifier(Modifier::BOLD),
+        cw,
+    );
+    if selected.is_some() {
+        action_row(
             buf,
-            x0,
-            y,
-            tr(lang, "Pratinjau", "Preview"),
-            theme::bold(Tok::Text2),
-            wmax,
+            cx,
+            card.bottom() - 1,
+            card.right(),
+            &[
+                (
+                    format!("{} {}", icon(Icon::Play), t("play", lang)),
+                    Act::PlaySelectedQari,
+                    true,
+                ),
+                (
+                    format!("+ {}", tr(lang, "Antrean", "Queue")),
+                    Act::QueueSelectedQari,
+                    false,
+                ),
+            ],
+            hits,
         );
-        let hint = format!("t {}", tr(lang, "baca lengkap", "read all"));
-        let hw = display_width(&hint) as u16;
-        put(
-            buf,
-            r.right().saturating_sub(hw + 2),
-            y,
-            &hint,
-            theme::fg(Tok::Dim),
-            hw,
-        );
-        let mut py = y + 1;
-        let end = y + preview_h;
-        match app.verses_for(n) {
-            Some(v) => {
-                for verse in v.iter().take(3) {
-                    if py >= end {
-                        break;
-                    }
-                    let f = rtl::AyahFormat {
-                        width: wmax as usize,
-                        align: true,
-                        prepare: true,
-                        opts: app.rtl,
-                        surah: Some(n),
-                    };
-                    for l in rtl::format_arabic_ayah(&verse.arabic, verse.ayah, f) {
-                        if py >= end {
-                            break;
-                        }
-                        super::ui2::put_arabic(buf, x0, py, &l, theme::fg(Tok::Text), wmax);
-                        py += 1;
-                    }
-                    let tr_ = if lang == Lang::Id { &verse.id } else { &verse.en };
-                    if py < end && !tr_.is_empty() {
-                        put(
-                            buf,
-                            x0,
-                            py,
-                            &format!("{}. {tr_}", verse.ayah),
-                            theme::fg(Tok::Dim),
-                            wmax,
-                        );
-                        py += 1;
-                    }
+    }
+    if side_by_side {
+        if let Some(verse) = app.verses_for(n).and_then(|v| v.first()) {
+            let top = card.bottom() + 1;
+            put(
+                buf,
+                cx,
+                top,
+                &format!("{} · 1", tr(lang, "Ayat", "Ayah")),
+                theme::fg(Tok::Gold),
+                cw,
+            );
+            let format = rtl::AyahFormat {
+                width: cw as usize,
+                align: true,
+                prepare: true,
+                opts: app.rtl,
+                surah: Some(n),
+            };
+            let mut line_y = top + 1;
+            for line in rtl::format_arabic_ayah(&verse.arabic, verse.ayah, format) {
+                if line_y >= r.bottom() {
+                    break;
                 }
+                super::ui2::put_arabic(buf, cx, line_y, &line, theme::fg(Tok::QuranArabic), cw);
+                line_y += 1;
             }
-            None => {
-                let msg = app
-                    .text
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| t("loading", lang).into());
-                put(buf, x0, py, &msg, theme::fg(Tok::Dim), wmax);
+            let translation = if lang == Lang::Id { &verse.id } else { &verse.en };
+            for line in super::ui2::wrap_plain(translation, cw as usize) {
+                if line_y >= r.bottom() {
+                    break;
+                }
+                put(buf, cx, line_y, &line, theme::fg(Tok::Text2), cw);
+                line_y += 1;
             }
         }
-        y = end + 1;
+    }
+    if list.height == 0 {
+        return;
     }
     put(
         buf,
-        x0,
-        y,
+        list.x + 1,
+        list.y,
         &format!(
-            "{} ({})",
-            tr(lang, "Dengarkan dengan", "Listen with"),
+            "{} · {}",
+            tr(lang, "Pilih qari", "Choose reciter"),
             b.track_rows()
         ),
         theme::bold(Tok::Text2),
-        wmax,
+        list.width - 2,
     );
-    y += 1;
-    let table = Rect::new(r.x, y, r.width, r.bottom().saturating_sub(y));
+    let table = Rect::new(list.x, list.y + 1, list.width, list.height - 1);
     let cols = [
         layout::col(18, true, 0),
         layout::col(10, false, 1),
@@ -1669,7 +1593,7 @@ fn draw_surah_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mu
     draw_table(
         buf,
         table,
-        Some(header),
+        (table.height >= 4).then_some(header),
         &cols,
         &rows,
         b.selected,
