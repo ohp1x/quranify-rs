@@ -150,11 +150,12 @@ fn palette_jumps_to_surah_reciter_and_commands() {
     key(&mut a, KeyCode::Esc);
     assert_eq!(a.overlay, Overlay::None);
 
-    // :36 → bacaan Ya-Sin
+    // :1:3 → baca Al-Fatihah ayat 3
     ctrl(&mut a, 'p');
     typ(&mut a, ":1:3");
     key(&mut a, KeyCode::Enter);
-    assert_eq!(a.tab, Tab::NowPlaying);
+    assert_eq!(a.tab, Tab::Reading);
+    assert_eq!(a.text.cursor, Some(2));
     assert_eq!(a.text.surah, 1);
 }
 

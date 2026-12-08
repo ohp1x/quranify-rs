@@ -385,6 +385,13 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
             v
         }
         Tab::Settings => vec![("↑↓", l("pilih", "move")), ("Enter", l("ubah", "change"))],
+        Tab::Reading => vec![
+            ("j/k", l("gulir", "scroll")),
+            ("[ ]", l("ayat", "ayah")),
+            ("t", l("tampilan", "display")),
+            ("{ }", "surah"),
+            ("Esc", l("kembali", "back")),
+        ],
         Tab::NowPlaying => vec![
             ("j/k", l("gulir", "scroll")),
             ("[ ]", l("ayat", "ayah")),

@@ -38,6 +38,7 @@ pub enum Tab {
     Pustaka,
     Settings,
     NowPlaying,
+    Reading,
 }
 
 impl Tab {
@@ -62,6 +63,8 @@ impl Tab {
             (Tab::Pustaka, Lang::En) => "Library",
             (Tab::Settings, Lang::Id) => "Setelan",
             (Tab::Settings, Lang::En) => "Settings",
+            (Tab::Reading, Lang::Id) => "Baca",
+            (Tab::Reading, Lang::En) => "Read",
             (Tab::NowPlaying, Lang::Id) => "Sedang diputar",
             (Tab::NowPlaying, Lang::En) => "Now playing",
         }
@@ -78,8 +81,13 @@ impl Tab {
             (Tab::Pustaka, Lang::En) => "Lib",
             (Tab::Settings, _) => "Set",
             (Tab::NowPlaying, _) => "♪",
+            (Tab::Reading, _) => self.label(lang),
         }
     }
+    pub fn is_reader(self) -> bool {
+        matches!(self, Self::Reading | Self::NowPlaying)
+    }
+
     pub fn index(self) -> usize {
         Tab::SECTIONS.iter().position(|x| *x == self).unwrap_or(6)
     }
@@ -185,12 +193,22 @@ impl BrowseId {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ReciterSelection {
+    All,
+    FromSurah(u32),
+    Track(usize),
+    SingleSurah(u32),
+}
+
 /// Cara menambahkan hasil resolusi ke antrean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Enqueue {
     /// Ganti antrean dan putar.
     #[default]
     Replace,
+    /// Putar pilihan sambil mempertahankan antrean yang sudah disiapkan.
+    PlayNow,
     /// Tambahkan satu trek (yang dipilih) ke akhir antrean.
     One,
     /// Tambahkan semua trek ke akhir antrean.
@@ -570,12 +588,25 @@ impl App {
     // ---------- seksi & panel ----------
 
     pub fn set_tab(&mut self, tab: Tab) {
-        if tab == Tab::NowPlaying {
-            if self.tab != Tab::NowPlaying {
+        if tab.is_reader() {
+            if !self.tab.is_reader() {
                 self.prev_tab = self.tab;
             }
             self.tab = tab;
-            self.text.follow = true;
+            self.text.follow = tab == Tab::NowPlaying;
+            if tab == Tab::NowPlaying {
+                if let Some(n) = self
+                    .current_track()
+                    .map(|track| track.surah)
+                    .filter(|n| (1..=114).contains(n))
+                {
+                    if n != self.text.surah {
+                        self.text.surah = n;
+                        self.text.scroll = 0;
+                        self.text.cursor = None;
+                    }
+                }
+            }
             let s = self.text.surah;
             self.request_verses(s);
             return;
@@ -591,7 +622,7 @@ impl App {
     }
 
     pub fn close_now_playing(&mut self) {
-        if self.tab == Tab::NowPlaying {
+        if self.tab.is_reader() {
             self.tab = self.prev_tab;
         }
     }
@@ -745,7 +776,7 @@ impl App {
             RowAction::OpenReciter(id) => {
                 if play {
                     let m = self.moshaf_for(id);
-                    self.play_reciter(id, None, None, false, m);
+                    self.play_reciter(id, ReciterSelection::All, false, m);
                 } else {
                     self.show_reciter(id)
                 }
@@ -773,16 +804,21 @@ impl App {
             }
             RowAction::OpenGroup(s) => self.show_group(&s),
             RowAction::PlayReciterSurah(id, n) => {
-                if from == BrowseId::SurDetail {
-                    self.play_surah_all_reciters(n, id)
+                let selection = if from == BrowseId::SurDetail {
+                    ReciterSelection::SingleSurah(n)
                 } else {
-                    let m = self.moshaf_for(id);
-                    self.play_reciter(id, Some(n), None, false, m)
+                    ReciterSelection::FromSurah(n)
+                };
+                let previous = self.enqueue;
+                if from == BrowseId::SurDetail && previous == Enqueue::Replace {
+                    self.enqueue = Enqueue::PlayNow;
                 }
+                self.play_reciter(id, selection, false, self.moshaf_for(id));
+                self.enqueue = previous;
             }
             RowAction::PlayReciterTrack(id, i) => {
                 let m = self.moshaf_for(id);
-                self.play_reciter(id, None, Some(i), false, m)
+                self.play_reciter(id, ReciterSelection::Track(i), false, m)
             }
             RowAction::PlayCollection(s, i) => self.play_collection(&s, i, false),
             RowAction::PlayStory(id) => self.play_story(id),
@@ -801,7 +837,7 @@ impl App {
         match view {
             View::Reciter(rid) => {
                 let m = self.moshaf_for(rid);
-                self.play_reciter(rid, None, None, shuffled, m)
+                self.play_reciter(rid, ReciterSelection::All, shuffled, m)
             }
             View::Collection(s) if !s.is_empty() => self.play_collection(&s, 0, shuffled),
             View::Surah(n) => {
@@ -821,7 +857,7 @@ impl App {
             _ => match self.b(id).current_action() {
                 RowAction::OpenReciter(rid) => {
                     let m = self.moshaf_for(rid);
-                    self.play_reciter(rid, None, None, shuffled, m)
+                    self.play_reciter(rid, ReciterSelection::All, shuffled, m)
                 }
                 RowAction::OpenCollection(s) => self.play_collection(&s, 0, shuffled),
                 RowAction::OpenSurah(n) => self.run_action(id, RowAction::OpenSurah(n), true),
@@ -1083,6 +1119,9 @@ impl App {
         if let Some(c) = self.player.as_ref() {
             self.play_sel = c.playlist.index;
         }
+        if self.tab == Tab::Reading {
+            return;
+        }
         if let Some(s) = self.current_track().map(|t| t.surah) {
             if (1..=114).contains(&s) {
                 if self.text.surah != s {
@@ -1227,14 +1266,37 @@ impl App {
             return;
         }
         let mut start = start.min(tracks.len() - 1);
-        if self.enqueue != Enqueue::Replace && self.queue_len() > 0 {
+        if self.enqueue == Enqueue::PlayNow && self.queue_len() > 0 {
+            let track = tracks.swap_remove(start);
+            let controller = self.controller();
+            let playlist = &mut controller.playlist;
+            let mut index = playlist.index;
+            if playlist.current() != Some(&track) {
+                // Trek siap yang belum diputar tetap menjadi urutan berikutnya.
+                if matches!(
+                    controller.engine.status().state,
+                    PlayState::Playing | PlayState::Paused
+                ) {
+                    index += 1;
+                }
+                playlist.tracks.insert(index, track);
+            }
+            self.play_queue_index(index);
+            return;
+        }
+        if matches!(self.enqueue, Enqueue::One | Enqueue::All) {
             let add: Vec<Track> = if self.enqueue == Enqueue::One {
                 vec![tracks.swap_remove(start)]
             } else {
                 tracks
             };
             let label = add.first().map(|t| t.label()).unwrap_or_default();
-            let n = self.controller().playlist.append(add);
+            let n = add.len();
+            if self.queue_len() == 0 {
+                self.load_playlist(add, 0);
+            } else {
+                self.controller().playlist.append(add);
+            }
             self.flash(if n == 1 {
                 format!("+ Antrean: {label}")
             } else {
@@ -1301,7 +1363,9 @@ impl App {
     ) {
         match res.status {
             ResStatus::Ok => {
-                if let Some((k, id, title, surah)) = recent {
+                if let Some((k, id, title, surah)) =
+                    recent.filter(|_| matches!(self.enqueue, Enqueue::Replace | Enqueue::PlayNow))
+                {
                     self.library.add_recent(&k, id, &title, surah);
                     let _ = self.library.save_to(&self.library_path);
                     self.rebuild(BrowseId::Home);
@@ -1322,28 +1386,41 @@ impl App {
 
     // ---------- aksi Quranify ----------
 
-    pub(super) fn play_reciter(
-        &mut self,
-        id: i64,
-        from_surah: Option<u32>,
-        track_idx: Option<usize>,
-        shuffled: bool,
-        moshaf_idx: usize,
-    ) {
+    fn play_reciter(&mut self, id: i64, selection: ReciterSelection, shuffled: bool, moshaf_idx: usize) {
         let cat = catalog();
         let Some(rec) = cat.reciter(id) else { return };
         let moshafs = super::qf::usable_moshafs(rec);
-        let moshaf_id = moshafs
-            .get(moshaf_idx.min(moshafs.len().saturating_sub(1)))
-            .and_then(|m| m.id);
-        let res = quranify::resolve_reciter_offline(rec, None, moshaf_id, cat);
+        let preferred = moshafs.get(moshaf_idx).copied();
+        let moshaf = match selection {
+            ReciterSelection::SingleSurah(n) => preferred
+                .into_iter()
+                .chain(moshafs.iter().copied())
+                .find(|m| !m.server.is_empty() && m.surah_list.iter().any(|s| s.surah_number == n)),
+            _ => preferred,
+        };
+        let moshaf_id = moshaf.and_then(|m| m.id);
+        let single = match selection {
+            ReciterSelection::SingleSurah(n) => Some([n]),
+            _ => None,
+        };
+        let from_surah = match selection {
+            ReciterSelection::SingleSurah(n) | ReciterSelection::FromSurah(n) => Some(n),
+            _ => None,
+        };
+        let prepare = move |res: &mut StreamResolution| match selection {
+            ReciterSelection::SingleSurah(_) => {
+                res.tracks.truncate(1);
+                0
+            }
+            ReciterSelection::FromSurah(n) => res.tracks.iter().position(|t| t.surah == n).unwrap_or(0),
+            ReciterSelection::Track(i) => i,
+            ReciterSelection::All => 0,
+        };
+        let mut res =
+            quranify::resolve_reciter_offline(rec, single.as_ref().map(|s| s.as_slice()), moshaf_id, cat);
         let recent = Some(("reciter".to_string(), json!(rec.id), rec.name.clone(), from_surah));
         if res.ok() || self.rt.is_none() {
-            let start = match (from_surah, track_idx) {
-                (_, Some(i)) => i,
-                (Some(n), None) => res.tracks.iter().position(|t| t.surah == n).unwrap_or(0),
-                _ => 0,
-            };
+            let start = prepare(&mut res);
             self.start_resolution(res, start, shuffled, recent);
             return;
         }
@@ -1354,10 +1431,14 @@ impl App {
         let enqueue = self.enqueue;
         if let Some(rt) = self.rt.clone() {
             rt.spawn(async move {
-                let res = quranify::resolve_reciter_surahs(&client(), &query, None, moshaf_id).await;
-                let start = from_surah
-                    .and_then(|n| res.tracks.iter().position(|t| t.surah == n))
-                    .unwrap_or(0);
+                let mut res = quranify::resolve_reciter_surahs(
+                    &client(),
+                    &query,
+                    single.as_ref().map(|s| s.as_slice()),
+                    moshaf_id,
+                )
+                .await;
+                let start = prepare(&mut res);
                 let _ = tx.send(AppMsg::Resolved {
                     res,
                     start,
@@ -1421,7 +1502,7 @@ impl App {
             }
         }
         if tracks.is_empty() {
-            self.play_reciter(start_reciter, Some(surah), None, false, 0);
+            self.play_reciter(start_reciter, ReciterSelection::SingleSurah(surah), false, 0);
             return;
         }
         if let Some(r) = cat.reciter(start_reciter) {

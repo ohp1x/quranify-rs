@@ -360,7 +360,15 @@ impl Browse {
                     for id in &g.reciter_ids {
                         if let Some(r) = cat.reciter(*id) {
                             rows.push(Row::new(
-                                vec![r.name.clone(), access_label(r, lang), country(r)],
+                                vec![
+                                    r.name.clone(),
+                                    country(r),
+                                    if r.playable() {
+                                        r.riwayah()
+                                    } else {
+                                        access_label(r, lang)
+                                    },
+                                ],
                                 RowAction::OpenReciter(r.id),
                             ));
                         }

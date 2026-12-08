@@ -99,7 +99,9 @@ Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan ver
 
 Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
 
-![Reciter](docs/screenshots/reciter.png)
+Dari **Beranda**, tekan `t` untuk membaca surah yang dipilih (awalnya Al-Fatihah), atau `d` untuk memilih qari. Kedua kartu juga bisa diklik. Dalam detail Surah, panel **Qari pilihan** menampilkan nama yang akan diputar atau ditambahkan ke antrean.
+
+![Pilihan qari dalam detail Surah](docs/screenshots/surah-listen.png)
 
 Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
 
@@ -147,6 +149,10 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `t` | baca surah (teks Arab + terjemahan) |
 | `Esc` / `Backspace` | kembali |
 
+Di detail **Surah**, pilih nama qari lalu gunakan **Putar** (`Enter` / `p`) untuk mendengarkan satu rekaman atau **+ Antrean** (`a`) untuk menyimpannya di antrean. `P` memutar surah dengan semua qari. **Baca** (`t`) membuka teks. Memilih ayat dalam mode Baca hanya mengubah posisi bacaan. `Esc` mengembalikan pilihan qari.
+
+[Prototipe interaktif Al-Fatihah](docs/prototypes/surah.html)
+
 Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/`F1`–`F6`, chip filter, atau palet `Ctrl+P`.
 
 **Koleksi** — sub-tab `[` `]`: Koleksi · Grup · Cerita Audio · MP3Quran · Katalog. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
@@ -156,13 +162,13 @@ Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/
 
 ### Bilah pemutar
 
-Kartu berbingkai bulat ("pulau kontrol") di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
+Saat antrean kosong, satu baris menampilkan **Belum ada yang diputar** dan tombol antrean. Saat ada trek, tampil kartu berbingkai bulat di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
 
 - **Judul bingkai** (aksen): `▶ Sedang diputar` · `❚❚ Dijeda` · `◌ Memuat` · `✕ Galat` · `Siap`; pada kartu sempit (< 52 kolom) `▶ Diputar` / `❚❚ Jeda`.
 - **6 baris** (tinggi ≥ 24): (1) identitas `1 Al-Fatihah` + nama Arab di kiri, chip `Beruntun` `1.0×` `tidur` dan volume di kanan; (2) transport `⇄` `‹‹` `❚❚`/`▶` `››` `↻` **tepat di tengah kartu**; (3) progres penuh lebar (sub-sel) dengan waktu berlebar tetap (`0:21` … `−0:34`); (4) meta (arti · tempat · jumlah ayat · `≈ ayat 4/7` · reciter · riwayat), lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) dan posisi antrean `≡ 1/5`.
 - **Runtuh**: 100 kolom sama; 64 kolom tanpa chip, volume tanpa jalur, meta pendek, lencana `☁ aliran`; 40 kolom transport ringkas `‹‹` `❚❚` `››`, tanpa volume, lencana pendek + `≡ 1/5`. Bagian meta berprioritas rendah dijatuhkan utuh, tidak dipotong di tengah.
 - **5 baris** (tinggi 16–23): identitas + lencana pendek + antrean; transport di tengah (volume/chip di kanan bila longgar); progres. **1 baris** (< 16): judul, transport ringkas, antrean.
-- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap/diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
+- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap (trek telah dimuat), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
 - Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
 
 Warna bilah lewat token tema semantik yang sama dengan seluruh UI (`bar.*`), jadi mengikuti [tema](#tema) aktif, termasuk tema kustom dan cadangan 256/16 warna / `NO_COLOR`.

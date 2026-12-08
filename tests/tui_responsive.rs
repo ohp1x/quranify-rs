@@ -114,6 +114,7 @@ fn scenes() -> Vec<(&'static str, Setup)> {
             "sedang-diputar",
             Box::new(|a: &mut App| a.set_tab(Tab::NowPlaying)),
         ),
+        ("baca", Box::new(|a: &mut App| a.open_reading(1, None))),
         ("laci", Box::new(|a: &mut App| a.overlay = Overlay::Drawer)),
         ("palet", Box::new(|a: &mut App| a.open_palette(""))),
         ("palet-cari", Box::new(|a: &mut App| a.open_palette("al"))),

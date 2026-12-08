@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Al-Fatihah · Quranify</title>
+<style>
+:root{color-scheme:dark;--bg:#111a17;--panel:#17231e;--line:#36483f;--text:#f0f0df;--soft:#b0c0b5;--mint:#89e2b0;--gold:#e9c47e;font:15px/1.55 "IBM Plex Mono",ui-monospace,Menlo,monospace;color:var(--text);background:#0d1411}
+*{box-sizing:border-box}body{margin:0}button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0}button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}
+main{max-width:1060px;margin:clamp(12px,6vh,70px) auto;padding:0 24px}.shell{background:var(--bg);border:1px solid var(--line)}header,footer,.tools,.transport{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{padding:12px 22px;border-bottom:1px solid var(--line);justify-content:space-between}.brand{font-weight:700;letter-spacing:.04em}.moon{color:var(--gold);margin-right:8px}.trail,.muted,footer,small{color:var(--soft)}.trail{margin-left:16px}.queue-btn,.secondary{border:1px solid var(--line);padding:4px 10px}.head{padding:24px clamp(16px,4vw,40px) 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}.head h1{margin:0;font-size:clamp(26px,4vw,46px);font-weight:600;letter-spacing:-.055em}.number{font-size:14px;color:var(--gold);letter-spacing:.03em}.ar{font-family:"Geeza Pro","Noto Naskh Arabic",serif;direction:rtl}.title-ar{font-size:clamp(36px,5vw,62px);color:var(--gold)}.tabs{display:flex;padding:0 clamp(16px,4vw,40px);border-bottom:1px solid var(--line);gap:20px}.tabs button{padding:7px 0;border-bottom:2px solid transparent;color:var(--soft)}.tabs button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}.body{padding:20px clamp(16px,4vw,40px) 24px}.listen{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}h2{font-size:1rem;margin:0 0 10px}h2 small{font-weight:400}.rows{display:grid;gap:2px}.row{display:grid;grid-template-columns:2ch 1fr auto;text-align:left;align-items:center;padding:8px 12px;gap:10px;border-inline-start:2px solid transparent}.row:hover,.secondary:hover,.queue-btn:hover{background:var(--panel)}.row[aria-pressed=true]{color:var(--mint);background:#213a2e;border-inline-start-color:var(--mint)}.idx{font-size:.82rem;color:var(--soft)}.row small{font-size:.78rem}.chosen{align-self:start;background:var(--panel);padding:20px;border-top:2px solid #537a62}.chosen h3{font-size:1.25rem;margin:4px 0 18px}.primary{background:var(--mint);color:#0b2418;font-weight:bold;padding:5px 14px}.tools{gap:8px}.reading{max-width:72ch;margin:auto}.verse{display:grid;grid-template-columns:4ch 1fr;gap:16px;align-items:baseline;padding:12px 4px;border-bottom:1px solid var(--line)}.verse .ar{font-size:1.7rem;line-height:1.9}.player{border-top:1px solid var(--line);background:var(--panel);padding:10px 22px;font-size:.92rem}.transport{justify-content:space-between}.status{color:var(--mint)}footer{padding:8px 22px;gap:18px;font-size:.8rem;border-top:1px solid var(--line)}kbd{color:var(--text);font:inherit;font-weight:bold}dialog{width:min(90vw,530px);max-height:75vh;overflow:auto;background:var(--panel);color:var(--text);padding:18px;border:1px solid var(--mint)}dialog::backdrop{background:#040a07bc}.dialog-head,.queued{display:flex;justify-content:space-between;gap:12px;align-items:center}.dialog-head h2{margin:0}.queued{padding:9px 0;border-bottom:1px solid var(--line)}.queued button{text-align:left;color:var(--mint)}#note{color:var(--mint);font-size:.85rem}.demo{font-size:.77rem;color:var(--soft);margin:8px 0}.reader-head{display:flex;justify-content:space-between;align-items:baseline}.reader-head small{font-size:.8rem}
+@media(max-width:720px){main{margin:0;padding:0}.shell{border:0}.listen{grid-template-columns:1fr;gap:16px}.chosen{grid-row:1;padding:12px}.chosen h3{margin:0 0 8px}.row{padding-block:6px}.head{padding-block:12px}.body{padding-block:12px}.demo{padding:0 16px}.player,footer,header{padding-inline:16px}}
+@media(max-width:430px){:root{font-size:13px}.trail{margin-left:8px}.body,.head,header,footer,.player{padding-inline:12px}.tabs{padding-inline:12px}.verse .ar{font-size:1.55rem}.row{gap:6px}.chosen{padding:9px}.head{gap:8px}footer{gap:10px}}
+</style>
+<main>
+<div class="shell">
+<header><div><span class="brand"><span class="moon">☾</span>quranify</span><span class="trail">/ Surah</span></div><button id="queueBtn" class="queue-btn">Antrean · <span id="count">0</span></button></header>
+<div class="head"><div><span class="number">Surah 001</span><h1>Al-Fatihah</h1><span class="muted">Pembukaan · Makkiyah · 7 ayat</span></div><div class="ar title-ar" lang="ar">الفاتحة</div></div>
+<nav class="tabs" aria-label="Mode surah"><button id="listenBtn" aria-pressed="true">Dengarkan</button><button id="readBtn" aria-pressed="false">Baca</button></nav>
+<div class="body">
+<section id="listen" class="listen"><div><h2>Pilih qari <small>· 5</small></h2><div class="rows" id="rows"></div></div>
+<div class="chosen"><small>Qari pilihan</small><h3 id="choice"></h3><div class="tools"><button id="play" class="primary">▶ Putar</button><button id="add" class="secondary">+ Antrean</button></div><div id="note" role="status"></div></div></section>
+<section id="reader" class="reading" hidden><div class="reader-head"><h2>Baca Al-Fatihah</h2><small>Arab · 7 ayat</small></div><div id="verses"></div></section>
+</div><div class="player"><div class="transport"><span id="playing" role="status">Belum ada yang diputar</span><button id="pause" class="secondary" hidden>Jeda</button></div></div>
+<footer id="hints"></footer>
+</div><p class="demo">Prototipe interaksi · Pemutaran disimulasikan tanpa suara.</p>
+<dialog id="queue"><div class="dialog-head"><h2>Antrean berikutnya</h2><button id="close" class="secondary" autofocus>Tutup · Esc</button></div><div id="queued"></div></dialog>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const reciters = [
+  ['Yasser Al-Dosari','Arab Saudi'], ['Mishary Rashid Alafasy','Kuwait'],
+  ['Ahmad Al-Ajmy','Arab Saudi'], ['Idris Abkar','Arab Saudi'], ['Alzain Mohamed Ahmed','Sudan']
+];
+const verses = [
+  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ','الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ','الرَّحْمَٰنِ الرَّحِيمِ',
+  'مَالِكِ يَوْمِ الدِّينِ','إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ','اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ',
+  'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ'
+];
+let selected = 0, track = null, paused = false, reading = false;
+const pending = [];
+function select(index) {
+  selected = index;
+  byId('choice').textContent = reciters[index][0];
+  byId('note').textContent = '';
+  [...byId('rows').children].forEach((row,i) => row.setAttribute('aria-pressed',String(i === index)));
+}
+reciters.forEach(([name,country],i) => {
+  const row = document.createElement('button');
+  row.className = 'row';
+  row.innerHTML = '<span class="idx">'+String(i+1).padStart(2,'0')+'</span><span>'+name+'</span><small>'+country+'</small>';
+  row.onclick = () => select(i);
+  byId('rows').append(row);
+});
+byId('verses').innerHTML = verses.map((v,i) => '<div class="verse"><span class="number">1:'+ (i+1) +'</span><span class="ar" lang="ar" dir="rtl">'+v+'</span></div>').join('');
+function setMode(read) {
+  reading = read;
+  byId('listen').hidden = read;
+  byId('reader').hidden = !read;
+  byId('listenBtn').setAttribute('aria-pressed',String(!read));
+  byId('readBtn').setAttribute('aria-pressed',String(read));
+  byId('hints').innerHTML = read
+    ? '<span><kbd>↑↓</kbd> gulir</span><span><kbd>Esc</kbd> kembali</span><span><kbd>q</kbd> antrean</span>'
+    : '<span><kbd>↑↓</kbd> pilih qari</span><span><kbd>p</kbd> putar</span><span><kbd>a</kbd> +antrean</span><span><kbd>t</kbd> baca</span><span><kbd>q</kbd> antrean</span>';
+}
+function updatePlayer() {
+  byId('playing').textContent = (paused ? 'Dijeda' : '▶ Memutar') + ' · Al-Fatihah · ' + reciters[track][0];
+  byId('playing').className = 'status';
+  byId('pause').hidden = false;
+  byId('pause').textContent = paused ? 'Lanjutkan' : 'Jeda';
+}
+function play(i) {track = i; paused = false; updatePlayer();}
+function updateQueue() {
+  byId('count').textContent = pending.length;
+  const list = byId('queued');
+  list.replaceChildren();
+  if (!pending.length) {list.textContent = 'Belum ada bacaan dalam antrean.'; return;}
+  pending.forEach((id,i) => {
+    const row = document.createElement('div'), button = document.createElement('button');
+    row.className = 'queued';
+    row.append((i+1)+'. '+reciters[id][0]);
+    button.textContent = '▶ Putar'; button.setAttribute('aria-label','Putar Al-Fatihah oleh '+reciters[id][0]);
+    button.onclick = () => {play(id); pending.splice(i,1); updateQueue(); byId('queue').close();};
+    row.append(button);list.append(row);
+  });
+}
+byId('play').onclick = () => play(selected);
+byId('pause').onclick = () => {paused = !paused; updatePlayer();};
+byId('add').onclick = () => {
+  pending.push(selected);updateQueue();
+  byId('note').textContent = 'Ditambahkan · urutan '+pending.length;
+};
+byId('queueBtn').onclick = () => {updateQueue(); byId('queue').showModal();};
+byId('close').onclick = () => byId('queue').close();
+byId('readBtn').onclick = () => setMode(true);
+byId('listenBtn').onclick = () => setMode(false);
+document.addEventListener('keydown',e => {
+  if(e.ctrlKey || e.metaKey || e.altKey || byId('queue').open) return;
+  if(e.key === 'q') byId('queueBtn').click();
+  else if(e.key === 'Escape' && reading) {setMode(false);byId('readBtn').focus();}
+  else if(!reading && ['ArrowDown','ArrowUp'].includes(e.key)) {
+    select(Math.min(reciters.length-1,Math.max(0,selected+(e.key === 'ArrowDown'?1:-1))));
+    byId('rows').children[selected].focus();
+  } else if(!reading && e.key === 't') {setMode(true);byId('readBtn').focus();}
+  else if(!reading && e.key === 'a') byId('add').click();
+  else if(!reading && e.key === 'p') play(selected);
+  else return;
+  e.preventDefault();
+});
+select(0);setMode(false);
+</script>
+</html>

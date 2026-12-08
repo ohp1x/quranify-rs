@@ -38,6 +38,10 @@ pub enum ListId {
 /// Tombol aksi di header/panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
+    ReadSurah,
+    ListenSurah,
+    PlaySelectedQari,
+    QueueSelectedQari,
     PlayAll,
     Shuffle,
     AddAll,
