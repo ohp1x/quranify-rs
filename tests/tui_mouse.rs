@@ -611,3 +611,49 @@ fn resolve_and_cli_no_mouse() {
     assert!(!quranify::paths::resolve_mouse(true, true));
     assert!(quranify::paths::resolve_mouse(false, true));
 }
+
+#[test]
+fn surah_actions_follow_selection_and_reading_keeps_its_place() {
+    use quranify::tui::qf::RowAction;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    a.show_surah(1);
+    key(&mut a, KeyCode::Down);
+    let selected = a.b(BrowseId::SurDetail).selected;
+    let RowAction::PlayReciterSurah(id, 1) = a.b(BrowseId::SurDetail).current_action() else {
+        panic!("expected a reciter for Al-Fatihah");
+    };
+    for (w, h) in [(40, 12), (64, 24), (140, 42)] {
+        render(&mut a, w, h);
+        for action in [Act::ReadSurah, Act::QueueSelectedQari, Act::PlaySelectedQari] {
+            assert!(
+                find(&a, |k| *k == HitKind::Action(action)).is_some(),
+                "{w}x{h}: {action:?}"
+            );
+        }
+    }
+    let (x, y) = at(&a, |k| *k == HitKind::Action(Act::QueueSelectedQari));
+    a.on_mouse(click(x, y));
+    assert_eq!(a.queue_len(), 1);
+    assert_eq!(a.current_track().unwrap().reciter_id, id);
+    assert!(a.library.recent.is_empty());
+    key(&mut a, KeyCode::Down);
+    key(&mut a, KeyCode::Char('a'));
+    assert_eq!(a.queue_len(), 2);
+    assert_eq!(a.current_track().unwrap().reciter_id, id);
+    assert_ne!(a.player.as_ref().unwrap().playlist.tracks[1].reciter_id, id);
+    key(&mut a, KeyCode::Up);
+    a.set_verses(1, fatihah_verses());
+    render(&mut a, 64, 24);
+    let (x, y) = at(&a, |k| *k == HitKind::Action(Act::ReadSurah));
+    a.on_mouse(click(x, y));
+    assert_eq!(a.tab, Tab::Reading);
+    key(&mut a, KeyCode::Char(']'));
+    assert!(!a.text.follow);
+    assert_eq!(a.text.cursor, Some(1));
+    key(&mut a, KeyCode::Esc);
+    assert_eq!(a.tab, Tab::Surah);
+    assert_eq!(a.b(BrowseId::SurDetail).selected, selected);
+    assert_eq!(a.queue_len(), 2);
+}

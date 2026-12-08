@@ -333,15 +333,13 @@ fn states_render() {
     // diam
     let mut a = app(d.path());
     assert_eq!(bar_state(&a), BarState::Idle);
-    let rows = bar(&mut a, 140, 42);
-    assert!(rows[0].contains("╭─ Siap ─"), "{}", rows[0]);
-    assert!(rows[1].contains("Pemutar"), "{}", rows[1]);
-    assert!(rows[3].contains("--:--"));
-    assert!(
-        rows[4].contains("Pilih reciter") && rows[4].contains("≡ 0"),
-        "{}",
-        rows[4]
-    );
+    let (buf, hits) = render(&mut a, 64, 24);
+    let r = hits
+        .rect_of(&quranify::tui::mouse::Hit::Ctrl(Ctrl::Queue))
+        .unwrap();
+    assert_eq!(r.y, 21);
+    assert!(row_text(&buf, r.y).contains("Belum ada yang diputar"));
+    assert!(hits.progress_rect().is_none());
     // siap (antrean dimuat, belum diputar)
     load_player(&mut a);
     assert_eq!(bar_state(&a), BarState::Ready);

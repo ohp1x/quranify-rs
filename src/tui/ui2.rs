@@ -48,7 +48,7 @@ struct Block {
 
 pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let lang = app.lang;
-    let dock = area.width >= 120;
+    let dock = app.tab == Tab::NowPlaying && area.width >= 120;
     let (main, drawer) = if dock {
         let dw = 40u16;
         (
@@ -80,10 +80,11 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
             Act::Follow,
         ),
     ];
+    let chips = &chips[..if app.tab == Tab::Reading { 3 } else { 4 }];
     let total: u16 = chips.iter().map(|(l, _, _)| display_width(l) as u16 + 3).sum();
     let mut cx = (x0 + colw).saturating_sub(total);
     if cx > x0 + 16 {
-        for (label, on, act) in chips {
+        for (label, on, act) in chips.iter().cloned() {
             let label = if label == "عربي" {
                 rtl::shape_arabic(&label, app.rtl)
             } else {
@@ -115,7 +116,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
             if let Some((_, _, m)) = super::ui::track_title(app) {
                 meta.push(m);
             }
-        } else {
+        } else if app.tab != Tab::Reading {
             meta.push(
                 tr(
                     lang,

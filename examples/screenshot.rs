@@ -352,8 +352,9 @@ fn main() {
         tmp.join("library-idle.json"),
         None,
     );
-    shots.push(snap(&mut idle, w, h));
-    let parts: Vec<(&Buffer, u16, u16)> = shots.iter().map(|b| (b, y0, c.player_h)).collect();
+    let idle = snap(&mut idle, w, h);
+    let mut parts: Vec<(&Buffer, u16, u16)> = shots.iter().map(|b| (b, y0, c.player_h)).collect();
+    parts.push((&idle, y0 + c.player_h - 1, 1));
     render(
         &stack(&parts, w),
         &fonts,

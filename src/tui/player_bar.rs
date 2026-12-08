@@ -948,6 +948,18 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let t = th();
     super::ui::fill(buf, r, swatch_style(t.get(Tok::Text), Some(t.get(Tok::Bg0))));
     let state = bar_state(app);
+    if state == BarState::Idle {
+        let qw = draw_queue(buf, app, r.right() - 1, r.y, hits);
+        put(
+            buf,
+            r.x + 1,
+            r.y,
+            tr(app.lang, "Belum ada yang diputar", "Nothing playing"),
+            theme::fg(Tok::Dim),
+            r.width.saturating_sub(qw + 3),
+        );
+        return;
+    }
     if r.height < 3 {
         draw_line(buf, app, r, state, hits);
         return;

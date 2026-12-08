@@ -147,6 +147,10 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `t` | baca surah (teks Arab + terjemahan) |
 | `Esc` / `Backspace` | kembali |
 
+Di detail **Surah**, pilih nama qari lalu gunakan **Putar** (`Enter` / `p`) untuk mendengarkan satu rekaman atau **+ Antrean** (`a`) untuk menyimpannya di antrean. `P` memutar surah dengan semua qari. **Baca** (`t`) membuka teks. Memilih ayat dalam mode Baca hanya mengubah posisi bacaan. `Esc` mengembalikan pilihan qari.
+
+[Prototipe interaktif Al-Fatihah](docs/prototypes/surah.html)
+
 Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/`F1`–`F6`, chip filter, atau palet `Ctrl+P`.
 
 **Koleksi** — sub-tab `[` `]`: Koleksi · Grup · Cerita Audio · MP3Quran · Katalog. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
@@ -156,13 +160,13 @@ Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/
 
 ### Bilah pemutar
 
-Kartu berbingkai bulat ("pulau kontrol") di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
+Saat antrean kosong, satu baris menampilkan **Belum ada yang diputar** dan tombol antrean. Saat ada trek, tampil kartu berbingkai bulat di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
 
 - **Judul bingkai** (aksen): `▶ Sedang diputar` · `❚❚ Dijeda` · `◌ Memuat` · `✕ Galat` · `Siap`; pada kartu sempit (< 52 kolom) `▶ Diputar` / `❚❚ Jeda`.
 - **6 baris** (tinggi ≥ 24): (1) identitas `1 Al-Fatihah` + nama Arab di kiri, chip `Beruntun` `1.0×` `tidur` dan volume di kanan; (2) transport `⇄` `‹‹` `❚❚`/`▶` `››` `↻` **tepat di tengah kartu**; (3) progres penuh lebar (sub-sel) dengan waktu berlebar tetap (`0:21` … `−0:34`); (4) meta (arti · tempat · jumlah ayat · `≈ ayat 4/7` · reciter · riwayat), lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) dan posisi antrean `≡ 1/5`.
 - **Runtuh**: 100 kolom sama; 64 kolom tanpa chip, volume tanpa jalur, meta pendek, lencana `☁ aliran`; 40 kolom transport ringkas `‹‹` `❚❚` `››`, tanpa volume, lencana pendek + `≡ 1/5`. Bagian meta berprioritas rendah dijatuhkan utuh, tidak dipotong di tengah.
 - **5 baris** (tinggi 16–23): identitas + lencana pendek + antrean; transport di tengah (volume/chip di kanan bila longgar); progres. **1 baris** (< 16): judul, transport ringkas, antrean.
-- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap/diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
+- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap (trek telah dimuat), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
 - Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
 
 Warna bilah lewat token tema semantik (`bar.*`, `pill.*`, `progress.*`, `badge.*`); saat ini hanya tema bawaan **Malam Madinah** (dengan cadangan 256/16 warna dan `NO_COLOR`). Berkas tema belum didukung.

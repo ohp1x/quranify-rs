@@ -161,7 +161,7 @@ impl App {
                         Focus::List
                     };
                     self.set_focus(f);
-                } else if self.tab != Tab::NowPlaying {
+                } else if !self.tab.is_reader() {
                     let i = self.tab.index();
                     let n = Tab::SECTIONS.len();
                     let j = if k.code == KeyCode::Tab {
@@ -379,9 +379,7 @@ impl App {
         self.text.surah = n;
         self.text.scroll = 0;
         self.text.cursor = a.map(|a| a.saturating_sub(1) as usize);
-        self.set_tab(Tab::NowPlaying);
-        self.text.follow = a.is_none();
-        self.request_verses(n);
+        self.set_tab(Tab::Reading);
     }
 
     fn drawer_key(&mut self, k: KeyEvent) -> bool {
@@ -646,7 +644,7 @@ impl App {
                 }
                 false
             }
-            Tab::NowPlaying => self.reading_key(k),
+            Tab::Reading | Tab::NowPlaying => self.reading_key(k),
         }
     }
 
@@ -935,7 +933,7 @@ impl App {
                 self.request_verses(n);
             }
             KeyCode::Char('t') => self.cycle_display(),
-            KeyCode::Char('f') => {
+            KeyCode::Char('f') if self.tab == Tab::NowPlaying => {
                 self.text.follow = !self.text.follow;
                 if self.text.follow {
                     self.text.cursor = None;
@@ -973,7 +971,7 @@ impl App {
 
     /// Surah bacaan sama dengan trek aktif?
     pub fn reading_is_playing(&self) -> bool {
-        self.current_track().is_some_and(|t| t.surah == self.text.surah)
+        self.tab != Tab::Reading && self.current_track().is_some_and(|t| t.surah == self.text.surah)
     }
 
     /// Ayat aktif perkiraan (indeks 0-based) untuk surah yang dibaca.
@@ -1158,8 +1156,11 @@ impl App {
                     self.toggle_favorite_in(d)
                 }
             }
+            Act::ReadSurah => self.open_reading(self.sur_selected(), None),
+            Act::PlaySelectedQari => self.activate_browse(BrowseId::SurDetail, true),
+            Act::QueueSelectedQari => self.add_to_queue(BrowseId::SurDetail, false),
             Act::Back => {
-                if self.tab == Tab::NowPlaying {
+                if self.tab.is_reader() {
                     self.close_now_playing();
                 } else {
                     self.set_focus(Focus::List);

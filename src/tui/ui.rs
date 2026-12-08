@@ -293,7 +293,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         app.hits = hits;
         return;
     }
-    let ch = chrome(area.width, area.height);
+    let mut ch = chrome(area.width, area.height);
+    if super::player_bar::bar_state(app) == super::player_bar::BarState::Idle {
+        ch.player_h = 1;
+    }
     let top = Rect::new(area.x, area.y, area.width, ch.top_h);
     let body_h = ch.body_h(area.height);
     let body = Rect::new(area.x, top.bottom(), area.width, body_h);
@@ -310,7 +313,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Tab::Koleksi => draw_koleksi(buf, app, body, &mut hits),
         Tab::Pustaka => super::ui2::draw_pustaka(buf, app, body, &mut hits),
         Tab::Settings => super::ui2::draw_settings(buf, app, body, &mut hits),
-        Tab::NowPlaying => super::ui2::draw_now_playing(buf, app, body, &mut hits),
+        Tab::NowPlaying | Tab::Reading => super::ui2::draw_now_playing(buf, app, body, &mut hits),
     }
     super::player_bar::draw(buf, app, player, &mut hits);
     if nav.height > 0 {
@@ -375,7 +378,7 @@ fn draw_top(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let right_limit = lang_x.saturating_sub(1);
     if wide {
         for (i, tab) in Tab::SECTIONS.iter().enumerate() {
-            let parent = app.tab == Tab::NowPlaying && app.prev_tab == *tab;
+            let parent = app.tab.is_reader() && app.prev_tab == *tab;
             let st = if app.tab == *tab {
                 theme::active_chip()
             } else if parent {
@@ -391,17 +394,19 @@ fn draw_top(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
                 None => break,
             }
         }
-        if app.tab == Tab::NowPlaying {
-            let label = format!("{} {}", icon(Icon::Note), Tab::NowPlaying.label(lang));
+        if app.tab.is_reader() {
+            let label = app.tab.label(lang);
             if let Some(rect) = chip(
                 buf,
                 x + 1,
                 r.y,
-                &label,
+                label,
                 theme::active_chip(),
                 right_limit.saturating_sub(14),
             ) {
-                hits.push(rect, Hit::NowPlaying);
+                if app.tab == Tab::NowPlaying {
+                    hits.push(rect, Hit::NowPlaying);
+                }
                 x = rect.right();
             }
         }
@@ -456,7 +461,7 @@ fn draw_nav(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
         } else {
             tab.short(app.lang)
         };
-        let parent = app.tab == Tab::NowPlaying && app.prev_tab == *tab;
+        let parent = app.tab.is_reader() && app.prev_tab == *tab;
         let st = if app.tab == *tab {
             theme::active_chip()
         } else if parent {
@@ -1533,23 +1538,36 @@ fn draw_surah_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mu
     );
     y += 2;
     let fav = app.library.is_favorite("surah", &serde_json::json!(n));
-    action_row(
-        buf,
-        x0,
-        y,
-        r.right(),
-        &[
+    let selected = b.rows.get(b.selected).and_then(|row| row.cells.get(1));
+    let mut actions = vec![(format!("{}  t", tr(lang, "Baca", "Read")), Act::ReadSurah, false)];
+    if selected.is_some() {
+        actions.extend([
             (
                 format!("{} {}", icon(Icon::Play), t("play", lang)),
-                Act::PlayAll,
+                Act::PlaySelectedQari,
                 true,
             ),
-            (format!("+ {}", tr(lang, "Antrean", "Queue")), Act::AddAll, false),
-            fav_btn(app, fav),
-        ],
-        hits,
-    );
-    y += 2;
+            (
+                format!("+ {}", tr(lang, "Antrean", "Queue")),
+                Act::QueueSelectedQari,
+                false,
+            ),
+        ]);
+    }
+    actions.push(fav_btn(app, fav));
+    action_row(buf, x0, y, r.right(), &actions, hits);
+    y += 1;
+    if let Some(name) = selected {
+        put(
+            buf,
+            x0,
+            y,
+            &format!("{} · {name}", tr(lang, "Qari pilihan", "Selected reciter")),
+            theme::fg(Tok::Acc),
+            wmax,
+        );
+    }
+    y += 1;
     let preview_h: u16 = if r.height >= 26 {
         7
     } else if r.height >= 20 {
