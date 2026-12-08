@@ -165,7 +165,7 @@ Kartu berbingkai bulat ("pulau kontrol") di bawah layar, dengan **judul status p
 - **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap/diam (`Pemutar`, `--:--`), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
 - Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
 
-Warna bilah lewat token tema semantik (`bar.*`, `pill.*`, `progress.*`, `badge.*`); saat ini hanya tema bawaan **Malam Madinah** (dengan cadangan 256/16 warna dan `NO_COLOR`). Berkas tema belum didukung.
+Warna bilah lewat token tema semantik yang sama dengan seluruh UI (`bar.*`), jadi mengikuti [tema](#tema) aktif, termasuk tema kustom dan cadangan 256/16 warna / `NO_COLOR`.
 
 ![Bilah pemutar 140 kolom](docs/screenshots/player-bar-140.png)
 ![Bilah pemutar 64 kolom](docs/screenshots/player-bar-64.png)
@@ -350,6 +350,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run --example screenshot -- /tmp/quranify-rs   # PNG dari TestBackend
 ```
+
+**Rilis** (`.github/workflows/release.yml`): mendorong tag `v*` membangun 5 target (Linux x86_64/aarch64, macOS arm64/x86_64, Windows x86_64) lalu menerbitkan GitHub Release; tag dengan `-rc`, `-beta`, atau `-alpha` diterbitkan sebagai prerilis. *Actions › Release › Run workflow* (`workflow_dispatch`) = uji kering: semua target dibangun dan dikemas sebagai artifact, tanpa rilis. Lihat [CHANGELOG.md](CHANGELOG.md).
 
 Struktur: `src/cli.rs` (clap), `src/tui/` (ratatui), `src/player/` (mpv IPC, cadangan, playlist, sumber), `src/mp3quran.rs`, `src/download.rs`, `src/tanzil.rs`, `src/textcache.rs`, `src/rtl.rs`, `src/quranify.rs` + `src/qf_pages.rs` (katalog Quranify), `src/mapping.rs` (pemetaan Quranify → MP3Quran).
 

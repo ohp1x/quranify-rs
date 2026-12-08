@@ -1,8 +1,12 @@
 name: Release
 
+# Tag `v*` → bangun 5 target lalu terbitkan GitHub Release.
+# `workflow_dispatch` (Actions › Release › Run workflow) = uji kering: matriks
+# dibangun dan dikemas sebagai artifact, tetapi job `release` dilewati.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,9 +23,12 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          # Runner ARM64 standar tersedia untuk repo privat sejak 29 Jan 2026.
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-13, target: x86_64-apple-darwin }
+          # macos-13 (Intel) sudah pensiun: x86_64 dikompilasi silang di runner
+          # arm64 (SDK Xcode bersifat universal; souvlaki/ring tidak butuh apa-apa lagi).
+          - { os: macos-latest, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v4
@@ -31,35 +38,62 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      - name: Version label
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            label="$GITHUB_REF_NAME"
+          else
+            label="dryrun-${GITHUB_SHA::7}"
+          fi
+          echo "LABEL=$label" >> "$GITHUB_ENV"
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Check binary architecture
+        if: runner.os != 'Windows'
+        shell: bash
+        run: file target/${{ matrix.target }}/release/quranify
       - name: Package (unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          name=quranify-${GITHUB_REF_NAME}-${{ matrix.target }}
+          name=quranify-${LABEL}-${{ matrix.target }}
           mkdir -p "dist/$name"
-          cp target/${{ matrix.target }}/release/quranify README.md LICENSE "dist/$name/"
+          cp target/${{ matrix.target }}/release/quranify README.md LICENSE CHANGELOG.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
       - name: Package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $name = "quranify-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          $name = "quranify-$env:LABEL-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/quranify.exe","README.md","LICENSE" "dist/$name/"
+          Copy-Item "target/${{ matrix.target }}/release/quranify.exe","README.md","LICENSE","CHANGELOG.md" "dist/$name/"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
           "ASSET=dist/$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
           path: ${{ env.ASSET }}
+          if-no-files-found: error
 
   release:
     needs: build
+    # Hanya saat tag didorong; uji kering lewat workflow_dispatch tidak menerbitkan apa pun.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches Cargo.toml version
+        shell: bash
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          tag="${GITHUB_REF_NAME#v}"
+          base="${tag%%-*}"
+          if [ "$base" != "$ver" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME tidak cocok dengan versi Cargo.toml ($ver)"
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -67,6 +101,12 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          flags=()
+          # v0.1.0-rc.1, -beta.2, -alpha → prerilis (tidak ditandai Latest)
+          if [[ "$GITHUB_REF_NAME" =~ -(rc|beta|alpha) ]]; then
+            flags+=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
