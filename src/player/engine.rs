@@ -2,6 +2,7 @@
 
 use anyhow::{anyhow, Result};
 
+use super::ambient::{Ambient, Source as AmbientSource};
 use super::backends::{detect_backend, install_hints, BackendInfo};
 use super::fallback::FallbackSession;
 use super::mpv::MpvSession;
@@ -81,6 +82,7 @@ pub struct Engine {
     pub speed: f64,
     pub backend: Option<BackendInfo>,
     session: Option<Session>,
+    ambient: Ambient,
     source: Option<String>,
     error: Option<String>,
     stopped: bool,
@@ -95,6 +97,7 @@ impl Engine {
             speed: 1.0,
             backend: detect_backend(preferred),
             session: None,
+            ambient: Ambient::new(),
             source: None,
             error: None,
             stopped: true,
@@ -103,6 +106,51 @@ impl Engine {
 
     pub fn available(&self) -> bool {
         self.backend.is_some()
+    }
+
+    pub fn ambient_source(&self) -> Option<&AmbientSource> {
+        self.ambient.source.as_ref()
+    }
+
+    pub fn ambient_volume(&self) -> u8 {
+        self.ambient.volume
+    }
+
+    pub fn set_ambient_volume(&mut self, volume: i32) {
+        self.ambient.set_volume(volume.clamp(0, 100) as u8);
+    }
+
+    pub fn set_ambient(&mut self, source: Option<AmbientSource>) -> Result<()> {
+        if source.is_some() && !self.supports_speed() {
+            return Err(anyhow!("Suara latar membutuhkan backend mpv."));
+        }
+        self.ambient.set_source(source);
+        if !self.stopped
+            && self.error.is_none()
+            && self.ambient.source.is_some()
+            && !self.ambient.is_running()
+        {
+            if let Some(Session::Mpv(session)) = self.session.as_mut() {
+                let paused = session.paused();
+                self.start_ambient(paused);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn take_ambient_error(&mut self) -> Option<String> {
+        self.ambient.take_error()
+    }
+
+    fn start_ambient(&mut self, paused: bool) {
+        if let Some(backend) = self.backend.as_ref().filter(|b| b.kind == "mpv") {
+            self.ambient.start(
+                &backend.path.to_string_lossy(),
+                self.ao.as_deref(),
+                paused,
+                self.muted,
+            );
+        }
     }
 
     fn ensure(&mut self, need_mpv: bool) -> Result<&mut Session> {
@@ -142,24 +190,24 @@ impl Engine {
         assert_playable(media, allow_quranify_stream)?;
         let is_qf = is_quranify_media_url(media);
         let headers = if is_qf { quranify_headers() } else { Vec::new() };
-        let r = match self.ensure(is_qf)? {
+        let r = self.ensure(is_qf).and_then(|session| match session {
             Session::Mpv(m) => m.load(media, &headers, start),
-            Session::Fallback(f) => {
-                if is_qf {
-                    Err(anyhow!("Aliran Quranify hanya didukung lewat mpv."))
-                } else {
-                    f.load(media, start)
-                }
-            }
-        };
+            Session::Fallback(f) => f.load(media, start),
+        });
         match r {
             Ok(()) => {
                 self.source = Some(media.into());
                 self.error = None;
                 self.stopped = false;
+                if self.ambient.is_running() {
+                    self.ambient.set_pause(false);
+                } else {
+                    self.start_ambient(false);
+                }
                 Ok(())
             }
             Err(e) => {
+                self.ambient.stop();
                 self.error = Some(e.to_string());
                 Err(e)
             }
@@ -171,7 +219,18 @@ impl Engine {
             return;
         }
         let r = match self.session.as_mut() {
-            Some(Session::Mpv(m)) => m.toggle_pause(),
+            Some(Session::Mpv(m)) => {
+                if self.ambient.is_running() {
+                    let paused = !m.paused();
+                    let result = m.set_pause(paused);
+                    if result.is_ok() {
+                        self.ambient.set_pause(paused);
+                    }
+                    result
+                } else {
+                    m.toggle_pause()
+                }
+            }
             Some(Session::Fallback(f)) => f.toggle_pause(),
             None => Ok(()),
         };
@@ -182,7 +241,9 @@ impl Engine {
 
     pub fn set_pause(&mut self, p: bool) {
         if let Some(Session::Mpv(m)) = self.session.as_mut() {
-            let _ = m.set_pause(p);
+            if m.set_pause(p).is_ok() {
+                self.ambient.set_pause(p);
+            }
         }
     }
 
@@ -232,6 +293,7 @@ impl Engine {
             Some(Session::Fallback(f)) => f.set_volume(eff),
             None => Ok(()),
         };
+        self.ambient.set_mute(m);
     }
 
     pub fn toggle_mute(&mut self) {
@@ -259,15 +321,12 @@ impl Engine {
         if self.stopped {
             return;
         }
-        match self.session.as_mut() {
-            Some(Session::Mpv(m)) => {
-                let _ = m.set_pause(true);
-            }
-            Some(Session::Fallback(f)) if !f.paused() => {
+        if let Some(Session::Fallback(f)) = self.session.as_mut() {
+            if !f.paused() {
                 let _ = f.toggle_pause();
             }
-            Some(Session::Fallback(_)) => {}
-            None => {}
+        } else {
+            self.set_pause(true);
         }
     }
 
@@ -285,6 +344,7 @@ impl Engine {
 
     pub fn stop(&mut self) {
         self.stopped = true;
+        self.ambient.stop();
         match self.session.as_mut() {
             Some(Session::Mpv(m)) => {
                 let _ = m.stop();
@@ -328,6 +388,7 @@ impl Engine {
             return st;
         }
         if let Some(e) = &self.error {
+            self.ambient.stop();
             st.state = PlayState::Error;
             st.error = Some(e.clone());
             return st;
@@ -338,6 +399,7 @@ impl Engine {
             }
             return st;
         }
+        self.ambient.poll();
         let (paused, pos, dur, eof, buffering) = match self.session.as_mut().unwrap() {
             Session::Mpv(m) => {
                 let paused = m.paused();
@@ -362,6 +424,7 @@ impl Engine {
     }
 
     pub fn close(&mut self) {
+        self.ambient.stop();
         self.session = None;
         self.stopped = true;
     }

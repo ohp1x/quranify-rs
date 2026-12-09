@@ -17,6 +17,7 @@ use crate::mapping::{build_reciter_maps, coverage_summary, map_track, ReciterMap
 use crate::mp3quran::{self, match_reciters, reciter_hits, select_moshafs};
 use crate::names::parse_surah_spec;
 use crate::paths::Settings;
+use crate::player::ambient::{Preset as AmbientPreset, Source as AmbientSource, DEFAULT_VOLUME};
 use crate::player::backends::{detect_backend, install_hints};
 use crate::player::engine::{Engine, PlayState};
 use crate::player::playlist::Controller;
@@ -185,6 +186,8 @@ pub struct PlayArgs {
     /// Paksa backend: mpv, ffplay, mpg123, atau vlc
     #[arg(long)]
     pub backend: Option<String>,
+    #[command(flatten)]
+    pub ambient: AmbientArgs,
     #[arg(long, hide = true)]
     pub max_seconds: Option<f64>,
     #[arg(long, hide = true)]
@@ -212,10 +215,37 @@ pub struct PlayQuranifyArgs {
     /// Keluaran audio mpv, misalnya null
     #[arg(long)]
     pub ao: Option<String>,
+    #[command(flatten)]
+    pub ambient: AmbientArgs,
     #[arg(long, hide = true)]
     pub max_seconds: Option<f64>,
     #[arg(long, hide = true)]
     pub no_input: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct AmbientArgs {
+    /// Preset suara latar offline (mpv)
+    #[arg(long, value_enum, conflicts_with = "ambient_file")]
+    pub ambient: Option<AmbientPreset>,
+    /// Berkas audio lokal untuk suara latar (mpv)
+    #[arg(long, value_name = "FILE")]
+    pub ambient_file: Option<PathBuf>,
+    /// Volume suara latar, 0–100
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100), default_value_t = DEFAULT_VOLUME)]
+    pub ambient_volume: u8,
+}
+
+impl AmbientArgs {
+    fn configure(self, engine: &mut Engine) -> anyhow::Result<()> {
+        let source = match (self.ambient, self.ambient_file) {
+            (Some(preset), _) => Some(AmbientSource::Preset(preset)),
+            (_, Some(path)) => Some(AmbientSource::local(&path)?),
+            _ => None,
+        };
+        engine.set_ambient_volume(i32::from(self.ambient_volume));
+        engine.set_ambient(source)
+    }
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -898,7 +928,7 @@ fn cmd_play(a: PlayArgs) -> i32 {
     let n = tracks.len();
     let mut ctrl = Controller::new(engine);
     ctrl.load(tracks, 0, a.repeat, !a.repeat || n > 1);
-    interactive_loop(ctrl, a.max_seconds, a.no_input)
+    interactive_loop(ctrl, a.ambient, a.max_seconds, a.no_input)
 }
 
 fn cmd_play_quranify(a: PlayQuranifyArgs) -> i32 {
@@ -960,7 +990,7 @@ fn cmd_play_quranify(a: PlayQuranifyArgs) -> i32 {
     let engine = Engine::new(Some("mpv"), a.ao.clone(), 70);
     let mut ctrl = Controller::new(engine);
     ctrl.load(res.tracks, 0, a.repeat, true);
-    interactive_loop(ctrl, a.max_seconds, a.no_input)
+    interactive_loop(ctrl, a.ambient, a.max_seconds, a.no_input)
 }
 
 fn draw_status(ctrl: &mut Controller, inline: bool) {
@@ -973,8 +1003,15 @@ fn draw_status(ctrl: &mut Controller, inline: bool) {
         if pl.repeat_surah { " [ulang]" } else { "" },
         if pl.continuous { " [beruntun]" } else { "" }
     );
+    let ambient = ctrl.engine.ambient_source().map_or_else(String::new, |source| {
+        format!(
+            "  latar {} · {}%",
+            source.label(true),
+            ctrl.engine.ambient_volume()
+        )
+    });
     let line = format!(
-        "{:>8} {} {} / {}  vol {:>3}  [{}/{}]{flags}  {label}",
+        "{:>8} {} {} / {}  vol {:>3}{ambient}  [{}/{}]{flags}  {label}",
         st.state.label(),
         progress_bar(st.position, st.duration, 20),
         fmt_time(st.position),
@@ -993,11 +1030,19 @@ fn draw_status(ctrl: &mut Controller, inline: bool) {
 }
 
 /// Loop kontrol interaktif CLI (spasi, n/b, ←/→, +/-, s, r, c, q).
-fn interactive_loop(mut ctrl: Controller, max_seconds: Option<f64>, no_input: bool) -> i32 {
+fn interactive_loop(
+    mut ctrl: Controller,
+    ambient: AmbientArgs,
+    max_seconds: Option<f64>,
+    no_input: bool,
+) -> i32 {
     use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
     use ratatui::crossterm::terminal;
     use std::io::IsTerminal;
 
+    if let Err(error) = ambient.configure(&mut ctrl.engine) {
+        eprintln!("Suara latar — {error:#}");
+    }
     if let Err(e) = ctrl.play_current() {
         eprintln!("Gagal memulai pemutaran: {e:#}");
         return 1;
@@ -1081,6 +1126,12 @@ fn interactive_loop(mut ctrl: Controller, max_seconds: Option<f64>, no_input: bo
             last_draw = Instant::now();
         }
         let st = ctrl.engine.status();
+        if let Some(error) = ctrl.engine.take_ambient_error() {
+            if raw {
+                print!("\r\n");
+            }
+            eprintln!("Suara latar — {error}");
+        }
         if st.state == PlayState::Error {
             print!("\r\n");
             eprintln!("Kesalahan: {}", st.error.unwrap_or_default());
@@ -1116,6 +1167,41 @@ fn interactive_loop(mut ctrl: Controller, max_seconds: Option<f64>, no_input: bo
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+    #[test]
+    fn ambient_options_are_shared_by_both_players() {
+        for cmd in ["play", "play-quranify"] {
+            let args = ["quranify", cmd, "--reciter", "alafasy", "--surah", "1"];
+            assert!(Cli::try_parse_from(args.into_iter().chain([
+                "--ambient",
+                "rain",
+                "--ambient-volume",
+                "0"
+            ]))
+            .is_ok());
+            assert!(Cli::try_parse_from(args.into_iter().chain([
+                "--ambient-file",
+                "test.opus",
+                "--ambient-volume",
+                "100"
+            ]))
+            .is_ok());
+            assert!(Cli::try_parse_from(args.into_iter().chain([
+                "--ambient",
+                "rain",
+                "--ambient-file",
+                "test.opus"
+            ]))
+            .is_err());
+            assert!(Cli::try_parse_from(args.into_iter().chain([
+                "--ambient",
+                "rain",
+                "--ambient-volume",
+                "101"
+            ]))
+            .is_err());
+        }
+    }
 
     #[test]
     fn cli_parses_flags_like_python() {

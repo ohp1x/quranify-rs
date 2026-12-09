@@ -325,6 +325,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     match app.overlay {
         Overlay::Drawer => super::ui2::draw_drawer_overlay(buf, app, area, body, &mut hits),
         Overlay::Palette => super::ui2::draw_palette(buf, app, area, &mut hits),
+        Overlay::Ambient => super::ambient::draw(buf, app, area, &mut hits),
         Overlay::Help => super::ui2::draw_help(buf, app, area, &mut hits),
         Overlay::ThemePicker => super::ui2::draw_theme_picker(buf, app, area, &mut hits),
         Overlay::None => {}

@@ -1,5 +1,6 @@
 //! Pemutar audio: mpv (JSON IPC) dengan cadangan ffplay/mpg123/vlc.
 
+pub mod ambient;
 pub mod backends;
 pub mod engine;
 pub mod fallback;

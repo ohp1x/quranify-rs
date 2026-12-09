@@ -48,12 +48,31 @@ pub struct MpvSession {
 
 impl MpvSession {
     pub fn start(binary: &str, ao: Option<&str>, volume: u8) -> Result<Self> {
+        Self::start_with_options(binary, ao, volume, &[])
+    }
+
+    pub(super) fn start_ambient(binary: &str, ao: Option<&str>, volume: u8) -> Result<Self> {
+        Self::start_with_options(
+            binary,
+            ao,
+            volume,
+            &[
+                "--no-config",
+                "--loop-file=inf",
+                "--access-references=no",
+                "--autoload-files=no",
+            ],
+        )
+    }
+
+    fn start_with_options(binary: &str, ao: Option<&str>, volume: u8, options: &[&str]) -> Result<Self> {
         let path = ipc_path();
         #[cfg(unix)]
         let _ = std::fs::remove_file(&path);
         let cmd = build_mpv_command(binary, &path, ao, volume);
         let mut child = Command::new(&cmd[0])
             .args(&cmd[1..])
+            .args(options)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -68,6 +87,9 @@ impl MpvSession {
                 Ok(s) => break s,
                 Err(e) if Instant::now() > deadline => {
                     let _ = child.kill();
+                    let _ = child.wait();
+                    #[cfg(unix)]
+                    let _ = std::fs::remove_file(&path);
                     bail!("socket IPC mpv tidak siap: {e}");
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(50)),
@@ -148,9 +170,24 @@ impl MpvSession {
     /// Muat media (ganti yang sedang diputar). Header HTTP hanya untuk
     /// aliran Quranify (Referer/Origin seperti pemutar web).
     pub fn load(&mut self, media: &str, headers: &[String], start: Option<f64>) -> Result<()> {
+        self.load_with_pause(media, headers, start, false)
+    }
+
+    pub(super) fn load_with_pause(
+        &mut self,
+        media: &str,
+        headers: &[String],
+        start: Option<f64>,
+        paused: bool,
+    ) -> Result<()> {
+        if paused {
+            self.set_pause(true)?;
+        }
         self.ok(json!(["set_property", "http-header-fields", headers]))?;
         self.ok(json!(["loadfile", media, "replace"]))?;
-        self.ok(json!(["set_property", "pause", false]))?;
+        if !paused {
+            self.set_pause(false)?;
+        }
         if let Some(s) = start.filter(|s| *s > 0.0) {
             std::thread::sleep(Duration::from_millis(150));
             let _ = self.ok(json!(["seek", s, "absolute"]));

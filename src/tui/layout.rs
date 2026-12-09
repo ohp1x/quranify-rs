@@ -269,6 +269,7 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
                 ),
             ]
         }
+        Overlay::Ambient => return vec![("← →", l("volume latar", "background volume"))],
         Overlay::Help => return vec![("Esc", l("tutup", "close")), ("↑↓", l("gulir", "scroll"))],
         Overlay::ThemePicker => {
             return vec![
@@ -481,6 +482,7 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                 ("< >", l("Trek sebelumnya / berikutnya", "Previous / next track")),
                 ("+ −", "Volume"),
                 ("M", l("Bisu / suarakan", "Mute / unmute")),
+                ("B", l("Suara latar (mpv)", "Background sounds (mpv)")),
                 (
                     "V",
                     l(

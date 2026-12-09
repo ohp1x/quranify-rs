@@ -509,7 +509,7 @@ pub fn draw_drawer_overlay(buf: &mut Buffer, app: &App, full: Rect, body: Rect, 
 
 // ---------- palet & bantuan ----------
 
-fn overlay_box(buf: &mut Buffer, full: Rect, w: u16, h: u16, y: u16, hits: &mut Hits) -> Rect {
+pub(super) fn overlay_box(buf: &mut Buffer, full: Rect, w: u16, h: u16, y: u16, hits: &mut Hits) -> Rect {
     hits.push(full, Hit::Absorb);
     let w = w.min(full.width.saturating_sub(2));
     let h = h.min(full.height.saturating_sub(y + 1));

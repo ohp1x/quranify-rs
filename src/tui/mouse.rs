@@ -82,6 +82,9 @@ pub enum Ctrl {
     Speed,
     /// Timer tidur berikutnya (T).
     Sleep,
+    Ambient,
+    AmbientPick(usize),
+    AmbientVolume(i32),
     /// Coba lagi setelah galat.
     Retry,
 }

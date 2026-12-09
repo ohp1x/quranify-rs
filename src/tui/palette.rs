@@ -59,6 +59,11 @@ fn cmds(lang: Lang) -> Vec<(&'static str, &'static str, &'static str)> {
             "V",
         ),
         ("sleep", if id { "Timer tidur" } else { "Sleep timer" }, "T"),
+        (
+            "ambient",
+            if id { "Suara latar" } else { "Background sounds" },
+            "B",
+        ),
         ("drawer", if id { "Buka antrean" } else { "Open queue" }, "q"),
         (
             "nowplaying",

@@ -1,6 +1,7 @@
 //! TUI ratatui: desain "Malam Madinah" — enam bagian (Beranda, Reciter, Surah,
 //! Koleksi, Pustaka, Setelan), layar Sedang diputar, laci antrean, dan palet Ctrl+P.
 
+mod ambient;
 pub mod app;
 mod input;
 pub mod layout;

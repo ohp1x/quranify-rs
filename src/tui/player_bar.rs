@@ -30,7 +30,8 @@ use super::layout::{display_width, truncate_ellipsis};
 use super::mouse::{Ctrl, Hit, Hits};
 use super::theme::{self, icon, swatch_style, Icon, Swatch, Theme, Tok};
 use super::ui::{put, tr, track_title};
-use crate::labels::t as lbl;
+use crate::labels::{t as lbl, Lang};
+use crate::player::ambient::Source as AmbientSource;
 use crate::player::engine::PlayState;
 use crate::player::sources::Origin;
 use crate::quranify::catalog;
@@ -519,7 +520,31 @@ fn speed_label(s: f64) -> String {
     format!("{t}×")
 }
 
-/// Chip mode/kecepatan/tidur (hanya yang berfungsi).
+fn ambient_chip(app: &App) -> Option<Btn> {
+    let ambient = app.ambient_source();
+    if ambient.is_none() && app.status.as_ref().and_then(|s| s.backend.as_deref()) != Some("mpv") {
+        return None;
+    }
+    let label = match ambient {
+        Some(AmbientSource::Preset(preset)) => preset.label(app.lang == Lang::Id),
+        _ => app.ambient_title(),
+    };
+    Some(Btn {
+        label: if ambient.is_some() {
+            format!("{label} · {}%", app.ambient_volume())
+        } else {
+            label.into()
+        },
+        kind: if ambient.is_some() {
+            PillKind::Active
+        } else {
+            PillKind::Normal
+        },
+        ctrl: Ctrl::Ambient,
+    })
+}
+
+/// Chip mode, kecepatan, timer tidur, dan suara latar.
 fn chips(app: &App) -> Vec<Btn> {
     let mut v = Vec::new();
     let (mode, active) = match app.repeat_mode() {
@@ -564,6 +589,7 @@ fn chips(app: &App) -> Vec<Btn> {
         },
         ctrl: Ctrl::Sleep,
     });
+    v.extend(ambient_chip(app));
     v
 }
 
@@ -1186,6 +1212,8 @@ fn draw_right(
     let mut show_vol = state != BarState::Loading && rw >= 50;
     let mut ch = if want_chips && rw >= 90 && !matches!(state, BarState::Idle | BarState::Loading) {
         chips(app)
+    } else if app.ambient_source().is_some() {
+        ambient_chip(app).into_iter().collect()
     } else {
         Vec::new()
     };
@@ -1204,7 +1232,9 @@ fn draw_right(
         if n == 0 || inner.right().saturating_sub(n) >= left_limit {
             break;
         }
-        if !ch.is_empty() {
+        if ch.len() > 1 && app.ambient_source().is_some() {
+            ch.remove(ch.len() - 2);
+        } else if !ch.is_empty() {
             ch.pop();
         } else if segs > 0 {
             segs = 0;

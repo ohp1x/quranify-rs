@@ -77,6 +77,7 @@ impl App {
         }
         match self.overlay {
             Overlay::Palette => return self.palette_key(k),
+            Overlay::Ambient => return self.ambient_key(k.code),
             Overlay::ThemePicker => {
                 match k.code {
                     KeyCode::Esc | KeyCode::Char('q') => self.picker_cancel(),
@@ -137,6 +138,10 @@ impl App {
                 } else {
                     self.set_tab(Tab::NowPlaying);
                 }
+                return;
+            }
+            KeyCode::Char('B') => {
+                self.player_cmd(Ctrl::Ambient);
                 return;
             }
             KeyCode::Char('L') => {
@@ -239,6 +244,7 @@ impl App {
     fn submit_input(&mut self, input: Input) {
         match input.target {
             InputTarget::Filter(_) | InputTarget::QariSearch => {}
+            InputTarget::AmbientFile => self.ambient_file(&input.buffer),
             InputTarget::SurahSpec => match parse_surah_spec(&input.buffer) {
                 Ok(v) => {
                     self.surah.marked = v.into_iter().collect();
@@ -359,6 +365,7 @@ impl App {
                 "mute" => self.player_cmd(Ctrl::Mute),
                 "speed" => self.player_cmd(Ctrl::Speed),
                 "sleep" => self.player_cmd(Ctrl::Sleep),
+                "ambient" => self.player_cmd(Ctrl::Ambient),
                 "drawer" => self.overlay = Overlay::Drawer,
                 "nowplaying" => self.set_tab(Tab::NowPlaying),
                 "continue" => self.continue_last(),
@@ -464,6 +471,9 @@ impl App {
             Ctrl::Mute => self.toggle_mute(),
             Ctrl::Speed => self.cycle_speed(),
             Ctrl::Sleep => self.cycle_sleep(),
+            Ctrl::Ambient => self.open_ambient(),
+            Ctrl::AmbientPick(index) => self.pick_ambient(index),
+            Ctrl::AmbientVolume(delta) => self.adjust_ambient_volume(delta),
             Ctrl::Retry => self.retry(),
         }
         self.last_status = Instant::now() - Duration::from_secs(1);
@@ -1008,7 +1018,13 @@ impl App {
 
     /// Klik / gulir / seret tetikus (abaikan jika tetikus mati atau Shift ditekan).
     pub fn on_mouse(&mut self, ev: MouseEvent) {
-        if !self.mouse || ev.modifiers.contains(KeyModifiers::SHIFT) {
+        if !self.mouse
+            || ev.modifiers.contains(KeyModifiers::SHIFT)
+            || self
+                .input
+                .as_ref()
+                .is_some_and(|input| input.target == InputTarget::AmbientFile)
+        {
             return;
         }
         let (x, y) = (ev.column, ev.row);
@@ -1032,6 +1048,13 @@ impl App {
             }
             MouseEventKind::Moved if self.drag_progress => self.seek_at(x),
             MouseEventKind::Up(_) => self.drag_progress = false,
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp if self.overlay == Overlay::Ambient => {
+                self.ambient_key(if ev.kind == MouseEventKind::ScrollDown {
+                    KeyCode::Down
+                } else {
+                    KeyCode::Up
+                });
+            }
             MouseEventKind::ScrollDown => {
                 self.mouse_scroll(x, y, true);
                 self.sync_details();

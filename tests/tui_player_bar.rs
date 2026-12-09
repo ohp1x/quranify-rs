@@ -4,11 +4,12 @@ mod common;
 
 use common::*;
 use quranify::player::engine::{PlayState, PlaybackStatus};
-use quranify::tui::app::App;
+use quranify::tui::app::{App, InputTarget, Overlay};
 use quranify::tui::layout;
 use quranify::tui::mouse::{Ctrl, HitKind};
 use quranify::tui::player_bar::{bar_state, BarState};
 use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::KeyCode;
 
 fn status(state: PlayState, pos: Option<f64>, dur: Option<f64>) -> PlaybackStatus {
     let mut s = PlaybackStatus::idle(70);
@@ -497,4 +498,38 @@ fn no_overflow_and_hits_inside_bar_at_many_widths() {
             }
         }
     }
+}
+
+#[test]
+fn ambient_picker_routes_mouse_and_keys_to_independent_volume() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    load_player(&mut a);
+    playing(&mut a);
+    render(&mut a, 140, 42);
+
+    let (x, y) = find(&a, |k| *k == HitKind::Ctrl(Ctrl::Ambient)).unwrap();
+    a.on_mouse(click(x, y));
+    assert_eq!(a.overlay, Overlay::Ambient);
+    let contents = screen(&mut a, 40, 16);
+    assert!(contents.contains("Hujan") && contents.contains("Sungai"));
+    assert!(contents.contains("Api unggun") && contents.contains("15%"));
+
+    key(&mut a, KeyCode::Right);
+    let contents = screen(&mut a, 40, 16);
+    assert!(contents.contains("20%"));
+    let (x, y) = find(&a, |k| *k == HitKind::Ctrl(Ctrl::AmbientVolume(-5))).unwrap();
+    a.on_mouse(click(x, y));
+    assert!(screen(&mut a, 40, 16).contains("15%"));
+    assert_eq!(a.player.as_ref().unwrap().engine.volume, 70);
+
+    key(&mut a, KeyCode::End);
+    key(&mut a, KeyCode::Enter);
+    assert_eq!(a.input.as_ref().unwrap().target, InputTarget::AmbientFile);
+    key(&mut a, KeyCode::Esc);
+    assert!(a.input.is_none());
+    key(&mut a, KeyCode::Esc);
+    assert_eq!(a.overlay, Overlay::None);
+    key(&mut a, KeyCode::Char('B'));
+    assert_eq!(a.overlay, Overlay::Ambient);
 }

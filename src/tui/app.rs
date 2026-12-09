@@ -109,6 +109,7 @@ pub enum Overlay {
     Help,
     /// Setelan › Tema: pemilih dengan pratinjau langsung.
     ThemePicker,
+    Ambient,
 }
 
 /// Sub-tab seksi Koleksi.
@@ -295,6 +296,7 @@ pub enum InputTarget {
     Filter(BrowseId),
     QariSearch,
     SurahSpec,
+    AmbientFile,
     Setting(usize),
 }
 
@@ -346,6 +348,7 @@ pub struct App {
     pub overlay: Overlay,
     pub palette: PaletteState,
     pub help_scroll: u16,
+    pub(super) ambient_sel: usize,
     pub lang: Lang,
     pub settings: Settings,
     pub overrides: RtlOverrides,
@@ -445,6 +448,7 @@ impl App {
             overlay: Overlay::None,
             palette: PaletteState::default(),
             help_scroll: 0,
+            ambient_sel: 0,
             lang,
             settings,
             overrides,
@@ -1102,6 +1106,7 @@ impl App {
         let Some(ctrl) = self.player.as_mut() else { return };
         let st = ctrl.engine.status();
         let eof = st.state != PlayState::Stopped && ctrl.engine.is_eof();
+        let ambient_error = ctrl.engine.take_ambient_error();
         self.status = Some(st);
         if eof {
             match ctrl.on_eof() {
@@ -1112,6 +1117,9 @@ impl App {
                 Ok(None) => {}
                 Err(e) => self.flash(format!("{e:#}")),
             }
+        }
+        if let Some(error) = ambient_error {
+            self.flash(format!("{} — {error}", self.ambient_title()));
         }
     }
 

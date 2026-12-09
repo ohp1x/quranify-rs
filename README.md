@@ -47,6 +47,18 @@ Biner rilis (Linux x86_64/aarch64, macOS arm64/x86_64, Windows x86_64) dibuat ot
   - macOS: `brew install mpv` · Windows: `winget install mpv` atau `scoop install mpv`
 - Cadangan untuk audio MP3Quran/lokal: `ffplay` (FFmpeg), `mpg123`, atau `vlc` (kontrol terbatas).
 
+**Suara latar (mpv).** Tekan `B`, klik **Suara latar** di bilah pemutar lebar, atau cari **Suara latar** di palet perintah. Pilih Hujan, Sungai, Api unggun, atau berkas audio lokal. Preset dari rekaman asli tersedia offline dan dipilih satu per satu. Volume latar diatur terpisah, mulai dari 15% saat dipilih, dengan ←/→ atau tombol −/+. Pilihan awal **Mati**. Suara latar berulang saat tilawah berjalan, ikut jeda dan bisu, dan berhenti saat antrean selesai. Opsi `--ambient`, `--ambient-file`, dan `--ambient-volume` tersedia untuk `play` dan `play-quranify`.
+
+Sumber preset suara latar:
+
+| Preset | Rekaman | Lisensi |
+| --- | --- | --- |
+| Hujan | [rain ambience](https://freesound.org/people/alex36917/sounds/524605/) oleh alex36917, versi suntingan Porrumentzio dari [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Sungai | [stream2.wav](https://freesound.org/people/gluckose/sounds/333987/) oleh gluckose, dari [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Api unggun | [Fireplace.wav](https://freesound.org/people/inchadney/sounds/132534/) oleh inchadney, dari [AmbientSounds](https://github.com/Muges/ambientsounds) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+Ketiga rekaman dipotong, disambung dengan crossfade dua detik, diseimbangkan levelnya, dan dikodekan sebagai loop Opus stereo berdurasi 56 detik.
+
 Aliran Quranify selalu memakai mpv dengan cache **di memori saja**: `--cache-on-disk=no`, `--stream-record=` kosong, tanpa simpan posisi.
 
 ## Pemakaian
@@ -80,6 +92,8 @@ quranify text --translation id.indonesian --translation en.sahih
 quranify play --reciter alafasy --surah 1
 quranify play --reciter sudais --surah 1,2-5 --local ./quran-data --repeat
 quranify play --reciter alafasy --surah 108 --backend ffplay
+quranify play --reciter alafasy --surah 36 --ambient rain --ambient-volume 15
+quranify play --reciter alafasy --surah 36 --ambient-file ./hujan.ogg
 
 # Aliran Quranify (pribadi)
 quranify play-quranify --reciter yasser --surah 108
@@ -125,6 +139,7 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `+` / `-` | volume |
 | `M` | bisu / suarakan |
 | `V` | kecepatan putar **1.0× → 1.25× → 1.5× → 0.75×** (hanya backend `mpv`) |
+| `B` | pilih suara latar dan atur volumenya (mpv) |
 | `T` | timer tidur: **mati → 15 → 30 → 60 menit** (lalu pemutaran dijeda) |
 | `r` | mode: **Beruntun → Ulang 1 → Mati** |
 | `s` / `S` | acak antrean berikutnya / stop |
