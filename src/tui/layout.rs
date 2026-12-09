@@ -442,7 +442,7 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                         "Home · Reciter · Surah · Collections · Library · Settings",
                     ),
                 ),
-                ("n", l("Sedang diputar (bacaan)", "Now playing (reading)")),
+                ("n", l("Sedang diputar", "Now playing")),
                 ("q", l("Laci antrean", "Queue drawer")),
                 (
                     "Ctrl+P",
@@ -523,7 +523,17 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                         "Filter group / country / riwayah",
                     ),
                 ),
-                ("t", l("Baca surah", "Read surah")),
+                (
+                    "t",
+                    l(
+                        "Baca surah (teks saja; Beranda: kartu Baca)",
+                        "Read surah (text only; Home: Read card)",
+                    ),
+                ),
+                (
+                    "d",
+                    l("Beranda: Dengarkan (pilih qari)", "Home: Listen (choose reciter)"),
+                ),
                 (
                     "d e",
                     l(

@@ -15,17 +15,32 @@ Versi **Rust** dari `quranify`: satu berkas biner `quranify` berisi TUI (ratatui
 
 ## Instalasi
 
-### Dari Git (repo privat → butuh akses)
+### Biner siap pakai (GitHub Releases)
 
-Repo ini privat, jadi `cargo` perlu kredensial GitHub (mis. `gh auth login` + `gh auth setup-git`, atau SSH):
+Unduh arsip untuk platform Anda dari halaman **[Releases](https://github.com/ohp1x/quranify-rs/releases)**. Saat ini tersedia **[v0.1.0-rc.1](https://github.com/ohp1x/quranify-rs/releases/tag/v0.1.0-rc.1)** (kandidat rilis / prerilis).
+
+| Platform | Arsip |
+| --- | --- |
+| Linux x86_64 | `quranify-<versi>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux aarch64 | `quranify-<versi>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `quranify-<versi>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `quranify-<versi>-x86_64-apple-darwin.tar.gz` |
+| Windows x86_64 | `quranify-<versi>-x86_64-pc-windows-msvc.zip` |
 
 ```bash
-cargo install --git https://github.com/ohp1x/quranify-rs
-# atau lewat SSH
-cargo install --git ssh://git@github.com/ohp1x/quranify-rs.git
+# Linux / macOS: ekstrak lalu jalankan
+tar -xzf quranify-v0.1.0-rc.1-x86_64-unknown-linux-gnu.tar.gz
+./quranify-v0.1.0-rc.1-x86_64-unknown-linux-gnu/quranify
 ```
 
-Jika memakai HTTPS dengan helper kredensial git, aktifkan `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
+Setiap arsip berisi biner, `README.md`, `CHANGELOG.md`, dan lisensi.
+
+### Dari Git
+
+```bash
+cargo install --git https://github.com/ohp1x/quranify-rs              # main terbaru
+cargo install --git https://github.com/ohp1x/quranify-rs --tag v0.1.0-rc.1
+```
 
 ### Build dari sumber
 
@@ -37,8 +52,6 @@ cd quranify-rs
 cargo build --release
 ./target/release/quranify --help
 ```
-
-Biner rilis (Linux x86_64/aarch64, macOS arm64/x86_64, Windows x86_64) dibuat otomatis saat tag `v*` di-push (lihat *Releases*).
 
 ### Persyaratan pemutar
 
@@ -105,17 +118,13 @@ Unduhan bisa dilanjutkan: berkas ditulis ke `NNN.mp3.part`, diverifikasi dengan 
 
 Kode keluar: `0` sukses, `1` gagal, `2` argumen salah, `3` konten perlu login/premium Quranify.
 
-Opsi global: `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--no-media-controls` (atau `QURANIFY_MEDIA_CONTROLS=0`), `--version`.
+Opsi global: `--theme <nama|path>` (atau `QURANIFY_THEME`, lihat [Tema](#tema)), `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--no-media-controls` (atau `QURANIFY_MEDIA_CONTROLS=0`), `--version`.
 
 Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan versi Python); favorit & riwayat di `library.json` (metadata saja, tanpa URL/audio); cache di `~/.cache/quranify-dl/`.
 
 ## TUI
 
-Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (bacaan ayat), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
-
-Dari **Beranda**, tekan `t` untuk membaca surah yang dipilih (awalnya Al-Fatihah), atau `d` untuk memilih qari. Kedua kartu juga bisa diklik. Dalam detail Surah, panel **Qari pilihan** menampilkan nama yang akan diputar atau ditambahkan ke antrean.
-
-![Pilihan qari dalam detail Surah](docs/screenshots/surah-listen.png)
+Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (`n`, teks surah yang diputar dengan ayat aktif diikuti) dan layar **Baca** terpisah (`t`, hanya membaca teks), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
 
 Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
 
@@ -161,10 +170,27 @@ Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang s
 | `m` | ganti riwayat (moshaf) di halaman reciter |
 | `/` | filter daftar ini (`Esc` menghapus filter) |
 | chip `Semua` `Grup` `Negara` `Riwayat` (`g` `o` `w`) | filter reciter |
-| `t` | baca surah (teks Arab + terjemahan) |
+| `t` | baca surah (teks Arab + terjemahan) di layar **Baca**, tanpa memutar |
 | `Esc` / `Backspace` | kembali |
 
-Di detail **Surah**, pilih nama qari lalu gunakan **Putar** (`Enter` / `p`) untuk mendengarkan satu rekaman atau **+ Antrean** (`a`) untuk menyimpannya di antrean. `P` memutar surah dengan semua qari. **Baca** (`t`) membuka teks. Memilih ayat dalam mode Baca hanya mengubah posisi bacaan. `Esc` mengembalikan pilihan qari.
+### Membaca vs mendengarkan surah
+
+Dua hal dipisahkan: **membaca** teks surah dan **mendengarkan** tilawah.
+
+- **Beranda** menampilkan dua kartu di atas: **Baca** (`t`) membuka teks surah yang dipilih (awalnya Al-Fatihah) di layar **Baca**, dan **Dengarkan** (`d`) membuka detail surah itu di bagian Surah untuk memilih qari. Kedua kartu bisa diklik. Di bawahnya ada kartu *Reciter teratas*, *Grup*, dan pintasan ke daftar Reciter/Surah.
+
+![Beranda dengan kartu Baca dan Dengarkan](docs/screenshots/home.png)
+
+- **Detail Surah** punya chip **Dengarkan** (aktif) dan **Baca t**. Pilih nama qari di daftar **Pilih qari**; panel **Qari pilihan** di samping menampilkan qari yang akan diputar beserta tombol **▶ Putar** dan **+ Antrean**, serta cuplikan ayat 1 dengan terjemahannya. Di layar sempit panel ini berada di atas daftar.
+  - **▶ Putar** (`Enter` / `p`) — dengarkan surah dengan qari terpilih.
+  - **+ Antrean** (`a`) — tambahkan ke antrean.
+  - `P` — putar surah dengan semua qari.
+  - **Baca** (`t` atau klik chip) — buka teks surah di layar **Baca**. Membaca tidak memulai, mengganti, atau menghentikan pemutaran; `Esc` kembali ke detail Surah.
+
+![Pilihan qari dalam detail Surah](docs/screenshots/surah-listen.png)
+![Detail Surah di layar sempit](docs/screenshots/narrow-surah-listen.png)
+
+- **Layar Baca** memakai tampilan teks yang sama dengan Sedang diputar (chip `عربي` `ID` `EN`, `j`/`k` gulir, `[` `]` ayat, `{` `}` surah lain), tetapi tanpa chip `≈ Ikuti` dan tanpa sorotan ayat yang diputar — memilih ayat hanya mengubah posisi bacaan. `n` tetap membuka **Sedang diputar**, yang mengikuti trek aktif.
 
 [Prototipe interaktif Al-Fatihah](docs/prototypes/surah.html)
 
