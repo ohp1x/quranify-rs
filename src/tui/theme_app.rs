@@ -1,16 +1,16 @@
-//! Perekat App ↔ sistem tema: Ctrl+T, pemilih Setelan › Tema (pratinjau
-//! langsung), perintah palet, dan penyimpanan ke `settings.json`.
+//! Glue between App and the theme system: Ctrl+T, the Settings › Theme picker (live
+//! preview), palette commands, and saving to `settings.json`.
 
 use super::app::{App, Overlay};
 use super::theme::{self, Theme};
 use super::theme_file::{Catalog, Resolved, Source};
 use crate::labels::Lang;
 
-/// Keadaan pemilih tema yang sedang terbuka.
+/// State of the open theme picker.
 #[derive(Debug, Clone)]
 pub struct ThemePick {
     pub sel: usize,
-    /// Tema sebelum pemilih dibuka (Esc mengembalikannya).
+    /// Theme before the picker opened (Esc restores it).
     pub original: Theme,
 }
 
@@ -19,35 +19,43 @@ impl App {
         self.lang == Lang::Id
     }
 
-    /// Pasang tema aktif (tanpa menyimpan).
+    /// Install the active theme (without saving).
     pub fn use_theme(&mut self, t: Theme) {
         self.theme_id = t.id.clone();
         theme::set_current(t);
     }
 
-    /// Pasang hasil resolusi saat start; tampilkan peringatan pertama.
+    /// Install the startup resolution result; show the first warning.
     pub fn apply_resolved(&mut self, r: Resolved) {
         self.theme_source = r.source;
         self.use_theme(r.theme);
         if let Some(w) = r.warnings.first() {
             let more = r.warnings.len() - 1;
             self.flash(if more > 0 {
-                format!("{w} (+{more} peringatan · quranify themes)")
+                if self.id_lang() {
+                    format!("{w} (+{more} peringatan · quranify themes)")
+                } else {
+                    format!("{w} (+{more} warnings · quranify themes)")
+                }
             } else {
                 w.clone()
             });
         }
     }
 
-    /// Simpan pilihan tema ke `settings.json` (tanpa memuat ulang layar).
+    /// Save the theme choice to `settings.json` (without reloading the screen).
     fn persist_theme(&mut self, id: &str) {
         self.settings.theme = id.to_string();
-        // Pilihan manual menang: matikan "ikuti terminal" agar tidak ditimpa saat start.
+        // A manual choice wins: turn off "follow terminal" so startup does not override it.
         let auto_off = std::mem::replace(&mut self.settings.theme_auto, false);
         let path = self.library_path.with_file_name("settings.json");
         let id_lang = self.id_lang();
         if let Err(e) = self.settings.save_to(&path) {
-            self.flash(format!("Gagal menyimpan tema: {e}"));
+            self.flash(if id_lang {
+                format!("Gagal menyimpan tema: {e}")
+            } else {
+                format!("Failed to save the theme: {e}")
+            });
             return;
         }
         let t = theme::current();
@@ -81,7 +89,7 @@ impl App {
         self.flash(msg);
     }
 
-    /// Ctrl+T: tema berikutnya (`step` = 1) atau sebelumnya (−1), langsung disimpan.
+    /// Ctrl+T: next (`step` = 1) or previous (−1) theme, saved immediately.
     pub fn cycle_theme(&mut self, step: i32) {
         let next = self.themes.step(&self.theme_id, step).clone();
         let id = next.id.clone();
@@ -89,10 +97,14 @@ impl App {
         self.persist_theme(&id);
     }
 
-    /// Pakai + simpan tema menurut id (palet, klik dua kali di pemilih).
+    /// Apply + save a theme by id (palette, double-click in the picker).
     pub fn choose_theme(&mut self, id: &str) -> bool {
         let Some(t) = self.themes.find(id).cloned() else {
-            self.flash(format!("Tema \"{id}\" tidak ditemukan"));
+            self.flash(if self.id_lang() {
+                format!("Tema \"{id}\" tidak ditemukan")
+            } else {
+                format!("Theme \"{id}\" not found")
+            });
             return false;
         };
         let id = t.id.clone();
@@ -110,7 +122,7 @@ impl App {
         self.overlay = Overlay::ThemePicker;
     }
 
-    /// Pindah pilihan di pemilih = pratinjau langsung (belum disimpan).
+    /// Moving the picker selection = live preview (not saved yet).
     pub fn picker_move(&mut self, d: i32) {
         let n = self.themes.themes.len() as i32;
         let Some(p) = self.theme_pick.as_mut() else { return };
@@ -135,7 +147,7 @@ impl App {
         }
     }
 
-    /// Enter: simpan tema yang dipratinjau.
+    /// Enter: save the previewed theme.
     pub fn picker_confirm(&mut self) {
         let Some(p) = self.theme_pick.take() else { return };
         self.overlay = Overlay::None;
@@ -146,7 +158,7 @@ impl App {
         }
     }
 
-    /// Esc / klik di luar: kembalikan tema semula.
+    /// Esc / click outside: restore the original theme.
     pub fn picker_cancel(&mut self) {
         let Some(p) = self.theme_pick.take() else {
             self.overlay = Overlay::None;
@@ -156,7 +168,7 @@ impl App {
         self.use_theme(p.original);
     }
 
-    /// Baca ulang `themes/*.toml`.
+    /// Reload `themes/*.toml`.
     pub fn reload_themes(&mut self) {
         self.themes = Catalog::load(&self.themes_dir());
         let n = self.themes.themes.iter().filter(|t| t.is_custom()).count();
@@ -171,7 +183,7 @@ impl App {
         });
     }
 
-    /// Folder tema kustom (bersebelahan dengan `settings.json`).
+    /// Custom theme folder (next to `settings.json`).
     pub fn themes_dir(&self) -> std::path::PathBuf {
         self.library_path.with_file_name("themes")
     }

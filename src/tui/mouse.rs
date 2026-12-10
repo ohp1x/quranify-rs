@@ -1,14 +1,14 @@
-//! Peta klik TUI: daerah yang digambar tiap bingkai, plus uji hit.
+//! TUI click map: regions drawn each frame, plus hit testing.
 //!
-//! Daerah dicatat saat merender (urutan belakang → depan); [`Hits::at`]
-//! mengembalikan daerah teratas di bawah penunjuk, sehingga lapisan
-//! (laci antrean, palet, bantuan) otomatis menutupi isi di bawahnya.
+//! Regions are recorded while rendering (back → front order); [`Hits::at`]
+//! returns the topmost region under the pointer, so layers
+//! (queue drawer, palette, help) automatically cover the content below.
 
 use ratatui::layout::Rect;
 
 use std::collections::HashMap;
 
-/// Daftar yang bisa diklik/digulir.
+/// Clickable/scrollable lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListId {
     Home,
@@ -31,11 +31,11 @@ pub enum ListId {
     Reading,
     Drawer,
     Palette,
-    /// Daftar tema di pemilih Setelan › Tema.
+    /// Theme list in the Settings › Theme picker.
     Themes,
 }
 
-/// Tombol aksi di header/panel.
+/// Action buttons in headers/panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     ReadSurah,
@@ -58,12 +58,12 @@ pub enum Act {
     ModeRepeatOne,
     ModeOff,
     ClearQueue,
-    /// "Lihat semua ›" di beranda: indeks seksi beranda.
+    /// "See all ›" on Home: Home section index.
     SeeAll(usize),
     Search,
 }
 
-/// Tombol kontrol pemutar.
+/// Player control buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ctrl {
     Prev,
@@ -76,34 +76,34 @@ pub enum Ctrl {
     VolUp,
     Queue,
     Open,
-    /// Bisu/suarakan (M).
+    /// Mute/unmute (M).
     Mute,
-    /// Kecepatan putar berikutnya (V, hanya mpv).
+    /// Next playback speed (V, mpv only).
     Speed,
-    /// Timer tidur berikutnya (T).
+    /// Next sleep timer (T).
     Sleep,
     Ambient,
     AmbientPick(usize),
     AmbientVolume(i32),
-    /// Coba lagi setelah galat.
+    /// Retry after an error.
     Retry,
 }
 
-/// Daerah mentah yang dicatat saat merender.
+/// Raw region recorded while rendering.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Hit {
     Brand,
-    /// Seksi utama (0..6).
+    /// Main section (0..6).
     Section(usize),
     NowPlaying,
     Palette,
     Lang,
     SubTab(usize),
-    /// Chip filter reciter: 0 semua, 1 grup, 2 negara, 3 riwayat.
+    /// Reciter filter chip: 0 all, 1 group, 2 country, 3 riwayah.
     Filter(usize),
     Riwayat(usize),
     Action(Act),
-    /// Tabel; baris dihitung dari offset/judul/bingkai/tinggi baris.
+    /// Table; rows are computed from offset/header/border/row height.
     Table {
         list: ListId,
         offset: usize,
@@ -111,30 +111,30 @@ pub enum Hit {
         border: bool,
         row_h: u16,
         rows: usize,
-        /// Indeks baris judul seksi (tidak bisa dibuka).
+        /// Section heading row indices (cannot be opened).
         skip: Vec<usize>,
     },
-    /// Satu baris/kartu langsung.
+    /// One row/card directly.
     Row {
         list: ListId,
         index: usize,
     },
-    /// Daerah gulir tanpa baris (panel teks, dll.).
+    /// Scroll region without rows (text panes, etc.).
     Area(ListId),
     Ctrl(Ctrl),
     Progress,
-    /// Segmen volume: `max` segmen sepanjang rect.
+    /// Volume segments: `max` segments along the rect.
     Volume {
         max: u16,
     },
     QueueRemove(usize),
     QueueUp(usize),
     QueueDown(usize),
-    /// Menyerap klik di luar isi lapisan (menutup lapisan).
+    /// Absorbs clicks outside a layer's content (closes the layer).
     Absorb,
 }
 
-/// Sasaran klik setelah koordinat diubah menjadi aksi.
+/// Click target after coordinates are turned into an action.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HitKind {
     Brand,
@@ -152,11 +152,11 @@ pub enum HitKind {
     },
     Area(ListId),
     Ctrl(Ctrl),
-    /// `ratio` 0.0–1.0 di sepanjang bilah.
+    /// `ratio` 0.0–1.0 along the bar.
     Progress {
         ratio: f64,
     },
-    /// Tingkat 0..=max.
+    /// Level 0..=max.
     Volume {
         level: u16,
         max: u16,
@@ -176,33 +176,33 @@ pub struct Region {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hits {
     pub regions: Vec<Region>,
-    /// Posisi gulir (viewport) per daftar. Bertahan antarbingkai: `ui::draw`
-    /// membawanya ke `Hits` baru, roda tetikus mengubahnya, seleksi tidak.
+    /// Scroll position (viewport) per list. Survives between frames: `ui::draw`
+    /// carries it into the new `Hits`, the mouse wheel changes it, the selection does not.
     pub views: HashMap<ListId, View>,
 }
 
-/// Viewport satu daftar: baris teratas yang tampak, terpisah dari seleksi.
+/// Viewport of one list: the top visible row, separate from the selection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct View {
     pub offset: usize,
-    /// Seleksi/panjang/tinggi saat bingkai terakhir; bila berubah (tombol,
-    /// klik, filter, ukuran) viewport digeser seperlunya agar seleksi tampak.
+    /// Selection/length/height at the last frame; when they change (keys,
+    /// clicks, filters, size) the viewport shifts only as needed to keep the selection visible.
     sel: Option<usize>,
     len: usize,
     visible: usize,
 }
 
-/// Baris yang ditempati butir terpilih pada halaman virtual.
+/// Rows occupied by the selected item on a virtual page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub top: usize,
     /// Eksklusif.
     pub bottom: usize,
-    /// Baris judul seksi butir ini (ikut ditampilkan saat menggulir ke atas bila muat).
+    /// Section heading row of this item (also shown when scrolling up if it fits).
     pub head: Option<usize>,
 }
 
-/// Baris per takik roda tetikus.
+/// Rows per mouse-wheel notch.
 pub const WHEEL_ROWS: isize = 3;
 
 impl Hits {
@@ -210,7 +210,7 @@ impl Hits {
         Self::default()
     }
 
-    /// `Hits` baru untuk bingkai berikutnya; posisi gulir dibawa.
+    /// New `Hits` for the next frame; scroll positions are carried over.
     pub fn next_frame(&mut self) -> Self {
         Self {
             regions: Vec::new(),
@@ -218,12 +218,12 @@ impl Hits {
         }
     }
 
-    /// Offset viewport `list` untuk bingkai ini (`len` baris, `visible` tampak).
+    /// Viewport offset of `list` for this frame (`len` rows, `visible` shown).
     ///
-    /// Viewport disimpan per daftar. Hanya bila seleksi, panjang, atau tinggi
-    /// berubah sejak bingkai lalu, ia digeser **seperlunya** agar seleksi tampak
-    /// (bukan dipaku ke baris bawah). Gulir roda tidak mengubah seleksi, jadi
-    /// viewport hasil roda dipertahankan.
+    /// The viewport is stored per list. Only when the selection, length, or height
+    /// changed since the last frame is it shifted **as needed** to keep the selection visible
+    /// (not pinned to the bottom row). Wheel scrolling does not change the selection, so
+    /// a wheel-scrolled viewport is kept.
     pub fn view_offset(&mut self, list: ListId, sel: usize, len: usize, visible: usize) -> usize {
         let span = (sel < len).then_some(Span {
             top: sel,
@@ -233,8 +233,8 @@ impl Hits {
         self.view_offset_span(list, sel, span, len, visible)
     }
 
-    /// Seperti [`Hits::view_offset`], untuk halaman berbaris virtual (Beranda):
-    /// `span` = baris yang ditempati butir terpilih `sel`, `len` = tinggi halaman.
+    /// Like [`Hits::view_offset`], for pages with virtual rows (Home):
+    /// `span` = rows occupied by the selected item `sel`, `len` = page height.
     pub fn view_offset_span(
         &mut self,
         list: ListId,
@@ -251,7 +251,7 @@ impl Hits {
         {
             if sp.top < off {
                 off = sp.top;
-                // ke atas: sertakan judul seksi bila muat bersama butirnya
+                // scrolling up: include the section heading if it fits along with the item
                 if let Some(h) = sp.head.filter(|h| *h <= sp.top && sp.bottom - h <= visible) {
                     off = h;
                 }
@@ -269,8 +269,8 @@ impl Hits {
         off
     }
 
-    /// Gulir viewport `list` sebanyak `delta` baris (dibatasi). `false` bila
-    /// daftar belum pernah digambar atau tidak bergerak.
+    /// Scroll the viewport of `list` by `delta` rows (clamped). `false` if
+    /// the list has never been drawn or did not move.
     pub fn scroll_view(&mut self, list: ListId, delta: isize) -> bool {
         let Some(v) = self.views.get_mut(&list) else {
             return false;
@@ -282,14 +282,14 @@ impl Hits {
         moved
     }
 
-    /// Viewport terakhir `list` (untuk tes/diagnosa).
+    /// Last viewport of `list` (for tests/diagnostics).
     pub fn view(&self, list: ListId) -> Option<View> {
         self.views.get(&list).copied()
     }
 
-    /// Daftar di bawah `(x, y)` untuk roda tetikus: daerah daftar teratas di
-    /// titik itu. Tombol di dalam baris (mis. hapus antrean) dilewati; lapisan
-    /// penyerap (`Absorb`, di luar overlay) menghentikan pencarian.
+    /// The list under `(x, y)` for the mouse wheel: the topmost list region at
+    /// that point. Buttons inside rows (e.g. queue remove) are skipped; absorbing
+    /// layers (`Absorb`, outside an overlay) stop the search.
     pub fn list_at(&self, x: u16, y: u16) -> Option<ListId> {
         for r in self.regions.iter().rev() {
             if !contains(r.rect, x, y) {
@@ -314,17 +314,17 @@ impl Hits {
         }
     }
 
-    /// Daerah paling atas di `(x, y)`, atau `None`.
+    /// Topmost region at `(x, y)`, or `None`.
     pub fn at(&self, x: u16, y: u16) -> Option<HitKind> {
         self.regions.iter().rev().find_map(|r| kind_at(r, x, y))
     }
 
-    /// Rect pertama (teratas) untuk sasaran ini.
+    /// First (topmost) rect for this target.
     pub fn rect_of(&self, hit: &Hit) -> Option<Rect> {
         self.regions.iter().rev().find(|r| &r.hit == hit).map(|r| r.rect)
     }
 
-    /// Rect baris/kartu `Row{list,index}`, atau baris yang terlihat di tabel `list`.
+    /// Rect of row/card `Row{list,index}`, or a visible row in table `list`.
     pub fn row_rect(&self, list: ListId, index: usize) -> Option<Rect> {
         if let Some(r) = self.rect_of(&Hit::Row { list, index }) {
             return Some(r);
@@ -380,8 +380,8 @@ fn progress_ratio(rect: Rect, x: u16) -> f64 {
     (dx / (rect.width.saturating_sub(1) as f64)).clamp(0.0, 1.0)
 }
 
-/// Baris data pada tabel: bingkai opsional 1 sel, `header_rows` baris judul,
-/// tiap baris `row_h` sel tinggi.
+/// Data rows in a table: an optional 1-cell border, `header_rows` header rows,
+/// each row `row_h` cells tall.
 pub fn table_row_index(
     area: Rect,
     offset: usize,
@@ -476,19 +476,19 @@ mod tests {
         let mut h = Hits::new();
         h.push(r(0, 0, 10, 1), Hit::Section(0));
         h.push(r(10, 0, 10, 1), Hit::Section(1));
-        h.push(r(8, 0, 6, 1), Hit::Palette); // menimpa sebagian tab
+        h.push(r(8, 0, 6, 1), Hit::Palette); // overlaps part of a tab
         assert_eq!(h.at(3, 0), Some(HitKind::Section(0)));
         assert_eq!(h.at(12, 0), Some(HitKind::Palette));
         assert_eq!(h.at(16, 0), Some(HitKind::Section(1)));
         assert_eq!(h.at(0, 2), None);
-        // lapisan penyerap menutup semua di bawahnya
+        // an absorbing layer covers everything below it
         h.push(r(0, 0, 40, 10), Hit::Absorb);
         assert_eq!(h.at(3, 0), Some(HitKind::Absorb));
     }
 
     #[test]
     fn table_row_accounts_for_border_header_offset_and_height() {
-        // berbingkai: area y=5..15, bingkai 5, judul 6, data mulai 7
+        // bordered: area y=5..15, border 5, header 6, data starts at 7
         let area = r(0, 5, 40, 10);
         assert_eq!(table_row_index(area, 3, 1, true, 1, 20, 6), None);
         assert_eq!(table_row_index(area, 3, 1, true, 1, 20, 5), None);
@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(table_row_index(area, 3, 1, true, 1, 20, 13), Some(9));
         assert_eq!(table_row_index(area, 3, 1, true, 1, 20, 14), None);
         assert_eq!(table_row_index(area, 3, 1, true, 1, 5, 9), None);
-        // tanpa bingkai, baris 2 sel
+        // borderless, 2-cell rows
         assert_eq!(table_row_index(area, 0, 0, false, 2, 20, 5), Some(0));
         assert_eq!(table_row_index(area, 0, 0, false, 2, 20, 6), Some(0));
         assert_eq!(table_row_index(area, 0, 0, false, 2, 20, 7), Some(1));
@@ -521,7 +521,7 @@ mod tests {
                 index: 3
             })
         );
-        assert_eq!(h.at(2, 7), Some(HitKind::Area(ListId::Qari))); // judul seksi
+        assert_eq!(h.at(2, 7), Some(HitKind::Area(ListId::Qari))); // section heading
         assert_eq!(h.at(2, 5), Some(HitKind::Area(ListId::Qari)));
     }
 
@@ -542,32 +542,32 @@ mod tests {
     fn view_offset_is_sticky_and_wheel_moves_it() {
         let mut h = Hits::new();
         let l = ListId::SurList;
-        // awal: seleksi di atas
+        // start: selection at the top
         assert_eq!(h.view_offset(l, 0, 114, 30), 0);
-        // End: geser seperlunya → seleksi di baris bawah
+        // End: shift as needed → selection on the bottom row
         assert_eq!(h.view_offset(l, 113, 114, 30), 84);
-        // panah ke atas di dalam layar: viewport tetap
+        // arrow up within the screen: viewport stays
         assert_eq!(h.view_offset(l, 100, 114, 30), 84);
-        // roda: viewport bergerak, seleksi tetap; bingkai berikut mempertahankannya
+        // wheel: the viewport moves, the selection stays; the next frame keeps it
         assert!(h.scroll_view(l, -3));
         assert_eq!(h.view_offset(l, 100, 114, 30), 81);
         assert!(h.scroll_view(l, -WHEEL_ROWS * 40));
         assert_eq!(
             h.view_offset(l, 100, 114, 30),
             0,
-            "dibatasi di puncak; seleksi boleh di luar layar"
+            "clamped at the top; the selection may be off screen"
         );
-        assert!(!h.scroll_view(l, -3), "sudah di puncak");
-        // tombol lagi: viewport kembali ke seleksi
+        assert!(!h.scroll_view(l, -3), "already at the top");
+        // a key again: the viewport returns to the selection
         assert_eq!(h.view_offset(l, 99, 114, 30), 70);
-        // dibatasi di dasar
+        // clamped at the bottom
         h.scroll_view(l, 1000);
         assert_eq!(h.view_offset(l, 99, 114, 30), 84);
-        // filter memendekkan daftar: offset dibatasi
+        // a filter shortens the list: the offset is clamped
         assert_eq!(h.view_offset(l, 0, 10, 30), 0);
-        // per daftar; daftar yang belum digambar tidak bisa digulir
+        // per list; lists that were never drawn cannot be scrolled
         assert!(!h.scroll_view(ListId::Qari, 3));
-        // dibawa ke bingkai berikutnya
+        // carried over to the next frame
         h.scroll_view(l, 0);
         let mut n = h.next_frame();
         assert!(n.regions.is_empty());
@@ -582,10 +582,10 @@ mod tests {
         h.push(Rect::new(30, 2, 3, 1), Hit::QueueRemove(0));
         h.push(Rect::new(0, 20, 40, 2), Hit::Ctrl(Ctrl::Next));
         assert_eq!(h.list_at(31, 2), Some(ListId::PlayQueue));
-        assert_eq!(h.list_at(5, 20), None, "bilah pemutar");
+        assert_eq!(h.list_at(5, 20), None, "player bar");
         h.push(Rect::new(0, 0, 40, 22), Hit::Absorb);
         h.push(Rect::new(10, 5, 20, 10), Hit::Area(ListId::Palette));
         assert_eq!(h.list_at(12, 6), Some(ListId::Palette));
-        assert_eq!(h.list_at(2, 2), None, "di luar overlay");
+        assert_eq!(h.list_at(2, 2), None, "outside the overlay");
     }
 }

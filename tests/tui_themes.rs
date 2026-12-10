@@ -1,7 +1,7 @@
-//! Sistem tema: Ctrl+T (siklus + simpan), pemilih Setelan › Tema (pratinjau,
-//! Esc batal, Enter simpan), palet, dan render semua tema di semua profil warna.
-//! Berkas terpisah = proses terpisah, karena tema aktif adalah status global;
-//! satu #[test] agar urutan langkah deterministik.
+//! Theme system: Ctrl+T (cycle + save), the Settings › Theme picker (preview,
+//! Esc cancels, Enter saves), the palette, and rendering every theme in every color profile.
+//! A separate file = a separate process, because the active theme is global state;
+//! one #[test] so the order of steps is deterministic.
 
 mod common;
 
@@ -14,12 +14,12 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
 
 const IDS: [&str; 6] = [
-    "malam-madinah",
-    "fajar",
-    "arang",
+    "madinah-night",
+    "dawn",
+    "charcoal",
     "mushaf",
-    "kontras",
-    "laut-malam",
+    "high-contrast",
+    "night-sea",
 ];
 
 fn saved(dir: &std::path::Path) -> Settings {
@@ -35,93 +35,92 @@ fn bg_at(a: &mut quranify::tui::app::App) -> Color {
 fn themes_cycle_persist_picker_and_render() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app(dir.path());
-    assert_eq!(a.theme_id, "malam-madinah", "App::new tidak mengubah tema global");
+    assert_eq!(
+        a.theme_id, "madinah-night",
+        "App::new does not change the global theme"
+    );
     assert_eq!(a.themes.themes.len(), 6);
 
-    // --- Ctrl+T: siklus semua tema, tiap langkah tersimpan ---
+    // --- Ctrl+T: cycle through every theme, each step is saved ---
     let mm_bg = bg_at(&mut a);
     for want in IDS.iter().skip(1).chain(IDS.iter().take(1)) {
         ctrl(&mut a, 't');
         assert_eq!(a.theme_id, *want);
         assert_eq!(theme::current().id, *want);
-        assert_eq!(saved(dir.path()).theme, *want, "langsung disimpan");
+        assert_eq!(saved(dir.path()).theme, *want, "saved immediately");
         let s = screen(&mut a, 120, 32);
-        assert!(s.contains("Tema:"), "flash tema: {s}");
+        assert!(s.contains("Theme:"), "theme flash: {s}");
     }
     ctrl(&mut a, 't');
-    assert_eq!(a.theme_id, "fajar");
-    assert_ne!(bg_at(&mut a), mm_bg, "warna benar-benar berubah");
-    // Ctrl+Shift+T mundur
+    assert_eq!(a.theme_id, "dawn");
+    assert_ne!(bg_at(&mut a), mm_bg, "colors really change");
+    // Ctrl+Shift+T goes back
     a.on_key(KeyEvent::new(
         KeyCode::Char('T'),
         KeyModifiers::CONTROL | KeyModifiers::SHIFT,
     ));
-    assert_eq!(a.theme_id, "malam-madinah");
+    assert_eq!(a.theme_id, "madinah-night");
 
-    // --- `t` biasa tetap milik layar Baca ---
+    // --- plain `t` still belongs to the Read screen ---
     load_player(&mut a);
     a.set_tab(Tab::NowPlaying);
     let before = (a.text.show_arabic, a.text.show_id, a.text.show_en);
     key(&mut a, KeyCode::Char('t'));
     assert_ne!((a.text.show_arabic, a.text.show_id, a.text.show_en), before);
-    assert_eq!(a.theme_id, "malam-madinah", "`t` tidak mengganti tema");
+    assert_eq!(a.theme_id, "madinah-night", "`t` does not change the theme");
     let shown = (a.text.show_arabic, a.text.show_id, a.text.show_en);
     ctrl(&mut a, 't');
-    assert_eq!(a.theme_id, "fajar");
+    assert_eq!(a.theme_id, "dawn");
     assert_eq!(
         (a.text.show_arabic, a.text.show_id, a.text.show_en),
         shown,
-        "Ctrl+T ditangkap lebih dulu"
+        "Ctrl+T is handled first"
     );
     ctrl(&mut a, 't');
     ctrl(&mut a, 't');
     ctrl(&mut a, 't');
     ctrl(&mut a, 't');
     ctrl(&mut a, 't');
-    assert_eq!(a.theme_id, "malam-madinah");
+    assert_eq!(a.theme_id, "madinah-night");
 
-    // --- Setelan › Tema: pratinjau langsung, Esc mengembalikan ---
+    // --- Settings › Theme: live preview, Esc restores ---
     a.set_tab(Tab::Settings);
     a.settings_sel = SETTING_KEYS.iter().position(|k| *k == "theme").unwrap();
     let s = screen(&mut a, 140, 42);
-    assert!(s.contains("Tema") && s.contains("Malam Madinah"), "{s}");
+    assert!(s.contains("Theme") && s.contains("Madinah Night"), "{s}");
     key(&mut a, KeyCode::Enter);
     assert_eq!(a.overlay, Overlay::ThemePicker);
     let (buf, _) = render(&mut a, 120, 32);
-    assert_no_overflow(&buf, 120, 32, "pemilih tema");
+    assert_no_overflow(&buf, 120, 32, "theme picker");
     let s = screen(&mut a, 120, 32);
     for name in [
-        "Malam Madinah",
-        "Fajar",
-        "Arang",
+        "Madinah Night",
+        "Dawn",
+        "Charcoal",
         "Mushaf",
-        "Kontras Tinggi",
-        "Laut Malam",
+        "High Contrast",
+        "Night Sea",
     ] {
         assert!(s.contains(name), "{name}: {s}");
     }
     key(&mut a, KeyCode::Down);
     key(&mut a, KeyCode::Down);
-    assert_eq!(theme::current().id, "arang", "pratinjau langsung");
-    assert_eq!(
-        saved(dir.path()).theme,
-        "malam-madinah",
-        "pratinjau tidak disimpan"
-    );
+    assert_eq!(theme::current().id, "charcoal", "live preview");
+    assert_eq!(saved(dir.path()).theme, "madinah-night", "preview is not saved");
     key(&mut a, KeyCode::Esc);
     assert_eq!(a.overlay, Overlay::None);
-    assert_eq!(theme::current().id, "malam-madinah", "Esc mengembalikan");
+    assert_eq!(theme::current().id, "madinah-night", "Esc restores");
 
-    // Enter menyimpan
+    // Enter saves
     key(&mut a, KeyCode::Enter);
     assert_eq!(a.overlay, Overlay::ThemePicker);
     key(&mut a, KeyCode::Up);
-    assert_eq!(theme::current().id, "laut-malam");
+    assert_eq!(theme::current().id, "night-sea");
     key(&mut a, KeyCode::Enter);
     assert_eq!(a.overlay, Overlay::None);
-    assert_eq!(saved(dir.path()).theme, "laut-malam");
+    assert_eq!(saved(dir.path()).theme, "night-sea");
 
-    // klik di luar = batal; klik baris = pratinjau, klik kedua = simpan
+    // click outside = cancel; click a row = preview, second click = save
     key(&mut a, KeyCode::Enter);
     let (x, y) = at(&a, |h| {
         matches!(
@@ -141,68 +140,68 @@ fn themes_cycle_persist_picker_and_render() {
     assert_eq!(a.overlay, Overlay::None);
     assert_eq!(saved(dir.path()).theme, "mushaf");
 
-    // --- ikuti terminal: opsi, bawaan mati ---
+    // --- follow terminal: an option, off by default ---
     assert!(!saved(dir.path()).theme_auto);
     a.settings_sel = SETTING_KEYS.iter().position(|k| *k == "theme_auto").unwrap();
     key(&mut a, KeyCode::Enter);
     assert!(saved(dir.path()).theme_auto);
     key(&mut a, KeyCode::Enter);
     assert!(!saved(dir.path()).theme_auto);
-    // memilih tema secara manual mematikan "ikuti terminal"
+    // picking a theme manually turns "follow terminal" off
     key(&mut a, KeyCode::Enter);
     assert!(saved(dir.path()).theme_auto);
     ctrl(&mut a, 't');
-    assert!(!saved(dir.path()).theme_auto, "pilihan manual menang");
+    assert!(!saved(dir.path()).theme_auto, "a manual choice wins");
     ctrl(&mut a, 'T');
     assert_eq!(a.theme_id, "mushaf");
 
-    // --- palet: perintah dan item per tema ---
+    // --- palette: commands and one item per theme ---
     ctrl(&mut a, 'p');
-    typ(&mut a, ">kontras");
+    typ(&mut a, ">contrast");
     let s = screen(&mut a, 120, 32);
-    assert!(s.contains("Kontras Tinggi"), "{s}");
+    assert!(s.contains("High Contrast"), "{s}");
     key(&mut a, KeyCode::Enter);
-    assert_eq!(a.theme_id, "kontras");
-    assert_eq!(saved(dir.path()).theme, "kontras");
+    assert_eq!(a.theme_id, "high-contrast");
+    assert_eq!(saved(dir.path()).theme, "high-contrast");
     ctrl(&mut a, 'p');
-    typ(&mut a, ">tema berikut");
+    typ(&mut a, ">next theme");
     key(&mut a, KeyCode::Enter);
-    assert_eq!(a.theme_id, "laut-malam");
+    assert_eq!(a.theme_id, "night-sea");
 
-    // --- settings.json yang tersimpan dipakai saat start berikutnya ---
+    // --- the saved settings.json is used on the next start ---
     let r = theme_file::resolve(None, None, &saved(dir.path()), None, &Catalog::builtin_only());
-    assert_eq!(r.theme.id, "laut-malam");
+    assert_eq!(r.theme.id, "night-sea");
     let r = theme_file::resolve(
         None,
-        Some("fajar"),
+        Some("dawn"),
         &saved(dir.path()),
         None,
         &Catalog::builtin_only(),
     );
-    assert_eq!(r.theme.id, "fajar", "env menimpa settings");
+    assert_eq!(r.theme.id, "dawn", "env overrides settings");
 
-    // --- tema kustom dari folder themes/ di samping settings.json ---
+    // --- custom theme from the themes/ folder next to settings.json (legacy `extends` id) ---
     std::fs::create_dir_all(dir.path().join("themes")).unwrap();
     std::fs::write(
-        dir.path().join("themes/senja.toml"),
-        "[meta]\nname = \"Senja\"\nextends = \"fajar\"\n[colors]\naccent = \"#b05a2a\"\ngold = \"bukan-warna\"\n",
+        dir.path().join("themes/dusk.toml"),
+        "[meta]\nname = \"Dusk\"\nextends = \"fajar\"\n[colors]\naccent = \"#b05a2a\"\ngold = \"not-a-color\"\n",
     )
     .unwrap();
     ctrl(&mut a, 'p');
-    typ(&mut a, ">muat ulang");
+    typ(&mut a, ">reload");
     key(&mut a, KeyCode::Enter);
     assert_eq!(a.themes.themes.len(), 7);
-    assert!(a.choose_theme("senja"));
+    assert!(a.choose_theme("dusk"));
     let cur = theme::current();
     assert_eq!(cur.get(Tok::Acc).rgb, 0xb05a2a);
     assert_eq!(
         cur.get(Tok::Gold),
-        theme::builtin("fajar").unwrap().get(Tok::Gold),
-        "warna buruk → dasar"
+        theme::builtin("dawn").unwrap().get(Tok::Gold),
+        "bad color → base"
     );
-    assert_eq!(saved(dir.path()).theme, "senja");
+    assert_eq!(saved(dir.path()).theme, "dusk");
 
-    // --- semua tema × semua profil: tanpa luapan, NO_COLOR tetap polos ---
+    // --- every theme × every profile: no overflow, NO_COLOR stays plain ---
     for prof in [
         Profile::TrueColor,
         Profile::Ansi256,

@@ -1,4 +1,4 @@
-//! Tombol dan tetikus → aksi aplikasi.
+//! Keys and mouse → app actions.
 
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use super::app::*;
 use super::mouse::{Act, Ctrl, HitKind, ListId, DOUBLE_CLICK_MS, WHEEL_ROWS};
 use super::palette::{self, PalKind};
 use super::qf::{RowAction, View};
-use crate::labels::t;
+use crate::labels::{t, Lang};
 use crate::names::parse_surah_spec;
 use crate::player::engine::PlayState;
 use crate::quranify::catalog;
@@ -17,7 +17,7 @@ fn key(c: char) -> KeyEvent {
     KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
 }
 
-/// Kelompok kartu di beranda: rentang indeks baris antar judul seksi.
+/// Card groups on Home: row index ranges between section headings.
 pub fn home_groups(rows: &[super::qf::Row]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
@@ -41,7 +41,7 @@ impl App {
         self.mouse
     }
 
-    // ---------- tombol ----------
+    // ---------- keys ----------
 
     pub fn on_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
@@ -53,7 +53,7 @@ impl App {
             self.open_palette("");
             return;
         }
-        // Ctrl+T: tema berikutnya (ditangkap sebelum `t` biasa), Ctrl+Shift+T sebelumnya.
+        // Ctrl+T: next theme (caught before a plain `t`), Ctrl+Shift+T previous.
         if ctrl && matches!(k.code, KeyCode::Char('t') | KeyCode::Char('T')) {
             let back = k.modifiers.contains(KeyModifiers::SHIFT) || k.code == KeyCode::Char('T');
             let step = if back { -1 } else { 1 };
@@ -64,7 +64,7 @@ impl App {
             }
             return;
         }
-        // Tombol media terminal (protokol kitty: Ghostty, kitty, WezTerm, foot).
+        // Terminal media keys (kitty protocol: Ghostty, kitty, WezTerm, foot).
         if let KeyCode::Media(m) = k.code {
             if let Some(cmd) = crate::media::from_media_key(m) {
                 self.media_cmd(cmd);
@@ -187,11 +187,11 @@ impl App {
         self.player_key(k);
     }
 
-    /// Seksi dengan dua panel (daftar + detail).
+    /// Sections with two panes (list + detail).
     pub fn has_panes(&self) -> bool {
         match self.tab {
             Tab::Reciter | Tab::Surah => true,
-            Tab::Koleksi => matches!(self.kol_sub, KOL_KOLEKSI | KOL_GRUP | KOL_MP3),
+            Tab::Collections => matches!(self.coll_sub, COLL_COLLECTIONS | COLL_GROUPS | COLL_MP3),
             _ => false,
         }
     }
@@ -339,7 +339,7 @@ impl App {
             PalKind::Collection(s) => self.show_collection(&s),
             PalKind::Group(s) => self.show_group(&s),
             PalKind::Story(id) => {
-                self.show_kol(KOL_CERITA);
+                self.show_coll(COLL_STORIES);
                 let pos = self
                     .b(BrowseId::Stories)
                     .rows
@@ -381,7 +381,7 @@ impl App {
         }
     }
 
-    /// Buka bacaan surah `n` (ayat `a`) di "Sedang diputar".
+    /// Open the reading of surah `n` (ayah `a`) in "Now playing".
     pub fn open_reading(&mut self, n: u32, a: Option<u32>) {
         self.text.surah = n;
         self.text.scroll = 0;
@@ -486,7 +486,7 @@ impl App {
         self.last_status = Instant::now() - Duration::from_secs(1);
     }
 
-    /// Tombol pemutar global. True jika ditangani.
+    /// Global player keys. True if handled.
     pub fn player_key(&mut self, k: KeyEvent) -> bool {
         let shift = k.modifiers.contains(KeyModifiers::SHIFT);
         match k.code {
@@ -510,7 +510,7 @@ impl App {
         true
     }
 
-    /// Tombol khusus seksi. True jika ditangani.
+    /// Section-specific keys. True if handled.
     fn tab_key(&mut self, k: KeyEvent) -> bool {
         match self.tab {
             Tab::Home => self.home_key(k),
@@ -581,23 +581,23 @@ impl App {
                 }
                 self.browse_key(id, k)
             }
-            Tab::Koleksi => {
+            Tab::Collections => {
                 match k.code {
                     KeyCode::Char(']') => {
-                        let s = (self.kol_sub + 1) % KOL_SUBTABS.len();
-                        self.show_kol(s);
+                        let s = (self.coll_sub + 1) % COLL_SUBTABS.len();
+                        self.show_coll(s);
                         return true;
                     }
                     KeyCode::Char('[') => {
-                        let s = (self.kol_sub + KOL_SUBTABS.len() - 1) % KOL_SUBTABS.len();
-                        self.show_kol(s);
+                        let s = (self.coll_sub + COLL_SUBTABS.len() - 1) % COLL_SUBTABS.len();
+                        self.show_coll(s);
                         return true;
                     }
                     _ => {}
                 }
-                match self.kol_sub {
-                    KOL_MP3 => self.mp3_key(k),
-                    KOL_KATALOG => self.catalog_key(k),
+                match self.coll_sub {
+                    COLL_MP3 => self.mp3_key(k),
+                    COLL_CATALOG => self.catalog_key(k),
                     _ => {
                         let id = self.active_browse().expect("panel");
                         if self.has_panes() {
@@ -616,21 +616,21 @@ impl App {
                     }
                 }
             }
-            Tab::Pustaka => {
+            Tab::Library => {
                 match k.code {
                     KeyCode::Char(']') => {
-                        self.pus_sub = (self.pus_sub + 1) % PUS_SUBTABS.len();
+                        self.lib_sub = (self.lib_sub + 1) % LIB_SUBTABS.len();
                         return true;
                     }
                     KeyCode::Char('[') => {
-                        self.pus_sub = (self.pus_sub + PUS_SUBTABS.len() - 1) % PUS_SUBTABS.len();
+                        self.lib_sub = (self.lib_sub + LIB_SUBTABS.len() - 1) % LIB_SUBTABS.len();
                         return true;
                     }
                     _ => {}
                 }
-                match self.pus_sub {
-                    PUS_LIBRARY => self.browse_key(BrowseId::Library, k),
-                    PUS_QUEUE => self.drawer_key(k) && k.code != KeyCode::Esc,
+                match self.lib_sub {
+                    LIB_LIBRARY => self.browse_key(BrowseId::Library, k),
+                    LIB_QUEUE => self.drawer_key(k) && k.code != KeyCode::Esc,
                     _ => {
                         let len = self.queue.items.len();
                         if list_nav(k.code, &mut self.queue.selected, len) {
@@ -658,7 +658,7 @@ impl App {
         }
     }
 
-    /// Tombol umum panel jelajah (daftar Quranify).
+    /// Common keys for the browse panes (Quranify lists).
     fn browse_key(&mut self, id: BrowseId, k: KeyEvent) -> bool {
         match k.code {
             KeyCode::Up | KeyCode::Char('k') => self.b_mut(id).move_sel(-1),
@@ -718,7 +718,7 @@ impl App {
         true
     }
 
-    /// ↑↓ di grid kartu: pindah baris dalam seksi, lalu ke seksi tetangga.
+    /// ↑↓ in a card grid: move between rows within a section, then to the neighboring section.
     pub fn home_vertical(&mut self, dir: i32, cols: usize) {
         let b = self.b(BrowseId::Home);
         let groups = home_groups(&b.rows);
@@ -810,7 +810,8 @@ impl App {
                 self.input = Some(Input {
                     target: InputTarget::SurahSpec,
                     buffer: String::new(),
-                    prompt: "Surah (mis. 1,36,67-114)".into(),
+                    prompt: super::ui::tr(self.lang, "Surah (mis. 1,36,67-114)", "Surahs (e.g. 1,36,67-114)")
+                        .into(),
                 })
             }
             KeyCode::Char('m') => {
@@ -830,7 +831,11 @@ impl App {
             KeyCode::Char('t') => self.open_reading(n, None),
             KeyCode::Char('d') => {
                 let Some(id) = self.surah.reciter else {
-                    self.flash("Pilih qari MP3Quran dulu (Enter).");
+                    self.flash(super::ui::tr(
+                        self.lang,
+                        "Pilih qari MP3Quran dulu (Enter).",
+                        "Pick an MP3Quran reciter first (Enter).",
+                    ));
                     return true;
                 };
                 let list: Vec<u32> = if self.surah.marked.is_empty() {
@@ -891,7 +896,7 @@ impl App {
                     self.show_group(&g.slug.clone())
                 }
             }
-            "stories" => self.show_kol(KOL_CERITA),
+            "stories" => self.show_coll(COLL_STORIES),
             "surahs" => {
                 if let Some(s) = cat.surahs.get(i) {
                     self.show_surah(s.id)
@@ -902,7 +907,7 @@ impl App {
     }
 
     fn reading_key(&mut self, k: KeyEvent) -> bool {
-        let n_ayat = self.verses_for(self.text.surah).map(|v| v.len()).unwrap_or(0);
+        let n_ayahs = self.verses_for(self.text.surah).map(|v| v.len()).unwrap_or(0);
         match k.code {
             KeyCode::Esc | KeyCode::Backspace => self.close_now_playing(),
             KeyCode::Down | KeyCode::Char('j') => self.scroll_reading(1),
@@ -915,12 +920,12 @@ impl App {
                 self.text.scroll = 0;
             }
             KeyCode::Char(']') | KeyCode::Char('[') => {
-                if n_ayat == 0 {
+                if n_ayahs == 0 {
                     return true;
                 }
                 let cur = self.text.cursor.or_else(|| self.active_ayah()).unwrap_or(0);
                 let next = if k.code == KeyCode::Char(']') {
-                    (cur + 1).min(n_ayat - 1)
+                    (cur + 1).min(n_ayahs - 1)
                 } else {
                     cur.saturating_sub(1)
                 };
@@ -950,18 +955,20 @@ impl App {
                 if self.text.follow {
                     self.text.cursor = None;
                 }
-                self.flash(if self.text.follow {
-                    "Ikuti ayat: aktif"
-                } else {
-                    "Ikuti ayat: mati"
-                });
+                let msg = match (self.lang, self.text.follow) {
+                    (Lang::Id, true) => "Ikuti ayat: aktif",
+                    (Lang::Id, false) => "Ikuti ayat: mati",
+                    (_, true) => "Follow ayah: on",
+                    (_, false) => "Follow ayah: off",
+                };
+                self.flash(msg);
             }
             _ => return false,
         }
         true
     }
 
-    /// Gulir bacaan manual (mematikan ikuti ayat).
+    /// Manual reading scroll (turns off follow ayah).
     pub fn scroll_reading(&mut self, delta: i32) {
         let base = self.text.view_scroll.get() as i32;
         self.text.follow = false;
@@ -969,7 +976,7 @@ impl App {
         self.text.scroll = (base + delta).max(0) as u16;
     }
 
-    /// `t`: Arab+ID → Arab+ID+EN → Arab saja → ID saja → …
+    /// `t`: Arabic+ID → Arabic+ID+EN → Arabic only → ID only → …
     pub fn cycle_display(&mut self) {
         let s = (self.text.show_arabic, self.text.show_id, self.text.show_en);
         let next = match s {
@@ -981,12 +988,12 @@ impl App {
         (self.text.show_arabic, self.text.show_id, self.text.show_en) = next;
     }
 
-    /// Surah bacaan sama dengan trek aktif?
+    /// Is the reading surah the same as the active track?
     pub fn reading_is_playing(&self) -> bool {
         self.tab != Tab::Reading && self.current_track().is_some_and(|t| t.surah == self.text.surah)
     }
 
-    /// Ayat aktif perkiraan (indeks 0-based) untuk surah yang dibaca.
+    /// Estimated active ayah (0-based index) for the surah being read.
     pub fn active_ayah(&self) -> Option<usize> {
         if !self.reading_is_playing() {
             return None;
@@ -996,7 +1003,7 @@ impl App {
         estimate_ayah(v, self.text.surah, st.position?, st.duration?)
     }
 
-    /// Pilih ayat; jika surah sedang diputar, loncat ke perkiraan awalnya.
+    /// Select an ayah; if the surah is playing, jump to its estimated start.
     pub fn goto_ayah(&mut self, idx: usize) {
         self.text.cursor = Some(idx);
         if self.reading_is_playing() {
@@ -1014,9 +1021,9 @@ impl App {
         }
     }
 
-    // ---------- tetikus ----------
+    // ---------- mouse ----------
 
-    /// Klik / gulir / seret tetikus (abaikan jika tetikus mati atau Shift ditekan).
+    /// Mouse click / scroll / drag (ignored when the mouse is off or Shift is held).
     pub fn on_mouse(&mut self, ev: MouseEvent) {
         if !self.mouse
             || ev.modifiers.contains(KeyModifiers::SHIFT)
@@ -1104,12 +1111,12 @@ impl App {
             HitKind::Palette => self.open_palette(""),
             HitKind::Lang => self.toggle_lang(),
             HitKind::SubTab(i) => match self.tab {
-                Tab::Koleksi => self.show_kol(i),
-                Tab::Pustaka if i < PUS_SUBTABS.len() => self.pus_sub = i,
+                Tab::Collections => self.show_coll(i),
+                Tab::Library if i < LIB_SUBTABS.len() => self.lib_sub = i,
                 _ => {}
             },
             HitKind::Filter(i) => {
-                if self.tab == Tab::Koleksi && self.kol_sub == KOL_KATALOG {
+                if self.tab == Tab::Collections && self.coll_sub == COLL_CATALOG {
                     if i < CATALOG_TYPES.len() {
                         self.catalog_type = i;
                         self.catalog_sel = 0;
@@ -1143,19 +1150,22 @@ impl App {
         match self.tab {
             Tab::Reciter => Some(BrowseId::RecDetail),
             Tab::Surah => Some(BrowseId::SurDetail),
-            Tab::Koleksi if self.kol_sub == KOL_KOLEKSI => Some(BrowseId::ColDetail),
-            Tab::Koleksi if self.kol_sub == KOL_GRUP => Some(BrowseId::GrpDetail),
-            Tab::Koleksi if self.kol_sub == KOL_CERITA => Some(BrowseId::Stories),
+            Tab::Collections if self.coll_sub == COLL_COLLECTIONS => Some(BrowseId::ColDetail),
+            Tab::Collections if self.coll_sub == COLL_GROUPS => Some(BrowseId::GrpDetail),
+            Tab::Collections if self.coll_sub == COLL_STORIES => Some(BrowseId::Stories),
             Tab::Home => Some(BrowseId::Home),
-            Tab::Pustaka => Some(BrowseId::Library),
+            Tab::Library => Some(BrowseId::Library),
             _ => None,
         }
     }
 
     fn click_action(&mut self, a: Act) {
         let d = self.detail_for_tab();
-        if self.tab == Tab::Koleksi && self.kol_sub == KOL_MP3 && matches!(a, Act::PlayAll | Act::Download) {
-            // Tombol panel surah MP3Quran: selalu bertindak atas surah (bukan seluruh qari).
+        if self.tab == Tab::Collections
+            && self.coll_sub == COLL_MP3
+            && matches!(a, Act::PlayAll | Act::Download)
+        {
+            // MP3Quran surah pane buttons: always act on the surah (not the whole reciter).
             self.set_focus(Focus::Detail);
             self.on_key(key(if a == Act::PlayAll { 'p' } else { 'd' }));
             return;
@@ -1216,7 +1226,7 @@ impl App {
                         return;
                     }
                 }
-                if self.tab == Tab::Koleksi && self.kol_sub == KOL_MP3 {
+                if self.tab == Tab::Collections && self.coll_sub == COLL_MP3 {
                     self.set_focus(Focus::List);
                     self.input = Some(Input {
                         target: InputTarget::QariSearch,
@@ -1230,7 +1240,7 @@ impl App {
         }
     }
 
-    /// "Lihat semua ›" untuk seksi beranda ke-`gi` (urutan judul seksi).
+    /// "See all ›" for the `gi`-th Home section (section heading order).
     fn home_see_all(&mut self, gi: usize) {
         let titles: Vec<String> = self
             .b(BrowseId::Home)
@@ -1244,14 +1254,14 @@ impl App {
         if has("top") {
             self.open_view(View::Reciters)
         } else if has("groups") {
-            self.show_kol(KOL_GRUP)
+            self.show_coll(COLL_GROUPS)
         } else if has("collections") {
-            self.show_kol(KOL_KOLEKSI)
+            self.show_coll(COLL_COLLECTIONS)
         } else if has("stories") {
-            self.show_kol(KOL_CERITA)
+            self.show_coll(COLL_STORIES)
         } else {
-            self.set_tab(Tab::Pustaka);
-            self.pus_sub = PUS_LIBRARY;
+            self.set_tab(Tab::Library);
+            self.lib_sub = LIB_LIBRARY;
         }
     }
 
@@ -1294,12 +1304,12 @@ impl App {
             if index < b.rows.len() && !b.rows[index].section {
                 b.selected = index;
             }
-            // fokus ikut panel yang diklik
+            // focus follows the clicked pane
             let detail = matches!(
                 id,
                 BrowseId::RecDetail | BrowseId::SurDetail | BrowseId::ColDetail | BrowseId::GrpDetail
             );
-            if matches!(self.tab, Tab::Reciter | Tab::Surah | Tab::Koleksi) {
+            if matches!(self.tab, Tab::Reciter | Tab::Surah | Tab::Collections) {
                 self.set_focus(if detail { Focus::Detail } else { Focus::List });
             }
             return;
@@ -1325,7 +1335,7 @@ impl App {
 
     fn activate_row(&mut self, list: ListId, index: usize) {
         if let Some(id) = BrowseId::from_list(list) {
-            // Baris daftar membuka detail (sudah tersinkron); detail memutar/membuka.
+            // List rows open the detail (already synced); the detail plays/opens.
             match id {
                 BrowseId::RecList | BrowseId::SurList | BrowseId::ColList | BrowseId::GrpList => {
                     self.sync_details();
@@ -1352,10 +1362,10 @@ impl App {
         }
     }
 
-    /// Roda tetikus: gulir **viewport** daftar di bawah penunjuk (bukan panel
-    /// yang fokus), [`WHEEL_ROWS`] baris per takik. Seleksi tidak berubah; tombol
-    /// panah berikutnya membawa viewport kembali ke seleksi. Di atas bilah
-    /// pemutar, bilah atas, atau di luar overlay: tidak ada efek.
+    /// Mouse wheel: scrolls the **viewport** of the list under the pointer (not the
+    /// focused pane), [`WHEEL_ROWS`] rows per notch. The selection does not change; the next
+    /// arrow key brings the viewport back to the selection. Over the player
+    /// bar, the top bar, or outside an overlay: no effect.
     fn mouse_scroll(&mut self, x: u16, y: u16, down: bool) {
         let Some(list) = self.hits.list_at(x, y) else {
             return;
@@ -1366,7 +1376,7 @@ impl App {
     fn scroll_list(&mut self, list: ListId, down: bool) {
         let step = if down { WHEEL_ROWS } else { -WHEEL_ROWS };
         match list {
-            // Pemilih tema: roda = pratinjau tema berikut/sebelumnya.
+            // Theme picker: wheel = preview the next/previous theme.
             ListId::Themes => self.picker_move(if down { 1 } else { -1 }),
             ListId::Reading => self.scroll_reading(step as i32),
             _ => {

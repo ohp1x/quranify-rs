@@ -1,5 +1,5 @@
-//! Kebijakan sumber audio: berkas lokal, URL MP3Quran, dan aliran Quranify
-//! (hanya aliran; unduhan selalu menolak host Quranify).
+//! Audio source policy: local files, MP3Quran URLs, and Quranify streams
+//! (stream only; downloads always refuse Quranify hosts).
 
 use std::path::{Path, PathBuf};
 
@@ -22,9 +22,9 @@ pub const FORBIDDEN_HOSTS: &[&str] = &[
     "media.quranify.com",
 ];
 
-pub const FORBIDDEN_DOWNLOAD_MSG: &str = "Ditolak: media Quranify (media.quranify.pro) tidak boleh diunduh, disimpan, atau dicerminkan. Gunakan tab Quranify / play-quranify untuk aliran saja.";
+pub const FORBIDDEN_DOWNLOAD_MSG: &str = "Refused: Quranify media (media.quranify.pro) must not be downloaded, saved, or mirrored. Use the Quranify tab / play-quranify to stream only.";
 
-/// Host (huruf kecil) dari URL http(s), tanpa port/kredensial.
+/// Lowercase host of an http(s) URL, without port/credentials.
 pub fn host_of(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -38,7 +38,7 @@ pub fn host_of(url: &str) -> Option<String> {
     (!host.is_empty()).then_some(host)
 }
 
-/// True jika URL mengarah ke host situs/media Quranify.
+/// True if the URL points at a Quranify site/media host.
 pub fn is_quranify_media_url(url: &str) -> bool {
     let Some(host) = host_of(url) else {
         return false;
@@ -46,11 +46,11 @@ pub fn is_quranify_media_url(url: &str) -> bool {
     FORBIDDEN_HOSTS.contains(&host.as_str())
         || host.ends_with(".quranify.pro")
         || host.ends_with(".quranify.com")
-        // bucket r2.dev milik Quranify (lihat docs/QURANIFY_DATA.md)
+        // Quranify's r2.dev bucket (see docs/QURANIFY_DATA.md)
         || (host.ends_with(".r2.dev") && url.to_ascii_lowercase().contains("quranify"))
 }
 
-/// Endpoint `/api/` Quranify tidak pernah dipanggil (robots.txt Disallow).
+/// The Quranify `/api/` endpoint is never called (robots.txt Disallow).
 pub fn is_quranify_api_url(url: &str) -> bool {
     match host_of(url) {
         Some(h) if h == "quranify.pro" || h == "www.quranify.pro" => {
@@ -63,11 +63,11 @@ pub fn is_quranify_api_url(url: &str) -> bool {
     }
 }
 
-/// Pastikan sumber boleh dipakai. URL Quranify hanya untuk aliran.
+/// Make sure the source may be used. Quranify URLs are for streaming only.
 pub fn assert_playable(source: &str, allow_quranify_stream: bool) -> Result<()> {
     if is_quranify_media_url(source) && !allow_quranify_stream {
         bail!(
-            "Ditolak: media Quranify tidak boleh diunduh atau dicerminkan. Aliran langsung hanya lewat tab Quranify / perintah play-quranify (tanpa menyimpan berkas)."
+            "Refused: Quranify media must not be downloaded or mirrored. Direct streaming is only via the Quranify tab / the play-quranify command (no files saved)."
         );
     }
     Ok(())
@@ -99,11 +99,21 @@ pub struct Track {
 }
 
 impl Track {
+    /// English label (CLI).
     pub fn label(&self) -> String {
-        let origin = match self.origin {
-            Origin::Local => "lokal",
-            Origin::Quranify => "aliran Quranify",
-            Origin::Stream => "aliran MP3Quran",
+        self.label_in(crate::labels::Lang::En)
+    }
+
+    /// Label in the UI language (TUI toasts).
+    pub fn label_in(&self, lang: crate::labels::Lang) -> String {
+        use crate::labels::Lang::*;
+        let origin = match (self.origin, lang) {
+            (Origin::Local, En) => "local",
+            (Origin::Local, Id) => "lokal",
+            (Origin::Quranify, En) => "Quranify stream",
+            (Origin::Quranify, Id) => "aliran Quranify",
+            (Origin::Stream, En) => "MP3Quran stream",
+            (Origin::Stream, Id) => "aliran MP3Quran",
         };
         let title = if self.surah_name.is_empty() {
             format!("Surah {}", self.surah)
@@ -121,7 +131,7 @@ impl Track {
     }
 }
 
-/// URL MP3Quran `{server}NNN.mp3` (menolak server Quranify).
+/// MP3Quran URL `{server}NNN.mp3` (refuses Quranify servers).
 pub fn stream_url(server: &str, surah: u32) -> Result<String> {
     let mut s = server.to_string();
     if !s.ends_with('/') {
@@ -138,7 +148,7 @@ fn nonempty_file(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Cari `NNN.mp3` di folder unduhan (struktur baku atau longgar).
+/// Find `NNN.mp3` in the download folder (standard or loose layout).
 pub fn find_local(
     local_dir: Option<&Path>,
     reciter: &Mp3Reciter,
@@ -178,7 +188,7 @@ pub fn find_local(
     None
 }
 
-/// Track MP3Quran: berkas lokal jika ada, selain itu aliran.
+/// MP3Quran track: the local file if present, otherwise a stream.
 pub fn resolve_track(
     reciter: &Mp3Reciter,
     moshaf: &Moshaf,

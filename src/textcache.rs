@@ -1,4 +1,4 @@
-//! Teks Arab + terjemahan (Tanzil) untuk panel pemutar, dengan cache XDG.
+//! Arabic text + translations (Tanzil) for the player panel, with an XDG cache.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ pub struct Verse {
     pub ayah: u32,
     #[serde(default)]
     pub arabic: String,
-    /// Terjemahan Indonesia (Kemenag).
+    /// Indonesian translation (Kemenag).
     #[serde(default)]
     pub id: String,
     #[serde(default)]
@@ -60,7 +60,7 @@ fn rows_from_value(v: &Value, surah: u32) -> Vec<Verse> {
         .collect()
 }
 
-/// Cari teks surah di folder lokal (by-surah atau ayahs.json).
+/// Find surah text in a local folder (by-surah or ayahs.json).
 pub fn lookup_local(surah: u32, extra: Option<&Path>) -> Option<Vec<Verse>> {
     for root in text_roots(extra) {
         for p in [
@@ -86,7 +86,7 @@ pub fn lookup_local(surah: u32, extra: Option<&Path>) -> Option<Vec<Verse>> {
     None
 }
 
-/// Teks surah dari memori atau disk (tanpa jaringan).
+/// Surah text from memory or disk (no network).
 pub fn load_surah_verses(surah: u32, extra: Option<&Path>) -> Option<Vec<Verse>> {
     if let Some(extra) = extra {
         tanzil::add_text_root(extra);
@@ -99,13 +99,13 @@ pub fn load_surah_verses(surah: u32, extra: Option<&Path>) -> Option<Vec<Verse>>
     Some(rows)
 }
 
-/// Unduh sekali (Uthmani, simple, Indonesia, Inggris) lalu cache 114 surah ke XDG.
+/// Download once (Uthmani, simple, Indonesian, English), then cache all 114 surahs in XDG.
 pub async fn fetch_and_cache(client: &Client, surah: u32) -> Result<Vec<Verse>> {
     let arabic = parse_tanzil_verses(&String::from_utf8_lossy(
         &tanzil::fetch_quran_text(client, "uthmani").await?,
     ));
     if arabic.is_empty() {
-        bail!("Teks Tanzil kosong");
+        bail!("Tanzil text is empty");
     }
     let indonesian = match tanzil::fetch_translation(client, "id.indonesian").await {
         Ok(b) => parse_tanzil_verses(&String::from_utf8_lossy(&b)),

@@ -1,4 +1,4 @@
-//! Perekat App ↔ kontrol media (OS dan tombol media terminal).
+//! Glue between App and media controls (OS and terminal media keys).
 
 use std::time::{Duration, Instant};
 
@@ -10,7 +10,7 @@ use crate::player::sources::Origin;
 use crate::quranify::catalog;
 
 impl App {
-    /// Jalankan perintah dari kontrol media.
+    /// Run a command from the media controls.
     pub fn media_cmd(&mut self, cmd: MediaCmd) {
         let state = self.player.as_mut().map(|c| c.engine.status().state);
         match cmd {
@@ -56,12 +56,12 @@ impl App {
             }
             MediaCmd::ToggleMute => self.toggle_mute(),
         }
-        // segarkan status pada tick berikutnya
+        // refresh the status on the next tick
         self.last_status = Instant::now() - Duration::from_secs(1);
     }
 
-    /// Metadata untuk OS: judul = "nomor · Latin · Arab", artis = qari,
-    /// album = riwayat/mushaf (atau asal aliran). Tanpa URL media.
+    /// Metadata for the OS: title = "number · Latin · Arabic", artist = reciter,
+    /// album = riwayah/mushaf (or the stream origin). Never a media URL.
     pub fn now_playing(&self) -> NowPlaying {
         let Some(tk) = self.current_track() else {
             return NowPlaying::idle();

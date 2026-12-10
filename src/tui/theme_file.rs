@@ -1,7 +1,7 @@
-//! Katalog tema: bawaan + tema kustom TOML (`<config>/themes/<nama>.toml`),
-//! pewarisan `extends`, validasi dengan cadangan, dan resolusi prioritas
-//! (`--theme` > `QURANIFY_THEME` > `settings.json` > bawaan). Tidak pernah gagal:
-//! semua masalah menjadi peringatan dan tema cadangan.
+//! Theme catalog: built-ins + custom TOML themes (`<config>/themes/<name>.toml`),
+//! `extends` inheritance, validation with fallbacks, and precedence resolution
+//! (`--theme` > `QURANIFY_THEME` > `settings.json` > default). Never fails:
+//! every problem becomes a warning plus a fallback theme.
 
 use std::path::{Path, PathBuf};
 
@@ -11,15 +11,15 @@ use toml::{Table, Value};
 use super::theme::{self, builtin, builtins, default_theme, sw, Kind, Swatch, Theme, Tok, DEFAULT_THEME};
 use crate::paths::Settings;
 
-/// Batas kedalaman `extends`.
+/// Maximum `extends` depth.
 const MAX_DEPTH: usize = 4;
 
-/// Semua tema yang bisa dipilih (bawaan dulu, lalu kustom urut nama berkas).
+/// All selectable themes (built-ins first, then custom themes by file name).
 #[derive(Debug, Clone)]
 pub struct Catalog {
     pub themes: Vec<Theme>,
     pub warnings: Vec<String>,
-    /// Folder tema kustom (bila ada).
+    /// Custom theme folder (if any).
     pub dir: Option<PathBuf>,
 }
 
@@ -29,7 +29,7 @@ impl Default for Catalog {
     }
 }
 
-/// Berkas tema mentah sebelum pewarisan diselesaikan.
+/// A raw theme file before inheritance is resolved.
 struct Raw {
     id: String,
     path: PathBuf,
@@ -46,7 +46,7 @@ impl Catalog {
         }
     }
 
-    /// Bawaan + `dir/*.toml`. Folder yang tidak ada = hanya bawaan.
+    /// Built-ins + `dir/*.toml`. A missing folder = built-ins only.
     pub fn load(dir: &Path) -> Self {
         let mut cat = Self::builtin_only();
         cat.dir = Some(dir.to_path_buf());
@@ -63,20 +63,20 @@ impl Catalog {
             let mut warn = Vec::new();
             let th = build(&raws, i, &mut Vec::new(), &mut warn);
             let mut th = th;
-            // nama bentrok dengan tema bawaan
+            // the name clashes with a built-in theme
             let overrides = raw_overrides(&raws[i]);
             if builtin(&th.id).is_some() {
                 if overrides {
                     cat.themes.retain(|t| t.id != th.id);
                 } else {
                     warn.push(format!(
-                        "{}: id \"{}\" sama dengan tema bawaan; dipakai sebagai \"{}-kustom\" (tulis meta.override = true untuk menggantikan)",
+                        "{}: id \"{}\" is the same as a built-in theme; used as \"{}-custom\" (set meta.override = true to replace it)",
                         raws[i].path.display(),
                         th.id,
                         th.id
                     ));
-                    th.id = format!("{}-kustom", th.id);
-                    th.name = format!("{} (kustom)", th.name);
+                    th.id = format!("{}-custom", th.id);
+                    th.name = format!("{} (custom)", th.name);
                 }
             }
             for w in warn {
@@ -89,9 +89,9 @@ impl Catalog {
         cat
     }
 
-    /// Cari menurut id (tanpa beda huruf besar/kecil) atau nama tampilan.
+    /// Find by id (case-insensitive) or display name.
     pub fn find(&self, spec: &str) -> Option<&Theme> {
-        let s = spec.trim().to_lowercase();
+        let s = crate::paths::migrate_theme_id(spec).to_lowercase();
         self.themes
             .iter()
             .find(|t| t.id == s)
@@ -102,7 +102,7 @@ impl Catalog {
         self.themes.iter().position(|t| t.id == id)
     }
 
-    /// Id tema berikutnya/sebelumnya dalam siklus.
+    /// Next/previous theme id in the cycle.
     pub fn step(&self, id: &str, step: i32) -> &Theme {
         let n = self.themes.len() as i32;
         let i = self.position(id).map(|i| i as i32).unwrap_or(-1);
@@ -110,7 +110,7 @@ impl Catalog {
         &self.themes[j as usize]
     }
 
-    /// Peringatan untuk satu tema (diawali path berkasnya).
+    /// Warnings for one theme (prefixed with its file path).
     pub fn warnings_for(&self, th: &Theme) -> Vec<&String> {
         let Some(p) = &th.path else { return Vec::new() };
         let key = p.display().to_string();
@@ -121,7 +121,7 @@ impl Catalog {
 fn read_raw(path: PathBuf) -> Raw {
     let id = path
         .file_stem()
-        .map(|s| s.to_string_lossy().trim().to_lowercase())
+        .map(|s| crate::paths::migrate_theme_id(&s.to_string_lossy()).to_lowercase())
         .unwrap_or_default();
     match std::fs::read_to_string(&path) {
         Ok(text) => match text.parse::<Table>() {
@@ -160,37 +160,35 @@ fn meta_str<'a>(t: &'a Table, k: &str) -> Option<&'a str> {
     t.get("meta").and_then(|m| m.get(k)).and_then(Value::as_str)
 }
 
-/// Bangun tema kustom ke-`i` (rekursif untuk `extends` antar-berkas).
+/// Build the `i`-th custom theme (recursive for `extends` across files).
 fn build(raws: &[Raw], i: usize, stack: &mut Vec<String>, warn: &mut Vec<String>) -> Theme {
     let r = &raws[i];
     let at = r.path.display().to_string();
     stack.push(r.id.clone());
     let Some(table) = &r.table else {
         warn.push(format!(
-            "{at}: TOML rusak ({}) — memakai {}",
+            "{at}: broken TOML ({}) — using {}",
             r.error.as_deref().unwrap_or("?"),
             default_theme().name
         ));
         stack.pop();
         return custom_shell(default_theme(), &r.id, &r.id, &r.path);
     };
-    let ext = meta_str(table, "extends")
-        .unwrap_or(DEFAULT_THEME)
-        .trim()
-        .to_lowercase();
+    let ext =
+        crate::paths::migrate_theme_id(meta_str(table, "extends").unwrap_or(DEFAULT_THEME)).to_lowercase();
     let own_builtin = ext == r.id && builtin(&ext).is_some();
     let base: Theme = if own_builtin {
-        // `meta.override` yang mewarisi bawaan bernama sama
+        // a `meta.override` that inherits the built-in with the same name
         builtin(&ext).cloned().unwrap_or_else(|| default_theme().clone())
     } else if stack.contains(&ext) {
         warn.push(format!(
-            "{at}: extends \"{ext}\" berputar — dasar {}",
+            "{at}: extends \"{ext}\" cycles — base {}",
             default_theme().name
         ));
         default_theme().clone()
     } else if stack.len() > MAX_DEPTH {
         warn.push(format!(
-            "{at}: extends terlalu dalam — dasar {}",
+            "{at}: extends is too deep — base {}",
             default_theme().name
         ));
         default_theme().clone()
@@ -200,18 +198,18 @@ fn build(raws: &[Raw], i: usize, stack: &mut Vec<String>, warn: &mut Vec<String>
     {
         let mut inner = Vec::new();
         let t = build(raws, j, stack, &mut inner);
-        // hanya masalah rantai yang relevan bagi berkas ini (sisanya dilaporkan berkas itu sendiri)
+        // only chain problems relevant to this file (the rest are reported by that file itself)
         warn.extend(
             inner
                 .into_iter()
-                .filter(|m| m.contains("berputar") || m.contains("terlalu dalam")),
+                .filter(|m| m.contains("cycles") || m.contains("too deep")),
         );
         t
     } else if let Some(b) = builtin(&ext) {
         b.clone()
     } else {
         warn.push(format!(
-            "{at}: extends \"{ext}\" tidak dikenal — dasar {}",
+            "{at}: unknown extends \"{ext}\" — base {}",
             default_theme().name
         ));
         default_theme().clone()
@@ -237,28 +235,26 @@ fn custom_shell(base: &Theme, id: &str, name: &str, path: &Path) -> Theme {
     th
 }
 
-/// Muat satu berkas (mis. `--theme ~/tema/saya.toml`); `extends` dicari di katalog.
+/// Load one file (e.g. `--theme ~/themes/mine.toml`); `extends` is looked up in the catalog.
 pub fn load_file(path: &Path, cat: &Catalog) -> (Theme, Vec<String>) {
     let raw = read_raw(path.to_path_buf());
     let at = path.display().to_string();
     let mut warn = Vec::new();
     let Some(table) = &raw.table else {
         warn.push(format!(
-            "{at}: {} — memakai {}",
+            "{at}: {} — using {}",
             raw.error.as_deref().unwrap_or("?"),
             default_theme().name
         ));
         return (default_theme().clone(), warn);
     };
-    let ext = meta_str(table, "extends")
-        .unwrap_or(DEFAULT_THEME)
-        .trim()
-        .to_lowercase();
+    let ext =
+        crate::paths::migrate_theme_id(meta_str(table, "extends").unwrap_or(DEFAULT_THEME)).to_lowercase();
     let base = match cat.find(&ext) {
         Some(b) => b.clone(),
         None => {
             warn.push(format!(
-                "{at}: extends \"{ext}\" tidak dikenal — dasar {}",
+                "{at}: unknown extends \"{ext}\" — base {}",
                 default_theme().name
             ));
             default_theme().clone()
@@ -271,29 +267,27 @@ pub fn load_file(path: &Path, cat: &Catalog) -> (Theme, Vec<String>) {
     (th, warn)
 }
 
-/// Urai teks TOML tema (untuk tes / `themes check`).
+/// Parse theme TOML text (for tests / `themes check`).
 pub fn parse_str(id: &str, text: &str, cat: &Catalog) -> (Theme, Vec<String>) {
     let mut warn = Vec::new();
     let table = match text.parse::<Table>() {
         Ok(t) => t,
         Err(e) => {
             warn.push(format!(
-                "{id}: TOML rusak ({}) — memakai {}",
+                "{id}: broken TOML ({}) — using {}",
                 e.to_string().trim(),
                 default_theme().name
             ));
             return (default_theme().clone(), warn);
         }
     };
-    let ext = meta_str(&table, "extends")
-        .unwrap_or(DEFAULT_THEME)
-        .trim()
-        .to_lowercase();
+    let ext =
+        crate::paths::migrate_theme_id(meta_str(&table, "extends").unwrap_or(DEFAULT_THEME)).to_lowercase();
     let base = match cat.find(&ext) {
         Some(b) => b.clone(),
         None => {
             warn.push(format!(
-                "{id}: extends \"{ext}\" tidak dikenal — dasar {}",
+                "{id}: unknown extends \"{ext}\" — base {}",
                 default_theme().name
             ));
             default_theme().clone()
@@ -309,7 +303,7 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
     for k in table.keys() {
         match k.as_str() {
             "meta" | "colors" | "hue" => {}
-            other => warn.push(format!("{at}: bagian [{other}] tidak dikenal — diabaikan")),
+            other => warn.push(format!("{at}: unknown section [{other}] — ignored")),
         }
     }
     if let Some(m) = table.get("meta").and_then(Value::as_table) {
@@ -318,23 +312,23 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
                 "name" | "extends" | "override" => {}
                 "kind" => match v.as_str().and_then(Kind::parse) {
                     Some(kd) => th.kind = kd,
-                    None => warn.push(format!("{at}: meta.kind harus \"dark\" atau \"light\"")),
+                    None => warn.push(format!("{at}: meta.kind must be \"dark\" or \"light\"")),
                 },
                 "description" => {
                     if let Some(s) = v.as_str() {
                         th.description = (s.to_string(), s.to_string());
                     }
                 }
-                other => warn.push(format!("{at}: meta.{other} tidak dikenal — diabaikan")),
+                other => warn.push(format!("{at}: unknown meta.{other} — ignored")),
             }
         }
     }
-    // kumpulkan (token, nilai) dari [colors] (tabel bersarang = awalan) dan [hue]
+    // collect (token, value) from [colors] (nested table = prefix) and [hue]
     let mut entries: Vec<(Tok, &Value, String)> = Vec::new();
     if let Some(c) = table.get("colors") {
         match c.as_table() {
             Some(t) => flatten(t, "", &mut entries, at, warn),
-            None => warn.push(format!("{at}: [colors] harus berupa tabel")),
+            None => warn.push(format!("{at}: [colors] must be a table")),
         }
     }
     if let Some(h) = table.get("hue") {
@@ -345,7 +339,7 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
                     entries.push((t, v, format!("hue.list[{i}]")));
                 }
             }
-            None => warn.push(format!("{at}: [hue] butuh list = [\"accent\", …]")),
+            None => warn.push(format!("{at}: [hue] needs list = [\"accent\", …]")),
         }
     }
     let kind_ref = if th.kind == Kind::Light {
@@ -353,7 +347,7 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
     } else {
         default_theme()
     };
-    // dua lintasan: warna langsung dulu, lalu alias token
+    // two passes: direct colors first, then token aliases
     for pass in 0..2 {
         for (tok, v, key) in &entries {
             let alias = v.as_str().is_some_and(|s| !s.trim().starts_with('#'));
@@ -369,7 +363,7 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
             match parse_color(v, th, ansi_default) {
                 Ok(s) => th.set(*tok, Some(s)),
                 Err(e) => warn.push(format!(
-                    "{at}: warna {key} tidak valid ({e}) — memakai nilai {}",
+                    "{at}: invalid color {key} ({e}) — using the value {}",
                     base.name
                 )),
             }
@@ -377,13 +371,13 @@ fn apply_table(th: &mut Theme, base: &Theme, table: &Table, at: &str, warn: &mut
     }
     th.resolve();
     fix_layers(th, &entries);
-    // kontras: hanya peringatan
+    // contrast: warning only
     for f in [Tok::Text, Tok::Text2] {
         for b in [Tok::Bg0, Tok::Bg2] {
             let r = contrast(th.get(f).rgb, th.get(b).rgb);
             if r < 4.5 {
                 warn.push(format!(
-                    "{at}: kontras {} di atas {} hanya {r:.1}:1 (< 4.5)",
+                    "{at}: contrast of {} on {} is only {r:.1}:1 (< 4.5)",
                     f.key(),
                     b.key()
                 ));
@@ -415,7 +409,7 @@ fn flatten<'a>(
             Value::Table(sub) if !is_leaf(sub) => flatten(sub, &key, out, at, warn),
             _ => match Tok::from_key(&key) {
                 Some(tok) => out.push((tok, v, key)),
-                None => warn.push(format!("{at}: token \"{key}\" tidak dikenal — diabaikan")),
+                None => warn.push(format!("{at}: unknown token \"{key}\" — ignored")),
             },
         }
     }
@@ -463,8 +457,8 @@ pub fn parse_ansi16(s: &str) -> Result<Option<Color>, String> {
     }))
 }
 
-/// Nilai warna: `"#rrggbb"`, `"#rgb"`, nama token (alias), atau
-/// `{ rgb = "#…", ansi256 = N, ansi16 = "nama" }`.
+/// Color value: `"#rrggbb"`, `"#rgb"`, a token name (alias), or
+/// `{ rgb = "#…", ansi256 = N, ansi16 = "name" }`.
 pub fn parse_color(v: &Value, th: &Theme, ansi_default: Option<Color>) -> Result<Swatch, String> {
     match v {
         Value::String(s) => {
@@ -488,7 +482,7 @@ pub fn parse_color(v: &Value, th: &Theme, ansi_default: Option<Color>) -> Result
                     th.get(tk)
                 }
                 Some(other) => return Err(format!("rgb {other}")),
-                None => return Err("butuh rgb = \"#rrggbb\"".into()),
+                None => return Err("needs rgb = \"#rrggbb\"".into()),
             };
             let mut s = base;
             if let Some(i) = t.get("ansi256") {
@@ -508,7 +502,7 @@ pub fn parse_color(v: &Value, th: &Theme, ansi_default: Option<Color>) -> Result
     }
 }
 
-/// Indeks xterm-256 terdekat (kubus 6×6×6 + 24 abu-abu).
+/// Nearest xterm-256 index (6×6×6 cube + 24 grays).
 pub fn nearest_256(rgb: u32) -> u8 {
     let (r, g, b) = ((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
     let lv = [0u32, 95, 135, 175, 215, 255];
@@ -534,8 +528,8 @@ pub fn nearest_256(rgb: u32) -> u8 {
     best.1
 }
 
-/// Lapisan latar yang dihitung otomatis jangan jatuh ke indeks 256 yang sama
-/// (kartu akan hilang). Geser abu-abu satu langkah menjauhi latar aplikasi.
+/// Automatically computed background layers must not land on the same 256 index
+/// (the cards would disappear). Move the gray one step away from the app background.
 fn fix_layers(th: &mut Theme, entries: &[(Tok, &Value, String)]) {
     let pinned = |t: Tok| {
         entries
@@ -560,7 +554,7 @@ fn fix_layers(th: &mut Theme, entries: &[(Tok, &Value, String)]) {
     th.resolve();
 }
 
-/// Rasio kontras WCAG 2.x.
+/// WCAG 2.x contrast ratio.
 pub fn contrast(a: u32, b: u32) -> f64 {
     fn lum(v: u32) -> f64 {
         let f = |c: u32| {
@@ -578,7 +572,7 @@ pub fn contrast(a: u32, b: u32) -> f64 {
     (hi + 0.05) / (lo + 0.05)
 }
 
-/// Dari mana pilihan tema berasal.
+/// Where the theme choice came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Flag,
@@ -621,8 +615,8 @@ fn lookup(spec: &str, cat: &Catalog, warn: &mut Vec<String>) -> Option<Theme> {
     cat.find(spec).cloned()
 }
 
-/// Prioritas: `--theme` > `QURANIFY_THEME` > `settings.json` (atau `auto`) > bawaan.
-/// `detected` = jenis latar terminal (hanya dipakai bila `theme_auto`).
+/// Precedence: `--theme` > `QURANIFY_THEME` > `settings.json` (or `auto`) > default.
+/// `detected` = the terminal background kind (only used when `theme_auto`).
 pub fn resolve(
     cli: Option<&str>,
     env: Option<&str>,
@@ -644,7 +638,7 @@ pub fn resolve(
             };
         }
         warnings.push(format!(
-            "Tema \"{spec}\" tidak ditemukan — memakai {}",
+            "Theme \"{spec}\" not found — using {}",
             default_theme().name
         ));
         return Resolved {
@@ -653,7 +647,7 @@ pub fn resolve(
             warnings,
         };
     }
-    // `theme = "auto"` setara dengan `theme_auto = true` (tak terdeteksi → gelap).
+    // `theme = "auto"` equals `theme_auto = true` (not detected → dark).
     let auto_word = settings.theme.trim().eq_ignore_ascii_case("auto");
     let (spec, src) = match (settings.theme_auto || auto_word, detected) {
         (true, Some(Kind::Light)) => (settings.theme_light.as_str(), Source::Auto),
@@ -677,7 +671,7 @@ pub fn resolve(
         },
         None => {
             warnings.push(format!(
-                "Tema \"{spec}\" tidak ditemukan — memakai {}",
+                "Theme \"{spec}\" not found — using {}",
                 default_theme().name
             ));
             Resolved {
@@ -689,7 +683,7 @@ pub fn resolve(
     }
 }
 
-/// Jenis latar dari `COLORFGBG` ("15;0" = teks putih di latar hitam).
+/// Background kind from `COLORFGBG` ("15;0" = white text on a black background).
 pub fn kind_from_colorfgbg(v: &str) -> Option<Kind> {
     let bg: u8 = v.rsplit(';').next()?.trim().parse().ok()?;
     Some(if bg == 7 || bg == 15 {
@@ -699,7 +693,7 @@ pub fn kind_from_colorfgbg(v: &str) -> Option<Kind> {
     })
 }
 
-/// Jenis latar dari balasan OSC 11 (`rgb:RRRR/GGGG/BBBB`).
+/// Background kind from an OSC 11 reply (`rgb:RRRR/GGGG/BBBB`).
 pub fn kind_from_osc11(reply: &str) -> Option<Kind> {
     let i = reply.find("rgb:")?;
     let body = &reply[i + 4..];
@@ -714,13 +708,13 @@ pub fn kind_from_osc11(reply: &str) -> Option<Kind> {
     Some(if lum >= 0.5 { Kind::Light } else { Kind::Dark })
 }
 
-/// Pasang tema hasil resolusi sebagai tema aktif.
+/// Install the resolved theme as the active theme.
 pub fn install(r: &Resolved) {
     theme::set_current(r.theme.clone());
 }
 
-/// Deteksi terang/gelap terminal (hanya bila `theme_auto`): OSC 11 lalu `COLORFGBG`.
-/// Dipanggil setelah raw mode aktif dan sebelum kueri kemampuan crossterm.
+/// Detect the terminal light/dark background (only when `theme_auto`): OSC 11, then `COLORFGBG`.
+/// Called after raw mode is on and before crossterm's capability queries.
 pub fn detect_terminal_kind() -> Option<Kind> {
     if let Some(k) = query_osc11() {
         return Some(k);
@@ -734,12 +728,12 @@ pub fn detect_terminal_kind() -> Option<Kind> {
 fn query_osc11() -> Option<Kind> {
     use std::io::Write;
     use std::time::{Duration, Instant};
-    // SAFETY: isatty hanya membaca status deskriptor.
+    // SAFETY: isatty only reads the descriptor status.
     if unsafe { libc::isatty(0) } != 1 || unsafe { libc::isatty(1) } != 1 {
         return None;
     }
     let mut out = std::io::stdout();
-    // OSC 11 + DA1 sebagai penanda: terminal yang tak paham OSC 11 tetap membalas DA1.
+    // OSC 11 + DA1 as a sentinel: terminals that do not understand OSC 11 still answer DA1.
     out.write_all(b"\x1b]11;?\x1b\\\x1b[c").ok()?;
     out.flush().ok()?;
     let deadline = Instant::now() + Duration::from_millis(200);
@@ -754,19 +748,19 @@ fn query_osc11() -> Option<Kind> {
             events: libc::POLLIN,
             revents: 0,
         };
-        // SAFETY: satu pollfd valid di stack.
+        // SAFETY: one valid pollfd on the stack.
         let n = unsafe { libc::poll(&mut pfd, 1, left.as_millis() as libc::c_int) };
         if n <= 0 {
             break;
         }
         let mut b = [0u8; 256];
-        // SAFETY: buffer valid dengan panjang yang benar.
+        // SAFETY: a valid buffer with the correct length.
         let r = unsafe { libc::read(0, b.as_mut_ptr().cast(), b.len()) };
         if r <= 0 {
             break;
         }
         got.extend_from_slice(&b[..r as usize]);
-        // Balasan DA1 `ESC [ ? … c` menandai akhir.
+        // The DA1 reply `ESC [ ? … c` marks the end.
         if let Some(i) = find_sub(&got, b"\x1b[?") {
             if got[i..].contains(&b'c') {
                 break;
@@ -809,7 +803,7 @@ mod tests {
         assert_eq!(parse_ansi16("dark-gray"), Ok(Some(Color::DarkGray)));
         assert_eq!(parse_ansi16("reset"), Ok(Some(Color::Reset)));
         assert_eq!(parse_ansi16("none"), Ok(None));
-        assert!(parse_ansi16("ungu").is_err());
+        assert!(parse_ansi16("purple-ish").is_err());
         assert_eq!(nearest_256(0x000000), 16);
         assert_eq!(nearest_256(0xffffff), 231);
         assert!(contrast(0xffffff, 0x000000) > 20.9);
@@ -818,11 +812,11 @@ mod tests {
     #[test]
     fn parse_hex_alias_and_table_forms() {
         let (t, w) = parse_str(
-            "uji",
+            "test",
             r##"
 [meta]
-name = "Uji"
-extends = "arang"
+name = "Test"
+extends = "charcoal"
 [colors]
 accent = "#ff8800"
 "sel.bg" = { hex = "#203040", ansi256 = 24, ansi16 = "blue" }
@@ -833,38 +827,38 @@ bg = "#101010"
             &cat(),
         );
         assert!(w.is_empty(), "{w:?}");
-        assert_eq!(t.id, "uji");
-        assert_eq!(t.name, "Uji");
-        assert_eq!(t.extends.as_deref(), Some("arang"));
+        assert_eq!(t.id, "test");
+        assert_eq!(t.name, "Test");
+        assert_eq!(t.extends.as_deref(), Some("charcoal"));
         assert_eq!(t.get(Tok::Acc).rgb, 0xff8800);
         let sel = t.get(Tok::Sel);
         assert_eq!((sel.rgb, sel.idx, sel.ansi), (0x203040, 24, Some(Color::Blue)));
         assert_eq!(t.get(Tok::Gold).rgb, 0xff8800, "alias token");
-        assert_eq!(t.get(Tok::BarBg).rgb, 0x101010, "tabel bersarang");
-        // turunan mengikuti aksen baru
+        assert_eq!(t.get(Tok::BarBg).rgb, 0x101010, "nested table");
+        // derived tokens follow the new accent
         assert_eq!(t.get(Tok::ProgressFill).rgb, 0xff8800);
-        // token lain dari dasar
-        let arang = builtin("arang").unwrap();
-        assert_eq!(t.get(Tok::Info), arang.get(Tok::Info));
+        // other tokens come from the base
+        let charcoal = builtin("charcoal").unwrap();
+        assert_eq!(t.get(Tok::Info), charcoal.get(Tok::Info));
     }
 
     #[test]
     fn bad_color_falls_back_to_base_with_warning() {
-        let (t, w) = parse_str("x", "[colors]\naccent = \"#zz\"\nwarna_aneh = \"#fff\"\n", &cat());
+        let (t, w) = parse_str("x", "[colors]\naccent = \"#zz\"\nodd_color = \"#fff\"\n", &cat());
         let mm = default_theme();
         assert_eq!(t.get(Tok::Acc), mm.get(Tok::Acc));
         assert!(w.iter().any(|m| m.contains("accent")), "{w:?}");
-        assert!(w.iter().any(|m| m.contains("warna_aneh")), "{w:?}");
+        assert!(w.iter().any(|m| m.contains("odd_color")), "{w:?}");
     }
 
     #[test]
     fn broken_toml_and_unknown_extends_use_default() {
-        let (t, w) = parse_str("rusak", "[colors\naccent=", &cat());
+        let (t, w) = parse_str("broken", "[colors\naccent=", &cat());
         assert_eq!(t.get(Tok::Acc), default_theme().get(Tok::Acc));
         assert!(w.iter().any(|m| m.contains("TOML")), "{w:?}");
-        let (t, w) = parse_str("y", "[meta]\nextends = \"tidak-ada\"\n", &cat());
+        let (t, w) = parse_str("y", "[meta]\nextends = \"missing\"\n", &cat());
         assert_eq!(t.get(Tok::Bg0), default_theme().get(Tok::Bg0));
-        assert!(w.iter().any(|m| m.contains("tidak-ada")), "{w:?}");
+        assert!(w.iter().any(|m| m.contains("missing")), "{w:?}");
     }
 
     #[test]
@@ -873,7 +867,7 @@ bg = "#101010"
         let p = d.path();
         std::fs::write(
             p.join("a.toml"),
-            "[meta]\nextends=\"fajar\"\n[colors]\naccent=\"#111111\"\n",
+            "[meta]\nextends=\"fajar\"\n[colors]\naccent=\"#111111\"\n", // legacy id
         )
         .unwrap();
         std::fs::write(
@@ -884,35 +878,37 @@ bg = "#101010"
         std::fs::write(p.join("c.toml"), "[meta]\nextends=\"d\"\n").unwrap();
         std::fs::write(p.join("d.toml"), "[meta]\nextends=\"c\"\n").unwrap();
         std::fs::write(p.join("fajar.toml"), "[colors]\naccent=\"#333333\"\n").unwrap();
-        std::fs::write(p.join("rusak.toml"), "[[[").unwrap();
+        std::fs::write(p.join("broken.toml"), "[[[").unwrap();
         let c = Catalog::load(p);
         let b = c.find("b").unwrap();
         assert_eq!(b.get(Tok::Acc).rgb, 0x111111);
         assert_eq!(b.get(Tok::Gold).rgb, 0x222222);
-        assert_eq!(b.get(Tok::Bg0), builtin("fajar").unwrap().get(Tok::Bg0));
+        assert_eq!(b.get(Tok::Bg0), builtin("dawn").unwrap().get(Tok::Bg0));
         assert_eq!(b.kind, Kind::Light);
         assert!(
-            c.warnings.iter().any(|w| w.contains("berputar")),
+            c.warnings.iter().any(|w| w.contains("cycles")),
             "{:?}",
             c.warnings
         );
-        // bentrok id bawaan → -kustom, bawaan tetap utuh
+        // clash with a built-in id (legacy file name fajar.toml → dawn) → -custom,
+        // the built-in stays intact
         assert_eq!(
-            c.find("fajar").unwrap().get(Tok::Acc),
-            builtin("fajar").unwrap().get(Tok::Acc)
+            c.find("dawn").unwrap().get(Tok::Acc),
+            builtin("dawn").unwrap().get(Tok::Acc)
         );
-        assert_eq!(c.find("fajar-kustom").unwrap().get(Tok::Acc).rgb, 0x333333);
+        assert_eq!(c.find("dawn-custom").unwrap().get(Tok::Acc).rgb, 0x333333);
+        assert_eq!(c.find("fajar").unwrap().id, "dawn", "legacy id resolves");
         assert!(
-            c.find("rusak").is_some(),
-            "berkas rusak tetap muncul (dasar bawaan)"
+            c.find("broken").is_some(),
+            "a broken file still shows up (built-in base)"
         );
-        assert!(!c.warnings_for(c.find("rusak").unwrap()).is_empty());
-        // urutan siklus: bawaan dulu, lalu kustom terurut
-        assert_eq!(c.themes[0].id, "malam-madinah");
-        assert_eq!(c.step("laut-malam", 1).id, c.themes[6].id);
-        assert_eq!(c.step("malam-madinah", -1).id, c.themes.last().unwrap().id);
-        // folder tidak ada → hanya bawaan
-        let none = Catalog::load(&p.join("tidak-ada"));
+        assert!(!c.warnings_for(c.find("broken").unwrap()).is_empty());
+        // cycle order: built-ins first, then custom themes sorted
+        assert_eq!(c.themes[0].id, "madinah-night");
+        assert_eq!(c.step("night-sea", 1).id, c.themes[6].id);
+        assert_eq!(c.step("madinah-night", -1).id, c.themes.last().unwrap().id);
+        // missing folder → built-ins only
+        let none = Catalog::load(&p.join("missing"));
         assert_eq!(none.themes.len(), 6);
         assert!(none.warnings.is_empty());
     }
@@ -921,31 +917,31 @@ bg = "#101010"
     fn precedence_flag_env_settings_default() {
         let c = cat();
         let mut s = Settings {
-            theme: "arang".into(),
+            theme: "arang".into(), // legacy id, migrated on lookup,
             ..Settings::default()
         };
-        let r = resolve(Some("mushaf"), Some("fajar"), &s, None, &c);
+        let r = resolve(Some("mushaf"), Some("dawn"), &s, None, &c);
         assert_eq!((r.theme.id.as_str(), r.source), ("mushaf", Source::Flag));
-        let r = resolve(None, Some("Fajar"), &s, None, &c);
-        assert_eq!((r.theme.id.as_str(), r.source), ("fajar", Source::Env));
+        let r = resolve(None, Some("Dawn"), &s, None, &c);
+        assert_eq!((r.theme.id.as_str(), r.source), ("dawn", Source::Env));
         let r = resolve(None, None, &s, None, &c);
-        assert_eq!((r.theme.id.as_str(), r.source), ("arang", Source::Settings));
+        assert_eq!((r.theme.id.as_str(), r.source), ("charcoal", Source::Settings));
         s.theme = String::new();
         let r = resolve(None, None, &s, None, &c);
         assert_eq!(
             (r.theme.id.as_str(), r.source),
-            ("malam-madinah", Source::Default)
+            ("madinah-night", Source::Default)
         );
-        // tidak ditemukan → bawaan + peringatan, tidak gagal
-        let r = resolve(Some("tak-ada"), None, &s, None, &c);
-        assert_eq!(r.theme.id, "malam-madinah");
-        assert!(r.warnings.iter().any(|w| w.contains("tak-ada")));
-        let r = resolve(Some("/tidak/ada/tema.toml"), None, &s, None, &c);
-        assert_eq!(r.theme.id, "malam-madinah");
+        // not found → default + warning, never fails
+        let r = resolve(Some("nope"), None, &s, None, &c);
+        assert_eq!(r.theme.id, "madinah-night");
+        assert!(r.warnings.iter().any(|w| w.contains("nope")));
+        let r = resolve(Some("/no/such/theme.toml"), None, &s, None, &c);
+        assert_eq!(r.theme.id, "madinah-night");
         assert!(!r.warnings.is_empty());
-        s.theme = "hilang".into();
+        s.theme = "gone".into();
         let r = resolve(None, None, &s, None, &c);
-        assert_eq!(r.theme.id, "malam-madinah");
+        assert_eq!(r.theme.id, "madinah-night");
     }
 
     #[test]
@@ -953,24 +949,24 @@ bg = "#101010"
         let c = cat();
         let mut s = Settings::default();
         let r = resolve(None, None, &s, Some(Kind::Light), &c);
-        assert_eq!(r.theme.id, "malam-madinah", "auto mati secara bawaan");
+        assert_eq!(r.theme.id, "madinah-night", "auto is off by default");
         s.theme_auto = true;
         let r = resolve(None, None, &s, Some(Kind::Light), &c);
-        assert_eq!((r.theme.id.as_str(), r.source), ("fajar", Source::Auto));
+        assert_eq!((r.theme.id.as_str(), r.source), ("dawn", Source::Auto));
         let r = resolve(None, None, &s, Some(Kind::Dark), &c);
-        assert_eq!(r.theme.id, "malam-madinah");
+        assert_eq!(r.theme.id, "madinah-night");
         s.theme = "mushaf".into();
         let r = resolve(None, None, &s, None, &c);
-        assert_eq!(r.theme.id, "mushaf", "tak terdeteksi → settings.theme");
-        let r = resolve(Some("arang"), None, &s, Some(Kind::Light), &c);
-        assert_eq!(r.theme.id, "arang", "flag menang atas auto");
+        assert_eq!(r.theme.id, "mushaf", "not detected → settings.theme");
+        let r = resolve(Some("charcoal"), None, &s, Some(Kind::Light), &c);
+        assert_eq!(r.theme.id, "charcoal", "flag wins over auto");
     }
 
     #[test]
     fn path_spec_loads_file() {
         let d = tempfile::tempdir().unwrap();
-        let f = d.path().join("saya.toml");
-        std::fs::write(&f, "[meta]\nname=\"Saya\"\nextends=\"mushaf\"\n").unwrap();
+        let f = d.path().join("mine.toml");
+        std::fs::write(&f, "[meta]\nname=\"Mine\"\nextends=\"mushaf\"\n").unwrap();
         let r = resolve(
             Some(f.to_str().unwrap()),
             None,
@@ -978,7 +974,7 @@ bg = "#101010"
             None,
             &cat(),
         );
-        assert_eq!((r.theme.name.as_str(), r.source), ("Saya", Source::Flag));
+        assert_eq!((r.theme.name.as_str(), r.source), ("Mine", Source::Flag));
         assert_eq!(r.theme.kind, Kind::Light);
     }
 

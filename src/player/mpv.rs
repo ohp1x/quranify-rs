@@ -1,6 +1,6 @@
-//! Sesi mpv lewat JSON IPC (socket UNIX / named pipe Windows): jeda, seek,
-//! volume, posisi. Permintaan sinkron: tulis satu baris JSON, baca balasan
-//! dengan `request_id` yang sama (event lain diabaikan).
+//! mpv session over JSON IPC (UNIX socket / Windows named pipe): pause, seek,
+//! volume, position. Synchronous requests: write one JSON line, read the reply
+//! with the same `request_id` (other events are ignored).
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
@@ -77,11 +77,11 @@ impl MpvSession {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| anyhow!("gagal menjalankan mpv: {e}"))?;
+            .map_err(|e| anyhow!("failed to start mpv: {e}"))?;
         let deadline = Instant::now() + Duration::from_secs(8);
         let stream = loop {
             if let Ok(Some(st)) = child.try_wait() {
-                bail!("mpv keluar terlalu cepat (kode {st})");
+                bail!("mpv exited too quickly (code {st})");
             }
             match connect(&path) {
                 Ok(s) => break s,
@@ -90,7 +90,7 @@ impl MpvSession {
                     let _ = child.wait();
                     #[cfg(unix)]
                     let _ = std::fs::remove_file(&path);
-                    bail!("socket IPC mpv tidak siap: {e}");
+                    bail!("mpv IPC socket not ready: {e}");
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(50)),
             }
@@ -111,9 +111,9 @@ impl MpvSession {
             muted: false,
             speed: 1.0,
         };
-        // mpv ≥ 0.38 di Windows punya SMTC sendiri; matikan agar tidak dobel dengan
-        // kontrol media Quranify. Opsi tak dikenal di mpv lama → abaikan galatnya
-        // (tidak bisa lewat argumen karena opsi tak dikenal membuat mpv gagal start).
+        // mpv ≥ 0.38 on Windows has its own SMTC; turn it off so it does not double up with
+        // Quranify's media controls. Unknown option on older mpv → ignore the error
+        // (cannot be passed as an argument, since an unknown option makes mpv fail to start).
         #[cfg(windows)]
         let _ = session.send(json!(["set_property", "media-controls", "no"]));
         Ok(session)
@@ -123,7 +123,7 @@ impl MpvSession {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Kirim perintah, tunggu balasan dengan `request_id` yang sama.
+    /// Send a command and wait for the reply with the same `request_id`.
     pub fn send(&mut self, command: Value) -> Result<Value> {
         self.req += 1;
         let id = self.req;
@@ -137,7 +137,7 @@ impl MpvSession {
             buf.clear();
             let n = self.reader.read_line(&mut buf)?;
             if n == 0 {
-                bail!("koneksi IPC mpv tertutup");
+                bail!("mpv IPC connection closed");
             }
             if let Ok(v) = serde_json::from_str::<Value>(&buf) {
                 if v.get("request_id").and_then(Value::as_u64) == Some(id) {
@@ -145,7 +145,7 @@ impl MpvSession {
                 }
             }
             if Instant::now() > deadline {
-                bail!("mpv tidak menjawab (timeout)");
+                bail!("mpv did not respond (timeout)");
             }
         }
     }
@@ -167,8 +167,8 @@ impl MpvSession {
         }
     }
 
-    /// Muat media (ganti yang sedang diputar). Header HTTP hanya untuk
-    /// aliran Quranify (Referer/Origin seperti pemutar web).
+    /// Load media (replacing what is playing). HTTP headers only for
+    /// Quranify streams (Referer/Origin like the web player).
     pub fn load(&mut self, media: &str, headers: &[String], start: Option<f64>) -> Result<()> {
         self.load_with_pause(media, headers, start, false)
     }
@@ -221,7 +221,7 @@ impl MpvSession {
         self.muted = m;
         self.ok(json!(["set_property", "mute", m]))
     }
-    /// Kecepatan putar (properti `speed` mpv; nada dijaga oleh mpv).
+    /// Playback speed (mpv `speed` property; mpv preserves the pitch).
     pub fn set_speed(&mut self, s: f64) -> Result<()> {
         self.speed = s;
         self.ok(json!(["set_property", "speed", s]))
@@ -229,7 +229,7 @@ impl MpvSession {
     pub fn stop(&mut self) -> Result<()> {
         self.ok(json!(["stop"]))
     }
-    /// Sedang menunggu cache/jaringan (aliran belum cukup terisi).
+    /// Waiting for cache/network (the stream is not buffered enough yet).
     pub fn buffering(&mut self) -> bool {
         self.get("paused-for-cache")
             .and_then(|v| v.as_bool())
@@ -246,7 +246,7 @@ impl MpvSession {
         self.get("pause").and_then(|v| v.as_bool()).unwrap_or(false)
     }
 
-    /// Selesai: proses mati, `eof-reached`, atau idle tanpa berkas.
+    /// Finished: process died, `eof-reached`, or idle with no file.
     pub fn eof(&mut self) -> bool {
         if !self.alive() {
             return true;
@@ -261,7 +261,7 @@ impl MpvSession {
             .unwrap_or(true)
     }
 
-    /// Opsi cache aktif (untuk verifikasi: tidak ada tulis ke disk).
+    /// Active cache option (for verification: nothing is written to disk).
     pub fn cache_on_disk(&mut self) -> Option<bool> {
         self.get("cache-on-disk").and_then(|v| v.as_bool())
     }

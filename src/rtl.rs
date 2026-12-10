@@ -1,16 +1,16 @@
-//! Pembentukan huruf Arab (shaping) dan penyusunan kanan-ke-kiri untuk terminal.
+//! Arabic letter shaping and right-to-left layout for terminals.
 //!
-//! Kebanyakan terminal tidak melakukan bidi/shaping, jadi teks Arab tampil
-//! terbalik dan huruf tidak tersambung. Modul ini: menormalkan naskah untuk
-//! font terminal (mode `simple` bawaan), membungkus baris pada teks *logis*
-//! menurut lebar setelah shaping, lalu me-reshape dan menata ulang tiap baris
-//! (unicode-bidi) dengan harakat tetap menempel pada huruf dasarnya.
+//! Most terminals do no bidi/shaping, so Arabic text shows up
+//! reversed with unjoined letters. This module: normalizes the script for
+//! terminal fonts (the default `simple` mode), wraps lines on the *logical* text
+//! by width after shaping, then reshapes and reorders each line
+//! (unicode-bidi) with harakat kept attached to their base letters.
 //!
-//! Mode ([`RtlMode`]): **Bentuk** (bawaan), **Otomatis** (deteksi terminal —
-//! Ghostty/iTerm2/umum tetap dibentuk karena layar alternatif tidak menyusun
-//! bidi; Konsole/mlterm memakai bidi terminal; `QURANIFY_TERM_BIDI=1/0` memaksa),
-//! dan **Mati** untuk terminal yang sudah mendukung bidi asli
-//! (`--no-rtl-shaping` atau `QURANIFY_RTL=0`; `QURANIFY_RTL=auto` = Otomatis).
+//! Modes ([`RtlMode`]): **Shape** (default), **Auto** (terminal detection —
+//! Ghostty/iTerm2/generic are still shaped because the alternate screen does no
+//! bidi; Konsole/mlterm use terminal bidi; `QURANIFY_TERM_BIDI=1/0` forces it),
+//! and **Off** for terminals that already support native bidi
+//! (`--no-rtl-shaping` or `QURANIFY_RTL=0`; `QURANIFY_RTL=auto` = Auto).
 
 use std::sync::{OnceLock, RwLock};
 
@@ -40,7 +40,7 @@ impl Script {
         }
     }
 
-    /// Nama naskah dengan alias seperti versi Python; nilai tak dikenal → None.
+    /// Script name with aliases like the Python version; unknown values → None.
     pub fn parse(raw: &str) -> Option<Script> {
         let r = raw.trim().to_lowercase().replace('_', "-");
         match r.as_str() {
@@ -82,15 +82,15 @@ impl MarkerStyle {
     }
 }
 
-/// Mode RTL: aplikasi membentuk sendiri (bawaan), otomatis menurut terminal, atau mati.
+/// RTL mode: the app shapes itself (default), auto by terminal, or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RtlMode {
-    /// Reshape + bidi oleh aplikasi (aman untuk Ghostty, iTerm2, Kitty, …).
+    /// Reshape + bidi by the app (safe for Ghostty, iTerm2, Kitty, …).
     #[default]
     Shape,
-    /// Matikan shaping hanya jika terminal diketahui menangani bidi sendiri.
+    /// Turn shaping off only if the terminal is known to handle bidi itself.
     Auto,
-    /// Kirim teks logis apa adanya (terminal dengan bidi asli).
+    /// Send logical text as is (terminals with native bidi).
     Off,
 }
 
@@ -117,7 +117,7 @@ impl RtlMode {
             RtlMode::Off => RtlMode::Shape,
         }
     }
-    /// Mode dari pengaturan: `rtl_mode` jika diisi, selain itu `rtl_shaping` lama.
+    /// Mode from settings: `rtl_mode` if set, otherwise the legacy `rtl_shaping`.
     pub fn from_settings(settings: &Settings) -> RtlMode {
         RtlMode::parse(&settings.rtl_mode).unwrap_or(if settings.rtl_shaping {
             RtlMode::Shape
@@ -127,11 +127,11 @@ impl RtlMode {
     }
 }
 
-/// Terminal yang menangani bidi + penyambungan huruf Arab sendiri di layar alternatif.
+/// Terminals that handle bidi + Arabic letter joining themselves on the alternate screen.
 ///
-/// Sengaja konservatif: Ghostty (belum ada bidi) dan iTerm2 (RTL eksperimental,
-/// tidak berlaku di layar alternatif) tetap dibentuk aplikasi. `QURANIFY_TERM_BIDI=1/0`
-/// memaksa hasilnya.
+/// Deliberately conservative: Ghostty (no bidi yet) and iTerm2 (experimental RTL,
+/// not applied on the alternate screen) are still shaped by the app. `QURANIFY_TERM_BIDI=1/0`
+/// forces the result.
 pub fn terminal_native_bidi(env: &dyn Fn(&str) -> Option<String>) -> (bool, &'static str) {
     if let Some(v) = env("QURANIFY_TERM_BIDI").filter(|v| !v.trim().is_empty()) {
         return if env_flag(&v) {
@@ -163,7 +163,7 @@ pub fn terminal_native_bidi(env: &dyn Fn(&str) -> Option<String>) -> (bool, &'st
     (false, "terminal umum")
 }
 
-/// Opsi tampilan Arab yang berlaku.
+/// Effective Arabic display options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RtlOptions {
     pub shaping: bool,
@@ -185,7 +185,7 @@ impl Default for RtlOptions {
     }
 }
 
-/// Override dari baris perintah (None = ikuti env/pengaturan).
+/// Command-line overrides (None = follow env/settings).
 #[derive(Debug, Clone, Default)]
 pub struct RtlOverrides {
     pub shaping: Option<bool>,
@@ -202,7 +202,7 @@ fn env_flag(v: &str) -> bool {
 }
 
 impl RtlOptions {
-    /// Prioritas: flag CLI → variabel lingkungan → settings.json → bawaan.
+    /// Precedence: CLI flag → environment variable → settings.json → default.
     pub fn resolve(
         cli: &RtlOverrides,
         env: &dyn Fn(&str) -> Option<String>,
@@ -257,7 +257,7 @@ fn current_lock() -> &'static RwLock<RtlOptions> {
     C.get_or_init(|| RwLock::new(RtlOptions::default()))
 }
 
-/// Opsi global (diisi saat start dari CLI/env/pengaturan; bisa diubah di TUI).
+/// Global options (filled at start from CLI/env/settings; can be changed in the TUI).
 pub fn current() -> RtlOptions {
     *current_lock().read().unwrap()
 }
@@ -266,7 +266,7 @@ pub fn set_current(o: RtlOptions) {
     *current_lock().write().unwrap() = o;
 }
 
-/// Angka Arab-Indic (U+0660–U+0669).
+/// Arabic-Indic digits (U+0660–U+0669).
 pub fn to_arabic_indic(n: u32) -> String {
     n.to_string()
         .chars()
@@ -274,7 +274,7 @@ pub fn to_arabic_indic(n: u32) -> String {
         .collect()
 }
 
-/// Penanda ayat: `(١)` bawaan, atau ornamen `﴿١﴾`.
+/// Ayah marker: `(١)` by default, or the ornament `﴿١﴾`.
 pub fn ayah_marker(n: u32, style: MarkerStyle) -> String {
     let d = to_arabic_indic(n);
     match style {
@@ -292,7 +292,7 @@ fn is_uthmani_mark(c: char) -> bool {
         || (0x08D3..0x0900).contains(&o)
 }
 
-/// Tanda mushaf (waqf, rub el hizb, sajdah, huruf kecil): U+06D6–U+06ED.
+/// Mushaf marks (waqf, rub el hizb, sajdah, small letters): U+06D6–U+06ED.
 pub fn is_mushaf_mark(c: char) -> bool {
     (0x06D6..=0x06ED).contains(&(c as u32))
 }
@@ -310,7 +310,7 @@ pub fn has_presentation_forms(s: &str) -> bool {
     s.chars().any(is_presentation_form)
 }
 
-/// Lebar sel terminal, dihitung per grafem (sama seperti buffer ratatui).
+/// Terminal cell width, counted per grapheme (same as the ratatui buffer).
 pub fn display_width(s: &str) -> usize {
     s.graphemes(true).map(UnicodeWidthStr::width).sum()
 }
@@ -319,7 +319,7 @@ fn collapse_ws(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Buang harakat, dagger alef, tatweel, dan tanda mushaf.
+/// Strip harakat, dagger alef, tatweel, and mushaf marks.
 pub fn strip_harakat(text: &str) -> String {
     collapse_ws(
         &text
@@ -329,8 +329,8 @@ pub fn strip_harakat(text: &str) -> String {
     )
 }
 
-/// Ubah Uthmani agar ramah font terminal (mode simple / simple-clean):
-/// ٱ→ا, buang U+06D6–U+06ED, buang tatweel (tanda berikutnya tetap menempel).
+/// Make Uthmani terminal-font friendly (simple / simple-clean mode):
+/// ٱ→ا, drop U+06D6–U+06ED, drop tatweel (the following marks stay attached).
 pub fn normalize_uthmani(text: &str, script: Script) -> String {
     let mut buf = String::with_capacity(text.len());
     for c in text.chars() {
@@ -349,7 +349,7 @@ pub fn normalize_uthmani(text: &str, script: Script) -> String {
     }
 }
 
-/// Teks Arab siap tampil: korpus Tanzil (simple) jika ada, atau normalisasi.
+/// Display-ready Arabic text: the Tanzil corpus (simple) if present, or normalization.
 pub fn prepare_arabic(text: &str, script: Script, harakat: bool, ref_ayah: Option<(u32, u32)>) -> String {
     let mut source = text.trim().to_string();
     if script != Script::Uthmani {
@@ -375,8 +375,8 @@ fn reshaper() -> &'static ArabicReshaper {
             support_zwj: true,
             ..Default::default()
         };
-        // Hanya ligatur lam-alif (ligatur "Allah" ﷲ sering terlalu lebar di
-        // font terminal dan menelan harakat).
+        // Only lam-alif ligatures (the "Allah" ligature ﷲ is often too wide in
+        // terminal fonts and swallows harakat).
         cfg.update_ligature(ar_reshaper::prelude::LigatureNames::ARABIC_LIGATURE_ALLAH, false);
         ArabicReshaper::new(cfg)
     })
@@ -398,9 +398,9 @@ fn mirror(c: char) -> char {
     }
 }
 
-/// Urutan visual satu baris (paragraf RTL). Run RTL dibalik per grafem,
-/// sehingga harakat tetap *setelah* huruf dasarnya (aturan L3 UAX#9), dan
-/// karakter berpasangan dicerminkan (L4).
+/// Visual order of one line (RTL paragraph). RTL runs are reversed per grapheme,
+/// so harakat stay *after* their base letter (UAX#9 rule L3), and
+/// paired characters are mirrored (L4).
 pub fn visual_order(text: &str) -> String {
     if text.is_empty() {
         return String::new();
@@ -430,7 +430,7 @@ pub fn visual_order(text: &str) -> String {
     out.trim_end_matches(['\n', '\r']).to_string()
 }
 
-/// Reshape + bidi untuk satu baris visual. Harakat dipertahankan.
+/// Reshape + bidi for one visual line. Harakat are preserved.
 pub fn shape_line(text: &str, enabled: bool) -> String {
     if text.is_empty() || !enabled {
         return text.to_string();
@@ -478,7 +478,7 @@ fn break_word(word: &str, width: usize, enabled: bool) -> Vec<String> {
     lines
 }
 
-/// Bungkus teks logis per kata *sebelum* bidi, menurut lebar setelah shaping.
+/// Wrap logical text by word *before* bidi, by width after shaping.
 pub fn wrap_logical(text: &str, width: usize, enabled: bool) -> Vec<String> {
     let text = collapse_ws(text);
     if text.is_empty() {
@@ -522,7 +522,7 @@ pub fn wrap_logical(text: &str, width: usize, enabled: bool) -> Vec<String> {
     lines
 }
 
-/// Rata kanan dengan spasi hingga `width` sel.
+/// Right-align with spaces up to `width` cells.
 pub fn pad_right_align(text: &str, width: usize) -> String {
     let dw = display_width(text);
     if width > 0 && dw < width {
@@ -542,8 +542,8 @@ pub struct AyahFormat {
     pub surah: Option<u32>,
 }
 
-/// Baris visual untuk satu ayat: dibungkus dulu (logis), lalu shaping,
-/// rata kanan. Penanda ayat di akhir teks logis → tampil di sisi kiri.
+/// Visual lines for one ayah: wrapped first (logical), then shaped,
+/// right-aligned. The ayah marker at the end of the logical text → shown on the left.
 pub fn format_arabic_ayah(arabic: &str, ayah: u32, f: AyahFormat) -> Vec<String> {
     let enabled = f.opts.shaping;
     let mut body = arabic.trim().to_string();
@@ -585,7 +585,7 @@ pub fn format_arabic_ayah(arabic: &str, ayah: u32, f: AyahFormat) -> Vec<String>
     visual
 }
 
-/// Shaping untuk frasa pendek (nama surah, dll.) tanpa bungkus.
+/// Shaping for short phrases (surah names, etc.) without wrapping.
 pub fn shape_arabic(text: &str, opts: RtlOptions) -> String {
     let prepared = prepare_arabic(text, opts.script, opts.harakat, None);
     shape_line(&prepared, opts.shaping)
@@ -635,7 +635,7 @@ mod tests {
         let env_of = |pairs: &'static [(&'static str, &'static str)]| {
             move |k: &str| pairs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_string())
         };
-        // bawaan: shape
+        // default: shape
         let o = RtlOptions::resolve(&RtlOverrides::default(), &env_of(&[]), &st);
         assert_eq!(o.mode, RtlMode::Shape);
         assert!(o.shaping);
@@ -647,7 +647,7 @@ mod tests {
             let pairs: &'static [(&'static str, &'static str)] = prog;
             let o = RtlOptions::resolve(&RtlOverrides::default(), &env_of(pairs), &st);
             assert_eq!(o.mode, RtlMode::Auto);
-            assert!(o.shaping, "Ghostty/iTerm2 tetap dibentuk aplikasi");
+            assert!(o.shaping, "Ghostty/iTerm2 are still shaped by the app");
         }
         let o = RtlOptions::resolve(
             &RtlOverrides::default(),
@@ -661,7 +661,7 @@ mod tests {
             &st,
         );
         assert!(!o.shaping);
-        // QURANIFY_RTL=auto dan CLI --no-rtl-shaping
+        // QURANIFY_RTL=auto and CLI --no-rtl-shaping
         st.rtl_mode.clear();
         let o = RtlOptions::resolve(
             &RtlOverrides::default(),
@@ -676,7 +676,7 @@ mod tests {
         };
         let o = RtlOptions::resolve(&cli, &env_of(&[]), &st);
         assert_eq!(o.mode, RtlMode::Off);
-        // rtl_shaping lama tetap dihormati
+        // the legacy rtl_shaping is still honored
         st.rtl_shaping = false;
         assert_eq!(RtlMode::from_settings(&st), RtlMode::Off);
         assert_eq!(RtlMode::Shape.next(), RtlMode::Auto);
@@ -696,12 +696,12 @@ mod tests {
     #[test]
     fn marks_follow_base_letter_after_reorder() {
         let v = shape_line(&prepare_arabic(SURAH1[0], Script::Simple, true, None), true);
-        // tidak ada grafem yang diawali tanda gabung (harakat yatim)
+        // no grapheme starts with a combining mark (orphan harakat)
         for g in v.graphemes(true) {
             let first = g.chars().next().unwrap();
-            assert!(!is_mark(first) || g == " ", "harakat terlepas: {g:?}");
+            assert!(!is_mark(first) || g == " ", "detached harakat: {g:?}");
         }
-        // kata pertama logis (بسم) ada di sisi kanan visual
+        // the first logical word (بسم) is on the visual right side
         let last_word = v.split(' ').next_back().unwrap();
         assert!(strip_harakat(last_word).chars().count() >= 3);
     }

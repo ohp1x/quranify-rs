@@ -2,10 +2,9 @@
 name = "quranify"
 version = "0.1.0"
 edition = "2021"
-description = "TUI/CLI untuk menjelajah, mengalirkan, dan mengunduh tilawah Al-Qur'an (MP3Quran, Tanzil) plus aliran pribadi Quranify"
+description = "TUI/CLI to browse, stream, and download Quran recitations (MP3Quran, Tanzil) plus personal Quranify streaming"
 license = "MIT"
 repository = "https://github.com/upiksaleh/quranify-rs"
-homepage = "https://github.com/upiksaleh/quranify-rs"
 readme = "README.md"
 keywords = ["quran", "tui", "ratatui", "audio", "arabic"]
 categories = ["command-line-utilities"]

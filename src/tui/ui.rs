@@ -1,6 +1,6 @@
-//! Gambar TUI "Malam Madinah": bilah atas, seksi, bilah pemutar, navigasi, petunjuk.
+//! Draws the "Madinah Night" TUI: top bar, sections, player bar, navigation, hints.
 //!
-//! Semua daerah klik dicatat ke `app.hits` saat menggambar (lihat `mouse.rs`).
+//! Every click region is recorded into `app.hits` while drawing (see `mouse.rs`).
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -20,7 +20,7 @@ use crate::player::sources::Origin;
 use crate::quranify::{catalog, Access};
 use crate::rtl;
 
-// ---------- primitif ----------
+// ---------- primitives ----------
 
 pub(super) fn tr(lang: Lang, id: &'static str, en: &'static str) -> &'static str {
     if lang == Lang::Id {
@@ -30,7 +30,7 @@ pub(super) fn tr(lang: Lang, id: &'static str, en: &'static str) -> &'static str
     }
 }
 
-/// Tulis teks (dipotong ke `maxw` sel). Kembalikan lebar yang ditulis.
+/// Write text (clipped to `maxw` cells). Returns the width written.
 pub(super) fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, maxw: u16) -> u16 {
     if maxw == 0 || y >= buf.area.bottom() || x >= buf.area.right() {
         return 0;
@@ -41,7 +41,7 @@ pub(super) fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, maxw:
     nx.saturating_sub(x)
 }
 
-/// Kosongkan dan beri gaya seluruh `r`.
+/// Clear and style all of `r`.
 pub(super) fn fill(buf: &mut Buffer, r: Rect, style: Style) {
     let r = r.intersection(buf.area);
     for y in r.top()..r.bottom() {
@@ -53,13 +53,13 @@ pub(super) fn fill(buf: &mut Buffer, r: Rect, style: Style) {
     }
 }
 
-/// Beri gaya latar tanpa menghapus isi.
+/// Style the background without erasing the content.
 pub(super) fn tint(buf: &mut Buffer, r: Rect, style: Style) {
     let r = r.intersection(buf.area);
     buf.set_style(r, style);
 }
 
-/// Chip " label " di `x`; None jika tidak muat sebelum `max_x`.
+/// A " label " chip at `x`; None if it does not fit before `max_x`.
 pub(super) fn chip(buf: &mut Buffer, x: u16, y: u16, label: &str, style: Style, max_x: u16) -> Option<Rect> {
     let text = format!(" {label} ");
     let w = display_width(&text) as u16;
@@ -117,9 +117,9 @@ fn origin_label(o: Origin, lang: Lang) -> &'static str {
     }
 }
 
-// ---------- tabel umum ----------
+// ---------- generic table ----------
 
-/// Satu sel tabel.
+/// One table cell.
 pub(super) struct TCell {
     pub text: String,
     pub style: Style,
@@ -135,11 +135,11 @@ pub(super) fn tc(text: impl Into<String>, style: Style) -> TCell {
 pub(super) struct TRow {
     pub cells: Vec<TCell>,
     pub section: bool,
-    /// Tanda di kolom kiri (mis. ♪ sedang diputar).
+    /// Marker in the left column (e.g. ♪ now playing).
     pub mark: Option<(String, Style)>,
 }
 
-/// Tabel tanpa bingkai: kolom pas lebar, baris terpilih disorot, hit dicatat.
+/// Borderless table: columns fit to width, the selected row is highlighted, hits are recorded.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_table(
     buf: &mut Buffer,
@@ -249,7 +249,7 @@ pub(super) fn draw_table(
     }
 }
 
-/// Baris Browse → TRow (kolom sesuai urutan `order`).
+/// Browse row → TRow (columns in `order`).
 pub(super) fn browse_rows(b: &Browse, order: &[usize], styles: &[Tok]) -> Vec<TRow> {
     b.rows
         .iter()
@@ -270,7 +270,7 @@ pub(super) fn browse_rows(b: &Browse, order: &[usize], styles: &[Tok]) -> Vec<TR
         .collect()
 }
 
-// ---------- gambar utama ----------
+// ---------- main draw ----------
 
 pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
@@ -310,8 +310,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Tab::Home => home_cols = draw_home(buf, app, body, &mut hits),
         Tab::Reciter => draw_reciter(buf, app, body, &mut hits),
         Tab::Surah => draw_surah(buf, app, body, &mut hits),
-        Tab::Koleksi => draw_koleksi(buf, app, body, &mut hits),
-        Tab::Pustaka => super::ui2::draw_pustaka(buf, app, body, &mut hits),
+        Tab::Collections => draw_collections(buf, app, body, &mut hits),
+        Tab::Library => super::ui2::draw_library(buf, app, body, &mut hits),
         Tab::Settings => super::ui2::draw_settings(buf, app, body, &mut hits),
         Tab::NowPlaying | Tab::Reading => super::ui2::draw_now_playing(buf, app, body, &mut hits),
     }
@@ -331,7 +331,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Overlay::None => {}
     }
     if let Some(inp) = &app.input {
-        // baris input di atas petunjuk (atau baris terakhir isi)
+        // input line above the hints (or the last content row)
         let y = if hint.height > 0 {
             hint.y
         } else {
@@ -370,7 +370,7 @@ fn draw_top(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let bw = put(buf, x, r.y, &brand, theme::bold(Tok::Gold), r.width);
     hits.push(Rect::new(x, r.y, bw, 1), Hit::Brand);
     x += bw + 1;
-    // kanan: bahasa + pencarian
+    // right: language + search
     let lang_label = format!(" {} ", lang.code().to_uppercase());
     let lw = display_width(&lang_label) as u16;
     let lang_x = r.right().saturating_sub(lw + 1);
@@ -423,7 +423,7 @@ fn draw_top(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
         );
         x += w;
     }
-    // kotak cari → palet
+    // search box → palette
     let avail = right_limit.saturating_sub(x + 2);
     let search = if avail >= 44 {
         format!(
@@ -513,9 +513,9 @@ fn draw_hint(buf: &mut Buffer, app: &App, r: Rect, _hits: &mut Hits) {
     );
 }
 
-// ---------- bilah pemutar (lihat `player_bar.rs`) ----------
+// ---------- player bar (see `player_bar.rs`) ----------
 
-/// (judul, nama Arab terbentuk, meta) trek aktif.
+/// (title, shaped Arabic name, meta) of the active track.
 pub(super) fn track_title(app: &App) -> Option<(String, String, String)> {
     let tr_ = app.current_track()?;
     let title = if tr_.surah > 0 {
@@ -549,7 +549,7 @@ pub(super) fn track_title(app: &App) -> Option<(String, String, String)> {
     Some((title, ar, meta.join(" · ")))
 }
 
-// ---------- beranda ----------
+// ---------- home ----------
 
 struct HomeEl {
     y: u16,
@@ -633,8 +633,8 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
         let nrows = (e - s).div_ceil(cols) as u16;
         y += nrows * (card_h + row_gap) + 1;
     }
-    // Viewport halaman Beranda: disimpan per daftar (roda menggulirnya, seleksi
-    // tetap); hanya digeser seperlunya saat seleksi/ukuran berubah.
+    // The Home page viewport: stored per list (the wheel scrolls it, the selection
+    // stays); only shifted as needed when the selection/size changes.
     let total = y as usize;
     let sel = b.selected;
     let span = els
@@ -648,7 +648,7 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
                 .filter(|e| matches!(e.kind, HomeKind::Title(..)) && e.y <= se.y)
                 .map(|e| e.y as usize)
                 .max()
-                // seksi pertama: sertakan hero di puncak halaman bila muat
+                // first section: include the hero at the top of the page when it fits
                 .map(|t| {
                     if els
                         .iter()
@@ -662,8 +662,8 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
         });
     let offset = hits.view_offset_span(ListId::Home, sel, span, total, area.height as usize) as u16;
     hits.push(area, Hit::Area(ListId::Home));
-    // Gambar seluruh halaman ke buffer sementara lalu salin jendela yang tampak,
-    // agar kartu di tepi terpotong rapi (bukan hilang) saat digulir per baris.
+    // Draw the whole page into a scratch buffer, then copy the visible window,
+    // so cards at the edges are clipped cleanly (not dropped) when scrolling by row.
     let page = Rect::new(area.x, 0, area.width, (total as u16).max(area.height));
     let mut pbuf = Buffer::empty(page);
     fill(&mut pbuf, page, theme::on(Tok::Text, Tok::Bg0));
@@ -716,7 +716,7 @@ fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) -> usize 
             buf[(x, area.y + dy)] = pbuf[(x, py)].clone();
         }
     }
-    // daerah klik: geser ke layar dan potong ke jendela yang tampak
+    // click regions: shift onto the screen and clip to the visible window
     for r in phits.regions {
         let top = r.rect.y.max(offset);
         let bottom = r.rect.bottom().min(offset + area.height);
@@ -879,7 +879,7 @@ fn draw_hero(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
 
 // ---------- panel ----------
 
-/// Bagi area menjadi (daftar, detail) atau satu panel (sempit).
+/// Split the area into (list, detail) or a single pane (narrow).
 pub(super) fn split_panes(app: &App, area: Rect, list_w: u16) -> (Option<Rect>, Option<Rect>) {
     if area.width >= WIDE_COLS {
         let lw = list_w.min(area.width / 2);
@@ -898,7 +898,7 @@ pub(super) fn split_panes(app: &App, area: Rect, list_w: u16) -> (Option<Rect>, 
     }
 }
 
-/// Garis pemisah vertikal di kolom `x`.
+/// Vertical divider at column `x`.
 pub(super) fn vsep(buf: &mut Buffer, x: u16, area: Rect) {
     let ch = if theme::ascii() { "|" } else { "│" };
     for y in area.top()..area.bottom() {
@@ -906,7 +906,7 @@ pub(super) fn vsep(buf: &mut Buffer, x: u16, area: Rect) {
     }
 }
 
-/// Judul panel daftar + kotak filter.
+/// List pane title + filter box.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn list_header(
     buf: &mut Buffer,
@@ -939,7 +939,7 @@ pub(super) fn list_header(
     }
 }
 
-/// Tombol aksi berderet.
+/// A row of action buttons.
 pub(super) fn action_row(
     buf: &mut Buffer,
     x: u16,
@@ -1054,7 +1054,7 @@ fn draw_rec_list(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     draw_two_line_list(buf, app, b, body, focused, ListId::RecList, hits);
 }
 
-/// Daftar reciter dua baris (nama / negara · riwayat).
+/// Two-line reciter list (name / country · riwayah).
 fn draw_two_line_list(
     buf: &mut Buffer,
     app: &App,
@@ -1203,10 +1203,11 @@ fn draw_rec_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mut 
         tx + 2,
         y + 1,
         &format!(
-            "{} · {} surah · {} riwayat · {status}",
+            "{} · {} surah · {} {} · {status}",
             rec.country_name.clone().unwrap_or_default(),
             n,
-            moshafs.len()
+            moshafs.len(),
+            tr(lang, "riwayat", "riwayah"),
         ),
         theme::fg(Tok::Text2),
         tw.saturating_sub(2),
@@ -1275,7 +1276,7 @@ fn draw_rec_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mut 
         .filter(|t| t.reciter_id == id)
         .map(|t| t.surah);
     if b.columns.len() == 6 {
-        // # | Surah | Arti | Ayat | Tempat | Arab
+        // # | Surah | Meaning | Ayahs | Place | Arabic
         let cols = [
             layout::rcol(3, false, 0),
             layout::col(14, true, 0),
@@ -1604,7 +1605,7 @@ fn draw_surah_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mu
     );
 }
 
-// ---------- koleksi ----------
+// ---------- collections ----------
 
 pub(super) fn subtabs(buf: &mut Buffer, r: Rect, labels: &[String], active: usize, hits: &mut Hits) {
     let mut x = r.x + 1;
@@ -1633,15 +1634,15 @@ fn mark_premium(rows: &mut [TRow], col: usize) {
     }
 }
 
-fn draw_koleksi(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
+fn draw_collections(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let lang = app.lang;
     let labels: Vec<String> = if area.width < 72 {
         vec![
-            "Kol".into(),
-            "Grup".into(),
+            tr(lang, "Kol", "Coll").into(),
+            tr(lang, "Grup", "Groups").into(),
             tr(lang, "Cerita", "Story").into(),
             "MP3".into(),
-            "Kat".into(),
+            tr(lang, "Kat", "Cat").into(),
         ]
     } else {
         vec![
@@ -1656,13 +1657,13 @@ fn draw_koleksi(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
         buf,
         Rect::new(area.x, area.y, area.width, 1),
         &labels,
-        app.kol_sub,
+        app.coll_sub,
         hits,
     );
     let body = Rect::new(area.x, area.y + 2, area.width, area.height.saturating_sub(2));
     let focused = app.cur_focus() == Focus::List;
-    match app.kol_sub {
-        KOL_KOLEKSI => {
+    match app.coll_sub {
+        COLL_COLLECTIONS => {
             let (list, detail) = split_panes(app, body, 40);
             if let Some(l) = list {
                 let b = app.b(BrowseId::ColList);
@@ -1698,7 +1699,7 @@ fn draw_koleksi(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
                 draw_col_detail(buf, app, d, list.is_none(), hits);
             }
         }
-        KOL_GRUP => {
+        COLL_GROUPS => {
             let (list, detail) = split_panes(app, body, 36);
             if let Some(l) = list {
                 let b = app.b(BrowseId::GrpList);
@@ -1754,7 +1755,7 @@ fn draw_koleksi(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
                 draw_two_line_list(buf, app, b, tb, !focused, ListId::GrpDetail, hits);
             }
         }
-        KOL_CERITA => {
+        COLL_STORIES => {
             let b = app.b(BrowseId::Stories);
             put(
                 buf,
@@ -1788,7 +1789,7 @@ fn draw_koleksi(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
                 hits,
             );
         }
-        KOL_MP3 => super::ui2::draw_mp3(buf, app, body, hits),
+        COLL_MP3 => super::ui2::draw_mp3(buf, app, body, hits),
         _ => super::ui2::draw_catalog(buf, app, body, hits),
     }
 }
@@ -1878,7 +1879,7 @@ fn draw_col_detail(buf: &mut Buffer, app: &App, r: Rect, solo: bool, hits: &mut 
     );
 }
 
-/// Baris tab Katalog (dipakai juga oleh navigasi).
+/// Catalog tab row (also used by the navigation).
 pub fn catalog_rows(app: &App) -> Vec<Vec<String>> {
     super::ui2::catalog_rows(app)
 }

@@ -1,5 +1,5 @@
-//! Backend cadangan berbasis proses (ffplay, mpg123, vlc). Jeda lewat
-//! SIGSTOP/SIGCONT (Unix); seek/volume dengan menjalankan ulang proses.
+//! Process-based fallback backends (ffplay, mpg123, vlc). Pause via
+//! SIGSTOP/SIGCONT (Unix); seek/volume by restarting the process.
 
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
@@ -52,7 +52,7 @@ impl FallbackSession {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| anyhow!("gagal menjalankan {}: {e}", self.kind))?;
+            .map_err(|e| anyhow!("failed to start {}: {e}", self.kind))?;
         self.child = Some(child);
         self.media = Some(media.into());
         self.started = Some(Instant::now());
@@ -105,7 +105,7 @@ impl FallbackSession {
         #[cfg(not(unix))]
         {
             Err(anyhow!(
-                "jeda tidak didukung oleh {} di sistem ini; pakai mpv",
+                "pause is not supported by {} on this system; use mpv",
                 self.kind
             ))
         }

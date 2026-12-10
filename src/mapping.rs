@@ -1,4 +1,4 @@
-//! Pemetaan item Quranify ke padanan sumber terbuka (MP3Quran).
+//! Mapping Quranify items to open-source equivalents (MP3Quran).
 
 use std::collections::BTreeMap;
 
@@ -91,7 +91,7 @@ pub fn qf_reciter_page(r: &QfReciter) -> String {
         .unwrap_or_else(|| "https://quranify.pro/en/reciters".into())
 }
 
-/// Cari reciter MP3Quran paling mirip (id dipakai hanya jika nama juga mirip).
+/// Find the most similar MP3Quran reciter (the id is used only if the name is similar too).
 pub fn map_reciter(qf: &QfReciter, mp3: &Mp3Catalog) -> ReciterMap {
     let name = qf.name.as_str();
     let placeholder = qf.name_is_placeholder;
@@ -104,7 +104,7 @@ pub fn map_reciter(qf: &QfReciter, mp3: &Mp3Catalog) -> ReciterMap {
             if score >= 0.35 {
                 best = Some(cand);
                 best_score = score.max(0.85);
-                reason = "id+nama sama dengan MP3Quran".into();
+                reason = "same id+name as MP3Quran".into();
             }
         }
     }
@@ -117,17 +117,17 @@ pub fn map_reciter(qf: &QfReciter, mp3: &Mp3Catalog) -> ReciterMap {
             if score > best_score {
                 best = Some(rec);
                 best_score = score;
-                reason = "cocok nama".into();
+                reason = "name match".into();
             }
         }
     }
     let last_ok = best.map(|b| last_names_match(name, &b.name)).unwrap_or(false);
     let mut accept = false;
-    if best.is_some() && reason.starts_with("id+nama") && best_score >= 0.35 {
+    if best.is_some() && reason.starts_with("same id+name") && best_score >= 0.35 {
         accept = true;
     } else if best.is_some() && last_ok && best_score >= NAME_THRESHOLD {
         accept = true;
-        reason = format!("{reason} + nama keluarga");
+        reason = format!("{reason} + family name");
     } else if best.is_some() && best_score >= 0.93 {
         accept = true;
     }
@@ -149,7 +149,7 @@ pub fn map_reciter(qf: &QfReciter, mp3: &Mp3Catalog) -> ReciterMap {
         }
         _ => ReciterMap::QuranifyOnly {
             score: if best.is_some() { round3(best_score) } else { 0.0 },
-            reason: "tidak ada padanan nama yang cukup yakin di MP3Quran".into(),
+            reason: "no confident name match on MP3Quran".into(),
             page: qf_reciter_page(qf),
             note: QURANIFY_ONLY_NOTE,
         },
@@ -160,7 +160,7 @@ pub fn build_reciter_maps(qf: &QfCatalog, mp3: &Mp3Catalog) -> BTreeMap<i64, Rec
     qf.reciters.iter().map(|r| (r.id, map_reciter(r, mp3))).collect()
 }
 
-/// Map track koleksi ke surah penuh di MP3Quran, jika memungkinkan.
+/// Map a collection track to a full surah on MP3Quran, if possible.
 pub fn map_track(
     track: &CollectionTrack,
     page: &str,
@@ -177,7 +177,7 @@ pub fn map_track(
         note: QURANIFY_ONLY_NOTE,
     };
     if track.is_clip_or_special {
-        return only("klip / rentang ayat / versi khusus (mis. 'in salah', Ayatul Kursi)");
+        return only("clip / ayah range / special version (e.g. 'in salah', Ayatul Kursi)");
     }
     let mapping = track.reciter_id.and_then(|id| maps.get(&id));
     let Some(ReciterMap::Mapped {
@@ -188,10 +188,10 @@ pub fn map_track(
         ..
     }) = mapping
     else {
-        return only("qari tidak terpetakan ke MP3Quran");
+        return only("reciter not mapped to MP3Quran");
     };
     let (Some(surah), Some(server)) = (track.surah_number, server.as_ref()) else {
-        return only("surah atau server tidak lengkap");
+        return only("surah or server incomplete");
     };
     let moshaf = mp3
         .reciters
@@ -200,7 +200,7 @@ pub fn map_track(
         .and_then(|r| r.moshafs.iter().find(|m| Some(m.id) == *moshaf_id));
     if let Some(m) = moshaf {
         if !m.surah_list.contains(&surah) {
-            return only(&format!("surah {surah} tidak ada di moshaf MP3Quran terpilih"));
+            return only(&format!("surah {surah} is not in the selected MP3Quran moshaf"));
         }
     }
     let base = if server.ends_with('/') {
@@ -215,7 +215,7 @@ pub fn map_track(
         moshaf_id: *moshaf_id,
         surah_number: surah,
         url: format!("{base}{surah:03}.mp3"),
-        reason: "surah penuh dari qari yang terpetakan".into(),
+        reason: "full surah from a mapped reciter".into(),
     }
 }
 
@@ -306,7 +306,7 @@ mod tests {
             ReciterMap::QuranifyOnly { note, page, .. } => {
                 assert!(note.contains("quranify.pro") || page.contains("quranify.pro"))
             }
-            _ => panic!("harus quranify_only"),
+            _ => panic!("expected quranify_only"),
         }
     }
 
@@ -345,7 +345,7 @@ mod tests {
                 assert!(url.ends_with("018.mp3"));
                 assert!(!url.contains("quranify.pro"));
             }
-            _ => panic!("harus mapped"),
+            _ => panic!("expected mapped"),
         }
     }
 }

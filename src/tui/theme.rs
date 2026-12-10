@@ -1,8 +1,8 @@
-//! Sistem tema (QUR-4): token semantik tunggal, enam tema bawaan (Malam Madinah
-//! bawaan), tema kustom TOML, dan cadangan 256/16 warna serta NO_COLOR.
+//! Theme system (QUR-4): a single set of semantic tokens, six built-in themes (Madinah Night
+//! is the default), custom TOML themes, and 256/16-color plus NO_COLOR fallbacks.
 //!
-//! Profil dipilih sekali saat TUI mulai ([`init_from_env`]); bawaan (tes,
-//! tangkapan layar) adalah truecolor. Ikon BMP satu sel, dengan cadangan ASCII
+//! The profile is chosen once when the TUI starts ([`init_from_env`]); the default (tests,
+//! screenshots) is truecolor. One-cell BMP icons, with an ASCII fallback
 //! (`QURANIFY_ICONS=ascii`).
 
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -19,12 +19,14 @@ pub enum Profile {
 }
 
 impl Profile {
-    pub fn label(self) -> &'static str {
-        match self {
-            Profile::TrueColor => "truecolor",
-            Profile::Ansi256 => "256 warna",
-            Profile::Ansi16 => "16 warna",
-            Profile::Mono => "NO_COLOR",
+    pub fn label(self, indonesian: bool) -> &'static str {
+        match (self, indonesian) {
+            (Profile::TrueColor, _) => "truecolor",
+            (Profile::Ansi256, true) => "256 warna",
+            (Profile::Ansi256, false) => "256 colors",
+            (Profile::Ansi16, true) => "16 warna",
+            (Profile::Ansi16, false) => "16 colors",
+            (Profile::Mono, _) => "NO_COLOR",
         }
     }
 }
@@ -61,7 +63,7 @@ pub fn ascii() -> bool {
     ASCII.load(Ordering::Relaxed) == 1
 }
 
-/// Deteksi profil dari variabel lingkungan (murni → mudah dites).
+/// Detect the profile from environment variables (pure → easy to test).
 pub fn detect(env: &dyn Fn(&str) -> Option<String>) -> Profile {
     if env("NO_COLOR").is_some_and(|v| !v.is_empty()) {
         return Profile::Mono;
@@ -107,7 +109,7 @@ pub fn detect(env: &dyn Fn(&str) -> Option<String>) -> Profile {
     Profile::Ansi16
 }
 
-/// Pasang profil + ikon dari lingkungan proses (dipanggil oleh `tui::run`).
+/// Install the profile + icons from the process environment (called by `tui::run`).
 pub fn init_from_env() {
     let env = |k: &str| std::env::var(k).ok();
     set_profile(detect(&env));
@@ -118,7 +120,7 @@ pub fn init_from_env() {
     );
 }
 
-/// Jenis tema: menentukan pemetaan 16 warna, mode `auto`, dan label ☾/☀.
+/// Theme kind: decides the 16-color mapping, `auto` mode, and the ☾/☀ label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Dark,
@@ -153,7 +155,7 @@ impl Kind {
 
 macro_rules! tokens {
     ($($v:ident = $key:literal $(=> $from:ident)?),* $(,)?) => {
-        /// Token warna semantik — satu-satunya sumber warna UI (termasuk bilah pemutar).
+        /// Semantic color tokens — the single source of UI colors (including the player bar).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum Tok {
             $($v),*
@@ -162,14 +164,14 @@ macro_rules! tokens {
         impl Tok {
             pub const ALL: &'static [Tok] = &[$(Tok::$v),*];
 
-            /// Kunci di berkas tema TOML (`"bg.app"`, `"bar.pill.hover"`, …).
+            /// Key in a TOML theme file (`"bg.app"`, `"bar.pill.hover"`, …).
             pub fn key(self) -> &'static str {
                 match self {
                     $(Tok::$v => $key),*
                 }
             }
 
-            /// Token turunan: bila tema tidak menulisnya, ikut token ini.
+            /// Derived token: when a theme does not set it, it follows this token.
             pub fn derived_from(self) -> Option<Tok> {
                 match self {
                     $(Tok::$v => tokens!(@from $($from)?)),*
@@ -230,7 +232,7 @@ impl Tok {
 
     pub fn from_key(k: &str) -> Option<Tok> {
         let k = k.trim().to_lowercase();
-        // alias lama dari struct Theme sebelumnya
+        // legacy aliases from the previous Theme struct
         let k = match k.as_str() {
             "app_bg" | "bg" => "bg.app",
             "accent2" => "gold",
@@ -254,13 +256,13 @@ fn hex(v: u32) -> Color {
     Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-/// Satu warna tema dengan cadangan per profil: truecolor, indeks 256, ANSI 16.
-/// Pada NO_COLOR semua swatch menjadi `None` (warna bawaan terminal).
+/// One theme color with per-profile fallbacks: truecolor, 256 index, ANSI 16.
+/// With NO_COLOR every swatch becomes `None` (the terminal's default colors).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Swatch {
     pub rgb: u32,
     pub idx: u8,
-    /// `None` = tidak dicat pada 16 warna (warna terminal).
+    /// `None` = not painted in 16 colors (terminal color).
     pub ansi: Option<Color>,
 }
 
@@ -273,7 +275,7 @@ impl Swatch {
         self.color_in(profile())
     }
 
-    /// Warna untuk profil tertentu (murni; mudah dites).
+    /// Color for a given profile (pure; easy to test).
     pub fn color_in(self, p: Profile) -> Option<Color> {
         match p {
             Profile::TrueColor => Some(hex(self.rgb)),
@@ -288,25 +290,25 @@ impl Swatch {
     }
 }
 
-/// Tema: token semantik lengkap. Tata letak tidak bergantung tema.
+/// Theme: a complete set of semantic tokens. The layout does not depend on the theme.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
     pub id: String,
     pub name: String,
     pub kind: Kind,
-    /// Deskripsi (Indonesia, Inggris).
+    /// Description (Indonesian, English).
     pub description: (String, String),
-    /// Berkas TOML untuk tema kustom; `None` = bawaan.
+    /// TOML file for custom themes; `None` = built-in.
     pub path: Option<std::path::PathBuf>,
-    /// Tema dasar (`extends`) untuk tema kustom.
+    /// Base theme (`extends`) for custom themes.
     pub extends: Option<String>,
-    /// Token yang ditulis eksplisit (sisanya turunan).
+    /// Tokens written explicitly (the rest are derived).
     explicit: Vec<Option<Swatch>>,
     resolved: Vec<Swatch>,
 }
 
 impl Theme {
-    /// Tema bawaan dari daftar token eksplisit (token turunan dihitung).
+    /// Built-in theme from a list of explicit tokens (derived tokens are computed).
     pub fn builtin(id: &str, name: &str, kind: Kind, desc: (&str, &str), tokens: &[(Tok, Swatch)]) -> Theme {
         let mut explicit = vec![None; Tok::COUNT];
         for (t, s) in tokens {
@@ -326,7 +328,7 @@ impl Theme {
         th
     }
 
-    /// Hitung ulang token turunan (setelah penimpaan).
+    /// Recompute derived tokens (after overrides).
     pub fn resolve(&mut self) {
         for t in Tok::ALL {
             let mut cur = *t;
@@ -341,7 +343,7 @@ impl Theme {
                     None => break,
                 }
             }
-            // token inti yang hilang (hanya mungkin pada data rusak): abu-abu netral
+            // missing core token (only possible with corrupt data): neutral gray
             self.resolved[t.index()] = v.unwrap_or(sw(0x808080, 244, Some(Color::Gray)));
         }
     }
@@ -354,7 +356,7 @@ impl Theme {
         self.explicit[t.index()]
     }
 
-    /// Timpa satu token (lalu panggil [`Theme::resolve`]).
+    /// Override one token (then call [`Theme::resolve`]).
     pub fn set(&mut self, t: Tok, s: Option<Swatch>) {
         self.explicit[t.index()] = s;
     }
@@ -372,29 +374,31 @@ impl Theme {
     }
 }
 
-/// Id tema bawaan.
-pub const DEFAULT_THEME: &str = "malam-madinah";
+/// Default theme id.
+pub const DEFAULT_THEME: &str = "madinah-night";
 
 static BUILTINS: LazyLock<Vec<Theme>> = LazyLock::new(super::theme_builtin::builtins);
 
-/// Enam tema bawaan (urutan siklus).
+/// The six built-in themes (cycle order).
 pub fn builtins() -> &'static [Theme] {
     &BUILTINS
 }
 
-/// Malam Madinah.
+/// Madinah Night.
 pub fn default_theme() -> &'static Theme {
     &BUILTINS[0]
 }
 
+/// Built-in theme by id; old Indonesian ids (e.g. `malam-madinah`) still resolve.
 pub fn builtin(id: &str) -> Option<&'static Theme> {
+    let id = crate::paths::migrate_theme_id(id);
     BUILTINS.iter().find(|t| t.id == id)
 }
 
 static CURRENT: LazyLock<RwLock<Arc<Theme>>> =
     LazyLock::new(|| RwLock::new(Arc::new(default_theme().clone())));
 
-/// Tema aktif.
+/// The active theme.
 pub fn current() -> Arc<Theme> {
     CURRENT
         .read()
@@ -402,13 +406,13 @@ pub fn current() -> Arc<Theme> {
         .unwrap_or_else(|e| e.into_inner().clone())
 }
 
-/// Pasang tema aktif (global, seperti profil warna).
+/// Install the active theme (global, like the color profile).
 pub fn set_current(t: Theme) {
     let mut g = CURRENT.write().unwrap_or_else(|e| e.into_inner());
     *g = Arc::new(t);
 }
 
-/// Swatch token pada tema aktif.
+/// Token swatch in the active theme.
 pub fn swatch(t: Tok) -> Swatch {
     match CURRENT.read() {
         Ok(g) => g.get(t),
@@ -416,12 +420,12 @@ pub fn swatch(t: Tok) -> Swatch {
     }
 }
 
-/// Warna token sesuai profil dan tema aktif. `None` = biarkan warna bawaan terminal.
+/// Token color for the active profile and theme. `None` = keep the terminal default.
 pub fn color(t: Tok) -> Option<Color> {
     swatch(t).color()
 }
 
-/// Gaya `fg` di atas `bg` dari swatch (latar dilewati jika profil tak punya warna).
+/// `fg` over `bg` style from swatches (the background is skipped if the profile has no color).
 pub fn swatch_style(fg: Swatch, bg: Option<Swatch>) -> Style {
     let mut s = Style::default();
     if let Some(c) = fg.color() {
@@ -433,7 +437,7 @@ pub fn swatch_style(fg: Swatch, bg: Option<Swatch>) -> Style {
     s
 }
 
-/// Gaya teks `fg` (tanpa latar).
+/// `fg` text style (no background).
 pub fn fg(t: Tok) -> Style {
     match color(t) {
         Some(c) => Style::default().fg(c),
@@ -441,7 +445,7 @@ pub fn fg(t: Tok) -> Style {
     }
 }
 
-/// Gaya `fg` di atas `bg`.
+/// `fg` over `bg` style.
 pub fn on(f: Tok, b: Tok) -> Style {
     let mut s = fg(f);
     if let Some(c) = color(b) {
@@ -457,7 +461,7 @@ pub fn bg(b: Tok) -> Style {
     }
 }
 
-/// Baris terpilih: latar SEL; pada NO_COLOR/16 warna dibalik.
+/// Selected row: SEL background; reversed on NO_COLOR/16 colors.
 pub fn selected() -> Style {
     match profile() {
         Profile::Mono | Profile::Ansi16 => Style::default().add_modifier(Modifier::REVERSED),
@@ -465,7 +469,7 @@ pub fn selected() -> Style {
     }
 }
 
-/// Chip/tab aktif (latar aksen).
+/// Active chip/tab (accent background).
 pub fn active_chip() -> Style {
     match profile() {
         Profile::Mono => Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD),
@@ -473,7 +477,7 @@ pub fn active_chip() -> Style {
     }
 }
 
-/// Chip/tombol pasif.
+/// Passive chip/button.
 pub fn chip() -> Style {
     on(Tok::Text2, Tok::Bg3)
 }
@@ -482,17 +486,17 @@ pub fn bold(t: Tok) -> Style {
     fg(t).add_modifier(Modifier::BOLD)
 }
 
-/// Apakah garis bingkai digambar (tidak pada 16 warna/mono agar tetap bersih).
+/// Whether border lines are drawn (not on 16 colors/mono, to keep it clean).
 pub fn rich() -> bool {
     matches!(profile(), Profile::TrueColor | Profile::Ansi256)
 }
 
-/// Warna monogram stabil per id (token `hue.0`–`hue.4` tema).
+/// Stable monogram color per id (the theme's `hue.0`–`hue.4` tokens).
 pub fn hue(n: u64) -> Tok {
     [Tok::Hue0, Tok::Hue1, Tok::Hue2, Tok::Hue3, Tok::Hue4][(n % 5) as usize]
 }
 
-/// Ikon satu sel (BMP) atau cadangan ASCII.
+/// One-cell icon (BMP) or ASCII fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Play,
@@ -735,7 +739,7 @@ mod tests {
     fn icons_are_single_cell() {
         use unicode_width::UnicodeWidthStr;
         for i in [Icon::Pause, Icon::Prev, Icon::Next] {
-            // dua glif 1 sel: target klik lebih nyaman
+            // two 1-cell glyphs: a more comfortable click target
             assert_eq!(UnicodeWidthStr::width(icon(i)), 2, "{i:?}");
             assert!(icon(i)
                 .chars()
@@ -766,7 +770,7 @@ mod tests {
     #[test]
     fn bar_tokens_follow_profile() {
         let th = default_theme();
-        assert_eq!(th.id, "malam-madinah");
+        assert_eq!(th.id, "madinah-night");
         let bar = th.get(Tok::BarBg);
         let acc = th.get(Tok::Acc);
         assert_eq!(
@@ -774,16 +778,20 @@ mod tests {
             Some(Color::Rgb(0x1a, 0x24, 0x20))
         );
         assert_eq!(acc.color_in(Profile::Ansi256), Some(Color::Indexed(42)));
-        assert_eq!(bar.color_in(Profile::Ansi16), None, "16 warna: tanpa latar kartu");
+        assert_eq!(
+            bar.color_in(Profile::Ansi16),
+            None,
+            "16 colors: no card background"
+        );
         assert_eq!(acc.color_in(Profile::Ansi16), Some(Color::Green));
         assert_eq!(acc.color_in(Profile::Mono), None);
         assert_eq!(th.get(Tok::ProgressTrack).color_in(Profile::Mono), None);
-        // satu sumber: token bilah turunan dari token inti
+        // single source: bar tokens are derived from core tokens
         assert_eq!(th.get(Tok::ProgressFill), acc);
         assert_eq!(
             th.get(Tok::Text).ansi,
             Some(Color::Reset),
-            "16 warna: teks = Reset"
+            "16 colors: text = Reset"
         );
         assert_eq!(th.get(Tok::Dim).rgb, 0x7f8f87);
     }
@@ -794,12 +802,12 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "malam-madinah",
-                "fajar",
-                "arang",
+                "madinah-night",
+                "dawn",
+                "charcoal",
                 "mushaf",
-                "kontras",
-                "laut-malam"
+                "high-contrast",
+                "night-sea"
             ]
         );
         for t in builtins() {

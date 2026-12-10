@@ -1,4 +1,4 @@
-//! Bilah pemutar bawah (gaya 1): tinggi, keadaan, sasaran klik, tanpa luap.
+//! Bottom player bar (style 1): height, states, click targets, no overflow.
 
 mod common;
 
@@ -24,7 +24,7 @@ fn playing(a: &mut App) {
     a.status = Some(status(PlayState::Playing, Some(21.0), Some(55.0)));
 }
 
-/// Baris bilah pemutar (tinggi dari `chrome`).
+/// Player bar rows (height from `chrome`).
 fn bar_rows(buf: &Buffer, w: u16, h: u16) -> Vec<String> {
     let c = layout::chrome(w, h);
     let y0 = c.top_h + c.body_h(h);
@@ -80,45 +80,49 @@ fn six_line_anatomy_at_140() {
     for r in &rows {
         println!("{r}");
     }
-    // bingkai: hanya judul status pendek di kiri, tanpa tag kanan
+    // frame: only a short status title on the left, no tag on the right
     let top = &rows[0];
-    assert!(top.contains("╭─ ▶ Sedang diputar ─"), "{top}");
+    assert!(top.contains("╭─ ▶ Now playing ─"), "{top}");
     assert!(
-        !top.contains("aliran") && !top.contains("≡") && !top.contains("0:21"),
+        !top.contains("stream") && !top.contains("≡") && !top.contains("0:21"),
         "{top}"
     );
     assert!(top.trim_end().ends_with("─╮"), "{top}");
     let bot = &rows[5];
-    assert!(!bot.contains("0:21") && !bot.contains("jeda"), "{bot}");
-    // baris 1: identitas kiri, chip + volume kanan
+    assert!(!bot.contains("0:21") && !bot.contains("paused"), "{bot}");
+    // row 1: identity on the left, chips + volume on the right
     assert!(rows[1].contains("1 Al-Fatihah"), "{}", rows[1]);
     assert!(
-        rows[1].contains("Beruntun") && rows[1].contains("1.0×") && rows[1].contains("tidur"),
+        rows[1].contains("Continuous") && rows[1].contains("1.0×") && rows[1].contains("sleep"),
         "{}",
         rows[1]
     );
     assert!(rows[1].contains("70"), "{}", rows[1]);
-    assert!(!rows[1].contains("aliran"), "lencana di baris bawah");
-    // baris 2: HANYA transport
+    assert!(!rows[1].contains("stream"), "the badge is on the bottom row");
+    // row 2: ONLY the transport
     assert!(rows[2].contains("❚❚") && rows[2].contains("‹‹") && rows[2].contains("››"));
     assert!(
-        !rows[2].contains("Beruntun") && !rows[2].contains("0:21") && !rows[2].contains("70"),
+        !rows[2].contains("Continuous") && !rows[2].contains("0:21") && !rows[2].contains("70"),
         "{}",
         rows[2]
     );
-    // baris 3: progres penuh lebar, waktu berlebar tetap
+    // row 3: full-width progress, fixed-width times
     assert!(
         rows[3].contains("0:21") && rows[3].contains("−0:34"),
         "{}",
         rows[3]
     );
-    // baris 4: meta + lencana aliran + posisi antrean
-    assert!(rows[4].contains("Pembukaan"), "{}", rows[4]);
-    assert!(rows[4].contains("≈ ayat"), "{}", rows[4]);
+    // row 4: meta + stream badge + queue position
+    assert!(rows[4].contains("The Opening"), "{}", rows[4]);
+    assert!(rows[4].contains("≈ ayah"), "{}", rows[4]);
     assert!(rows[4].contains("Yasser"), "{}", rows[4]);
-    assert!(rows[4].contains("aliran Quranify · tidak diunduh"), "{}", rows[4]);
+    assert!(
+        rows[4].contains("Quranify stream · not downloaded"),
+        "{}",
+        rows[4]
+    );
     assert!(rows[4].contains("≡ 1/3"), "{}", rows[4]);
-    // sasaran klik utama
+    // main click targets
     for c in [
         Ctrl::Shuffle,
         Ctrl::Prev,
@@ -136,8 +140,8 @@ fn six_line_anatomy_at_140() {
     assert!(find(&a, |k| *k == HitKind::NowPlaying).is_some());
     assert!(find(&a, |k| matches!(k, HitKind::Volume { .. })).is_some());
     let pr = a.hits.progress_rect().unwrap();
-    assert!(pr.width > 110, "progres penuh lebar: {pr:?}");
-    // padding: progres tidak menempel bingkai kiri/kanan (≥ 2 kolom padding + waktu)
+    assert!(pr.width > 110, "full-width progress: {pr:?}");
+    // padding: progress does not touch the left/right frame (≥ 2 columns of padding + time)
     assert!(pr.x > 4 + 6, "{pr:?}");
     assert!(pr.right() + 1 + 6 <= 139, "{pr:?}");
 }
@@ -166,7 +170,7 @@ fn transport_is_centered_on_the_card() {
             a.hits.rect_of(&quranify::tui::mouse::Hit::Ctrl(Ctrl::Shuffle)),
             a.hits.rect_of(&quranify::tui::mouse::Hit::Ctrl(Ctrl::Repeat)),
         ) {
-            // Repeat juga ada sebagai chip di baris atas; ambil yang sebaris dengan transport
+            // Repeat is also a chip on the top row; take the one on the transport row
             let rr = a
                 .hits
                 .regions
@@ -180,17 +184,17 @@ fn transport_is_centered_on_the_card() {
             (first.x, last.right())
         };
         let inset = u16::from(w >= 44);
-        // 2 × pusat kartu (kartu = lebar − 2·inset, mulai di inset)
+        // 2 × card center (card = width − 2·inset, starting at inset)
         let card_mid2 = (2 * inset + (w - 2 * inset)) as i32;
         let mid2 = (lo + hi) as i32;
         assert!(
             (mid2 - card_mid2).abs() <= 2,
-            "{w}: kluster [{lo},{hi}) tidak di pusat kartu (2·pusat {mid2} vs {card_mid2})"
+            "{w}: cluster [{lo},{hi}) not centered in the card (2·center {mid2} vs {card_mid2})"
         );
-        // satu baris hanya transport
+        // a single row with only the transport
         let rows = bar_rows(&render(&mut a, w, 30).0, w, 30);
         assert!(
-            !rows[2].contains("Beruntun") && !rows[2].contains("0:21"),
+            !rows[2].contains("Continuous") && !rows[2].contains("0:21"),
             "{w}: {}",
             rows[2]
         );
@@ -203,19 +207,19 @@ fn collapse_at_64_and_40() {
     let mut a = app(d.path());
     load_player(&mut a);
     playing(&mut a);
-    // 64: judul penuh, volume tanpa jalur, tanpa chip, meta + lencana pendek
+    // 64: full title, volume without a track, no chips, meta + short badge
     let rows = bar(&mut a, 64, 30);
     for r in &rows {
         println!("{r}");
     }
     assert_eq!(rows.len(), 6);
-    assert!(rows[0].contains("▶ Sedang diputar"), "{}", rows[0]);
+    assert!(rows[0].contains("▶ Now playing"), "{}", rows[0]);
     assert!(
         rows[1].contains("Al-Fatihah") && rows[1].contains("70"),
         "{}",
         rows[1]
     );
-    assert!(!rows[1].contains("Beruntun"), "chip tidak ada di 64");
+    assert!(!rows[1].contains("Continuous"), "no chips at 64");
     assert!(rows[2].contains("⇄") && rows[2].contains("↻") && rows[2].contains("❚❚"));
     assert!(
         rows[3].contains("0:21") && rows[3].contains("−0:34"),
@@ -223,18 +227,18 @@ fn collapse_at_64_and_40() {
         rows[3]
     );
     assert!(
-        rows[4].contains("Yasser") && rows[4].contains("aliran"),
+        rows[4].contains("Yasser") && rows[4].contains("stream"),
         "{}",
         rows[4]
     );
     assert!(rows[4].contains("≡ 1/3"), "{}", rows[4]);
-    // 40: judul pendek, transport ringkas, lencana pendek + antrean
+    // 40: short title, compact transport, short badge + queue
     let rows = bar(&mut a, 40, 30);
     for r in &rows {
         println!("{r}");
     }
-    assert!(rows[0].contains("╭─ ▶ Diputar ─"), "{}", rows[0]);
-    assert!(!rows[0].contains("Sedang"), "{}", rows[0]);
+    assert!(rows[0].contains("╭─ ▶ Playing ─"), "{}", rows[0]);
+    assert!(!rows[0].contains("Now"), "{}", rows[0]);
     assert!(rows[1].contains("Al-Fatihah"), "{}", rows[1]);
     assert!(rows[2].contains("❚❚") && !rows[2].contains("⇄"), "{}", rows[2]);
     assert!(
@@ -243,7 +247,7 @@ fn collapse_at_64_and_40() {
         rows[3]
     );
     assert!(
-        rows[4].contains("aliran") && rows[4].contains("≡ 1/3"),
+        rows[4].contains("stream") && rows[4].contains("≡ 1/3"),
         "{}",
         rows[4]
     );
@@ -299,7 +303,7 @@ fn volume_is_a_continuous_track_and_progress_has_no_stair() {
     let (buf, hits) = render(&mut a, 140, 42);
     let c = layout::chrome(140, 42);
     let y0 = c.top_h + c.body_h(42);
-    // jalur volume: setiap sel jalur punya latar terisi/track (bukan latar kartu)
+    // volume track: every track cell has a filled/track background (not the card background)
     let vr = hits
         .regions
         .iter()
@@ -308,20 +312,20 @@ fn volume_is_a_continuous_track_and_progress_has_no_stair() {
     let card_bg = buf[(vr.x - 3, vr.y)].bg;
     for x in vr.x..vr.right() {
         let bg = buf[(x, vr.y)].bg;
-        assert_ne!(bg, card_bg, "sel volume {x} tanpa latar jalur");
+        assert_ne!(bg, card_bg, "volume cell {x} without a track background");
         assert!(matches!(bg, Color::Rgb(..)));
     }
-    // progres: bukan baris pertama isi, dan tidak menempel bingkai (kolom ┃ dan sel bingkai tak berlatar jalur)
+    // progress: not the first content row, and not touching the frame (the ┃ column and frame cells have no track background)
     let pr = hits.progress_rect().unwrap();
-    assert!(pr.y > y0 + 1, "progres tidak di baris isi pertama: {pr:?}");
+    assert!(pr.y > y0 + 1, "progress is not on the first content row: {pr:?}");
     let track = buf[(pr.right() - 1, pr.y)].bg;
     for x in 0..pr.x {
-        assert_ne!(buf[(x, pr.y)].bg, track, "latar jalur bocor ke kiri di x={x}");
+        assert_ne!(buf[(x, pr.y)].bg, track, "track background leaks left at x={x}");
     }
     for x in pr.right()..140 {
-        assert_ne!(buf[(x, pr.y)].bg, track, "latar jalur bocor ke kanan di x={x}");
+        assert_ne!(buf[(x, pr.y)].bg, track, "track background leaks right at x={x}");
     }
-    // waktu berlebar tetap: awal jalur sama untuk 0:21 dan 12:34 / 1:02:05
+    // fixed-width times: the track starts at the same column for 0:21 and 12:34 / 1:02:05
     let x1 = pr.x;
     a.status = Some(status(PlayState::Playing, Some(754.0), Some(1200.0)));
     render(&mut a, 140, 42);
@@ -331,7 +335,7 @@ fn volume_is_a_continuous_track_and_progress_has_no_stair() {
 #[test]
 fn states_render() {
     let d = tempfile::tempdir().unwrap();
-    // diam
+    // idle
     let mut a = app(d.path());
     assert_eq!(bar_state(&a), BarState::Idle);
     let (buf, hits) = render(&mut a, 64, 24);
@@ -339,53 +343,53 @@ fn states_render() {
         .rect_of(&quranify::tui::mouse::Hit::Ctrl(Ctrl::Queue))
         .unwrap();
     assert_eq!(r.y, 21);
-    assert!(row_text(&buf, r.y).contains("Belum ada yang diputar"));
+    assert!(row_text(&buf, r.y).contains("Nothing playing"));
     assert!(hits.progress_rect().is_none());
-    // siap (antrean dimuat, belum diputar)
+    // ready (queue loaded, not playing yet)
     load_player(&mut a);
     assert_eq!(bar_state(&a), BarState::Ready);
     let rows = bar(&mut a, 140, 42);
-    assert!(rows[0].contains("Siap") && rows[2].contains('▶'), "{rows:?}");
-    // memutar
+    assert!(rows[0].contains("Ready") && rows[2].contains('▶'), "{rows:?}");
+    // playing
     playing(&mut a);
     assert_eq!(bar_state(&a), BarState::Playing);
-    assert!(bar(&mut a, 140, 42)[0].contains("▶ Sedang diputar"));
-    // jeda: judul bingkai, identitas tanpa "· jeda"
+    assert!(bar(&mut a, 140, 42)[0].contains("▶ Now playing"));
+    // paused: frame title, identity without "· paused"
     a.status = Some(status(PlayState::Paused, Some(21.0), Some(55.0)));
     assert_eq!(bar_state(&a), BarState::Paused);
     let rows = bar(&mut a, 140, 42);
-    assert!(rows[0].contains("╭─ ❚❚ Dijeda ─"), "{rows:?}");
-    assert!(!rows[1].contains("jeda") && rows[2].contains('▶'), "{rows:?}");
-    // memuat aliran
+    assert!(rows[0].contains("╭─ ❚❚ Paused ─"), "{rows:?}");
+    assert!(!rows[1].contains("paused") && rows[2].contains('▶'), "{rows:?}");
+    // loading the stream
     a.status = Some(status(PlayState::Playing, None, None));
     assert_eq!(bar_state(&a), BarState::Loading);
     let rows = bar(&mut a, 140, 42);
-    assert!(rows[0].contains("◌ Memuat"), "{}", rows[0]);
-    assert!(rows[3].contains("memuat aliran"), "{}", rows[3]);
+    assert!(rows[0].contains("◌ Loading"), "{}", rows[0]);
+    assert!(rows[3].contains("loading stream"), "{}", rows[3]);
     let mut s = status(PlayState::Playing, Some(3.0), Some(55.0));
     s.buffering = true;
     a.status = Some(s);
     assert_eq!(bar_state(&a), BarState::Loading);
-    // galat
+    // error
     let mut s = status(PlayState::Error, None, None);
-    s.error = Some("mpv tidak ditemukan\nPasang mpv lalu coba lagi".into());
+    s.error = Some("mpv not found\nInstall mpv, then try again".into());
     a.status = Some(s);
     assert_eq!(bar_state(&a), BarState::Error);
     for (w, h) in [(140, 42), (64, 30), (40, 20), (40, 12)] {
         let rows = bar(&mut a, w, h);
         assert!(rows.concat().contains("! mpv"), "{w}: {rows:?}");
         if h > 12 {
-            assert!(rows[0].contains("✕ Galat"), "{w}: {}", rows[0]);
+            assert!(rows[0].contains("✕ Error"), "{w}: {}", rows[0]);
             assert!(find(&a, |k| *k == HitKind::Ctrl(Ctrl::Retry)).is_some(), "{w}");
         }
     }
-    // bisu
+    // muted
     let mut s = status(PlayState::Playing, Some(21.0), Some(55.0));
     s.muted = true;
     a.status = Some(s);
     let rows = bar(&mut a, 140, 42);
-    assert!(rows[0].contains("▶ Sedang diputar"), "{}", rows[0]);
-    assert!(rows[1].contains("bisu") && rows[1].contains('⨯'), "{}", rows[1]);
+    assert!(rows[0].contains("▶ Now playing"), "{}", rows[0]);
+    assert!(rows[1].contains("muted") && rows[1].contains('⨯'), "{}", rows[1]);
 }
 
 #[test]
@@ -401,23 +405,23 @@ fn mute_speed_sleep_clicks_and_keys() {
     assert!(a.status.as_ref().unwrap().muted);
     assert!(a.player.as_ref().unwrap().engine.muted);
     let rows = bar(&mut a, 140, 42);
-    assert!(rows[1].contains("bisu"));
+    assert!(rows[1].contains("muted"));
     key(&mut a, ratatui::crossterm::event::KeyCode::Char('M'));
     assert!(!a.player.as_ref().unwrap().engine.muted);
 
-    // timer tidur
+    // sleep timer
     render(&mut a, 140, 42);
     let (x, y) = at(&a, |k| *k == HitKind::Ctrl(Ctrl::Sleep));
     a.on_mouse(click(x, y));
     assert_eq!(a.sleep_remaining_mins(), Some(15));
     key(&mut a, ratatui::crossterm::event::KeyCode::Char('T'));
     assert_eq!(a.sleep_remaining_mins(), Some(30));
-    assert!(bar(&mut a, 140, 42)[1].contains("tidur 30m"));
+    assert!(bar(&mut a, 140, 42)[1].contains("sleep 30m"));
     key(&mut a, ratatui::crossterm::event::KeyCode::Char('T'));
     key(&mut a, ratatui::crossterm::event::KeyCode::Char('T'));
     assert_eq!(a.sleep_remaining_mins(), None);
 
-    // kecepatan: chip hanya ada dengan backend mpv
+    // speed: the chip only exists with the mpv backend
     let mut s = status(PlayState::Playing, Some(21.0), Some(55.0));
     s.backend = Some("ffplay".into());
     a.status = Some(s);
@@ -437,7 +441,7 @@ fn hover_and_press_do_not_break_layout() {
     let before = bar(&mut a, 140, 42);
     a.pressed = Some((x, y));
     let after = bar(&mut a, 140, 42);
-    assert_eq!(before, after, "hover/tekan hanya mengubah gaya");
+    assert_eq!(before, after, "hover/press only change the style");
 }
 
 #[test]
@@ -450,13 +454,13 @@ fn hovered_bar_buttons_are_not_underlined() {
         let n = assert_bar_hover_not_underlined(&mut a, w, h, &format!("{w}x{h}"));
         assert!(n >= 3, "{w}x{h}: {n}");
     }
-    // hover tetap mengubah latar pil (isyarat yang sudah ada dipertahankan)
+    // hover still changes the pill background (the existing cue is kept)
     render(&mut a, 140, 42);
     let (x, y) = at(&a, |k| *k == HitKind::Ctrl(Ctrl::Next));
     let plain = render(&mut a, 140, 42).0[(x, y)].bg;
     a.hover = Some((x, y));
     let hov = render(&mut a, 140, 42).0[(x, y)].bg;
-    assert_ne!(plain, hov, "hover mengganti latar");
+    assert_ne!(plain, hov, "hover changes the background");
 }
 
 #[test]
@@ -470,7 +474,7 @@ fn no_overflow_and_hits_inside_bar_at_many_widths() {
         status(PlayState::Playing, None, None),
         {
             let mut s = status(PlayState::Error, None, None);
-            s.error = Some("gagal memuat aliran".into());
+            s.error = Some("failed to load the stream".into());
             s
         },
     ];
@@ -490,7 +494,7 @@ fn no_overflow_and_hits_inside_bar_at_many_widths() {
                                 r.rect.right() - 1,
                                 r.rect.bottom() - 1
                             )),
-                            "{w}×{h}: hit {:?} di luar bilah",
+                            "{w}×{h}: hit {:?} outside the bar",
                             r
                         );
                     }
@@ -512,8 +516,8 @@ fn ambient_picker_routes_mouse_and_keys_to_independent_volume() {
     a.on_mouse(click(x, y));
     assert_eq!(a.overlay, Overlay::Ambient);
     let contents = screen(&mut a, 40, 16);
-    assert!(contents.contains("Hujan") && contents.contains("Sungai"));
-    assert!(contents.contains("Api unggun") && contents.contains("15%"));
+    assert!(contents.contains("Rain") && contents.contains("River"));
+    assert!(contents.contains("Campfire") && contents.contains("15%"));
 
     key(&mut a, KeyCode::Right);
     let contents = screen(&mut a, 40, 16);

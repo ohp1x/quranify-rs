@@ -1,13 +1,15 @@
-// @generated dari quranify-design/themes/proto/themes.json (QUR-4). Ubah palet di sana.
+// Palettes @generated from quranify-design/themes/proto/themes.json (QUR-4); edit the
+// palettes there. Ids and names were renamed to English in QUR-7 (old ids are
+// migrated by `crate::paths::migrate_theme_id`).
 
 use ratatui::style::Color;
 
 use super::theme::{sw, Kind, Theme, Tok};
 
-fn malam_madinah() -> Theme {
+fn madinah_night() -> Theme {
     Theme::builtin(
-        "malam-madinah",
-        "Malam Madinah",
+        "madinah-night",
+        "Madinah Night",
         Kind::Dark,
         (
             "Malam hijau tua dengan aksen zamrud dan emas.",
@@ -43,10 +45,10 @@ fn malam_madinah() -> Theme {
     )
 }
 
-fn fajar() -> Theme {
+fn dawn() -> Theme {
     Theme::builtin(
-        "fajar",
-        "Fajar",
+        "dawn",
+        "Dawn",
         Kind::Light,
         (
             "Kertas putih hangat, tinta hijau tua — untuk siang/terminal terang.",
@@ -82,10 +84,10 @@ fn fajar() -> Theme {
     )
 }
 
-fn arang() -> Theme {
+fn charcoal() -> Theme {
     Theme::builtin(
-        "arang",
-        "Arang",
+        "charcoal",
+        "Charcoal",
         Kind::Dark,
         (
             "Grafit netral tanpa rona, aksen teal redup.",
@@ -160,10 +162,10 @@ fn mushaf() -> Theme {
     )
 }
 
-fn kontras() -> Theme {
+fn high_contrast() -> Theme {
     Theme::builtin(
-        "kontras",
-        "Kontras Tinggi",
+        "high-contrast",
+        "High Contrast",
         Kind::Dark,
         (
             "Hitam pekat, teks putih, aksen terang — semua teks ≥ 7:1.",
@@ -199,10 +201,10 @@ fn kontras() -> Theme {
     )
 }
 
-fn laut_malam() -> Theme {
+fn night_sea() -> Theme {
     Theme::builtin(
-        "laut-malam",
-        "Laut Malam",
+        "night-sea",
+        "Night Sea",
         Kind::Dark,
         (
             "Biru malam yang tenang, aksen biru langit dan pasir.",
@@ -238,14 +240,14 @@ fn laut_malam() -> Theme {
     )
 }
 
-/// Enam tema bawaan, urutan siklus Ctrl+T.
+/// The six built-in themes, in Ctrl+T cycle order.
 pub fn builtins() -> Vec<Theme> {
     vec![
-        malam_madinah(),
-        fajar(),
-        arang(),
+        madinah_night(),
+        dawn(),
+        charcoal(),
         mushaf(),
-        kontras(),
-        laut_malam(),
+        high_contrast(),
+        night_sea(),
     ]
 }

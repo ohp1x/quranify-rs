@@ -1,9 +1,10 @@
-//! Tata letak responsif: TestBackend pada banyak ukuran, tanpa luapan atau hit tumpang tindih.
+//! Responsive layout: TestBackend at many sizes, with no overflow or overlapping hits.
 
 mod common;
 
 use common::*;
-use quranify::tui::app::{App, Focus, Overlay, Tab, KOL_KATALOG, KOL_MP3, PUS_DOWNLOADS, PUS_QUEUE};
+use quranify::labels::Lang;
+use quranify::tui::app::{App, Focus, Overlay, Tab, COLL_CATALOG, COLL_MP3, LIB_DOWNLOADS, LIB_QUEUE};
 use quranify::tui::layout::{self, display_width, width_class, WidthClass};
 use quranify::tui::mouse::{Hit, Hits};
 use ratatui::crossterm::event::KeyCode;
@@ -21,7 +22,7 @@ fn is_container(hit: &Hit) -> bool {
 }
 
 fn assert_no_hit_overlap(hits: &Hits, label: &str) {
-    // Lapisan (palet/laci) sengaja menutupi bawahnya: hanya periksa hit setelah Absorb terakhir.
+    // Layers (palette/drawer) cover what is below on purpose: only check hits after the last Absorb.
     let start = hits
         .regions
         .iter()
@@ -36,7 +37,7 @@ fn assert_no_hit_overlap(hits: &Hits, label: &str) {
         for b in regions.iter().skip(i + 1) {
             assert!(
                 !rects_overlap(a.rect, b.rect),
-                "{label}: hit tumpang tindih {:?}@{:?} vs {:?}@{:?}",
+                "{label}: overlapping hits {:?}@{:?} vs {:?}@{:?}",
                 a.hit,
                 a.rect,
                 b.hit,
@@ -50,7 +51,7 @@ fn assert_inside(hits: &Hits, w: u16, h: u16, label: &str) {
     for r in &hits.regions {
         assert!(
             r.rect.right() <= w && r.rect.bottom() <= h,
-            "{label}: hit di luar layar {:?}",
+            "{label}: hit outside the screen {:?}",
             r
         );
     }
@@ -58,10 +59,10 @@ fn assert_inside(hits: &Hits, w: u16, h: u16, label: &str) {
 
 type Setup = Box<dyn Fn(&mut App)>;
 
-/// Semua layar yang perlu diuji: (nama, penyiap).
+/// Every screen to test: (name, setup).
 fn scenes() -> Vec<(&'static str, Setup)> {
     vec![
-        ("beranda", Box::new(|_a: &mut App| {})),
+        ("home", Box::new(|_a: &mut App| {})),
         ("reciter", Box::new(|a: &mut App| a.set_tab(Tab::Reciter))),
         (
             "reciter-detail",
@@ -79,46 +80,43 @@ fn scenes() -> Vec<(&'static str, Setup)> {
                 a.set_focus(Focus::Detail);
             }),
         ),
-        ("koleksi", Box::new(|a: &mut App| a.set_tab(Tab::Koleksi))),
+        ("collections", Box::new(|a: &mut App| a.set_tab(Tab::Collections))),
         (
             "mp3",
             Box::new(|a: &mut App| {
-                a.set_tab(Tab::Koleksi);
-                a.kol_sub = KOL_MP3;
+                a.set_tab(Tab::Collections);
+                a.coll_sub = COLL_MP3;
             }),
         ),
         (
-            "katalog",
+            "catalog",
             Box::new(|a: &mut App| {
-                a.set_tab(Tab::Koleksi);
-                a.kol_sub = KOL_KATALOG;
+                a.set_tab(Tab::Collections);
+                a.coll_sub = COLL_CATALOG;
             }),
         ),
-        ("pustaka", Box::new(|a: &mut App| a.set_tab(Tab::Pustaka))),
+        ("library", Box::new(|a: &mut App| a.set_tab(Tab::Library))),
         (
-            "antrean",
+            "queue",
             Box::new(|a: &mut App| {
-                a.set_tab(Tab::Pustaka);
-                a.pus_sub = PUS_QUEUE;
+                a.set_tab(Tab::Library);
+                a.lib_sub = LIB_QUEUE;
             }),
         ),
         (
-            "unduhan",
+            "downloads",
             Box::new(|a: &mut App| {
-                a.set_tab(Tab::Pustaka);
-                a.pus_sub = PUS_DOWNLOADS;
+                a.set_tab(Tab::Library);
+                a.lib_sub = LIB_DOWNLOADS;
             }),
         ),
-        ("setelan", Box::new(|a: &mut App| a.set_tab(Tab::Settings))),
-        (
-            "sedang-diputar",
-            Box::new(|a: &mut App| a.set_tab(Tab::NowPlaying)),
-        ),
-        ("baca", Box::new(|a: &mut App| a.open_reading(1, None))),
-        ("laci", Box::new(|a: &mut App| a.overlay = Overlay::Drawer)),
-        ("palet", Box::new(|a: &mut App| a.open_palette(""))),
-        ("palet-cari", Box::new(|a: &mut App| a.open_palette("al"))),
-        ("bantuan", Box::new(|a: &mut App| a.overlay = Overlay::Help)),
+        ("settings", Box::new(|a: &mut App| a.set_tab(Tab::Settings))),
+        ("now-playing", Box::new(|a: &mut App| a.set_tab(Tab::NowPlaying))),
+        ("reading", Box::new(|a: &mut App| a.open_reading(1, None))),
+        ("drawer", Box::new(|a: &mut App| a.overlay = Overlay::Drawer)),
+        ("palette", Box::new(|a: &mut App| a.open_palette(""))),
+        ("palette-search", Box::new(|a: &mut App| a.open_palette("al"))),
+        ("help", Box::new(|a: &mut App| a.overlay = Overlay::Help)),
     ]
 }
 
@@ -127,10 +125,10 @@ fn too_small_shows_resize_message() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app(dir.path());
     let (buf, hits) = render(&mut a, 39, 12);
-    assert!(hits.regions.is_empty(), "hit tidak boleh ada saat terlalu kecil");
+    assert!(hits.regions.is_empty(), "no hits while too small");
     assert_no_overflow(&buf, 39, 12, "39x12");
     let text: String = (0..12).map(|y| row_text(&buf, y)).collect();
-    assert!(text.to_lowercase().contains("perbesar"), "{text}");
+    assert!(text.to_lowercase().contains("larger"), "{text}");
     let (_, hits) = render(&mut a, 40, 11);
     assert!(hits.regions.is_empty());
 }
@@ -138,17 +136,21 @@ fn too_small_shows_resize_message() {
 #[test]
 fn every_scene_renders_without_overflow_across_breakpoints() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, setup) in scenes() {
-        for &w in &WIDTHS {
-            for &h in &HEIGHTS {
-                let mut a = app(dir.path());
-                load_player(&mut a);
-                setup(&mut a);
-                let label = format!("{name} {w}x{h}");
-                let (buf, hits) = render(&mut a, w, h);
-                assert_no_overflow(&buf, w, h, &label);
-                assert_no_hit_overlap(&hits, &label);
-                assert_inside(&hits, w, h, &label);
+    // Both languages: Indonesian labels are often longer than English ones.
+    for lang in Lang::ALL {
+        for (name, setup) in scenes() {
+            for &w in &WIDTHS {
+                for &h in &HEIGHTS {
+                    let mut a = app(dir.path());
+                    a.set_lang_override(Some(lang));
+                    load_player(&mut a);
+                    setup(&mut a);
+                    let label = format!("{} {name} {w}x{h}", lang.code());
+                    let (buf, hits) = render(&mut a, w, h);
+                    assert_no_overflow(&buf, w, h, &label);
+                    assert_no_hit_overlap(&hits, &label);
+                    assert_inside(&hits, w, h, &label);
+                }
             }
         }
     }
@@ -161,17 +163,17 @@ fn chrome_follows_breakpoints() {
     assert_eq!(width_class(64), WidthClass::M);
     assert_eq!(width_class(100), WidthClass::L);
     assert_eq!(width_class(140), WidthClass::XL);
-    // tinggi ≥ 24: kartu 6 baris (juga di lebar sempit), tanpa nav bawah pada lebar
+    // height ≥ 24: 6-row card (also at narrow widths), no bottom nav when wide
     let c = layout::chrome(140, 42);
     assert_eq!((c.player_h, c.nav_h, c.hint_h), (6, 0, 1));
     let c = layout::chrome(64, 24);
     assert_eq!((c.player_h, c.nav_h), (6, 1));
-    // 16–23 baris: kartu ringkas 5 baris
+    // 16–23 rows: compact 5-row card
     let c = layout::chrome(64, 20);
     assert_eq!(c.player_h, 5);
     let c = layout::chrome(140, 16);
     assert_eq!(c.player_h, 5);
-    // sangat pendek: pemutar 1 baris, tanpa petunjuk
+    // very short: 1-row player, no hints
     let c = layout::chrome(80, 12);
     assert_eq!((c.player_h, c.hint_h), (1, 0));
     assert!(c.body_h(12) >= 1);
@@ -184,21 +186,21 @@ fn wide_shows_tabs_and_master_detail_narrow_uses_bottom_nav() {
     a.set_tab(Tab::Reciter);
     let s = screen(&mut a, 140, 42);
     let top = s.lines().next().unwrap();
-    for t in ["Beranda", "Reciter", "Surah", "Koleksi", "Pustaka", "Setelan"] {
-        assert!(top.contains(t), "tab {t} di baris atas: {top}");
+    for t in ["Home", "Reciter", "Surah", "Collections", "Library", "Settings"] {
+        assert!(top.contains(t), "tab {t} on the top row: {top}");
     }
-    // master–detail: daftar + detail sekaligus
-    assert!(s.contains("Putar semua") || s.contains("Play all"), "{s}");
+    // master–detail: list + detail together
+    assert!(s.contains("Play all"), "{s}");
 
     let s = screen(&mut a, 64, 24);
     let lines: Vec<&str> = s.lines().collect();
     let nav = lines[lines.len() - 2];
     assert!(
         nav.contains("Reciter") || nav.contains("Rec"),
-        "nav bawah: {nav:?}"
+        "bottom nav: {nav:?}"
     );
-    // sempit: hanya daftar (fokus List)
-    assert!(!s.contains("Putar semua"), "{s}");
+    // narrow: only the list (List focus)
+    assert!(!s.contains("Play all"), "{s}");
     for l in &lines {
         assert!(display_width(l) <= 64);
     }
@@ -213,7 +215,7 @@ fn hint_bar_fits_and_help_lists_groups() {
         let hint = row_text(&buf, 23);
         assert!(display_width(hint.trim_end()) <= w as usize, "{w}: {hint:?}");
         if w >= 64 {
-            assert!(hint.contains("bantuan") || hint.contains('?'), "{w}: {hint:?}");
+            assert!(hint.contains("help") || hint.contains('?'), "{w}: {hint:?}");
         }
     }
     key(&mut a, KeyCode::Char('?'));
@@ -244,7 +246,122 @@ fn now_playing_docks_queue_when_very_wide() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = now_playing_app(dir.path());
     let s = screen(&mut a, 160, 42);
-    assert!(s.contains("Antrean"), "laci tertempel: {s}");
+    assert!(s.contains("Queue"), "docked drawer: {s}");
     let s = screen(&mut a, 100, 42);
-    assert!(!s.contains("Antrean  3"), "{s}");
+    assert!(!s.contains("Queue  3"), "{s}");
+}
+
+/// Indonesian UI words that must not show up in the English UI.
+fn indonesian_words() -> std::collections::BTreeSet<String> {
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_alphabetic())
+            .filter(|w| w.chars().count() >= 4)
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let english: std::collections::BTreeSet<String> = quranify::labels::TABLE
+        .iter()
+        .flat_map(|(_, _, en)| words(en))
+        .collect();
+    let mut out: std::collections::BTreeSet<String> = quranify::labels::TABLE
+        .iter()
+        .flat_map(|(_, id, _)| words(id))
+        .filter(|w| !english.contains(w))
+        .collect();
+    for w in [
+        "antrean",
+        "putar",
+        "diputar",
+        "setelan",
+        "beranda",
+        "pustaka",
+        "koleksi",
+        "tema",
+        "unduhan",
+        "jeda",
+        "dijeda",
+        "bisu",
+        "tidur",
+        "beruntun",
+        "ulang",
+        "mati",
+        "aktif",
+        "baca",
+        "dengarkan",
+        "cari",
+        "kembali",
+        "tutup",
+        "pilih",
+        "lihat",
+        "semua",
+        "memuat",
+        "galat",
+        "siap",
+        "aliran",
+        "diunduh",
+        "ayat",
+        "teks",
+        "warna",
+        "pintasan",
+        "bantuan",
+        "tombol",
+        "suara",
+        "latar",
+        "perintah",
+        "berikutnya",
+        "sebelumnya",
+        "pilihan",
+        "tetikus",
+        "bawaan",
+        "tidak",
+        "belum",
+    ] {
+        out.insert(w.to_string());
+    }
+    // Shared with English, part of names/data, or the native name "Bahasa Indonesia".
+    for w in [
+        "surah",
+        "reciter",
+        "moshaf",
+        "mushaf",
+        "quranify",
+        "arab",
+        "track",
+        "bahasa",
+        "indonesia",
+    ] {
+        out.remove(w);
+    }
+    out
+}
+
+#[test]
+fn english_scenes_have_no_indonesian_ui_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let id_words = indonesian_words();
+    let mut found = Vec::new();
+    for (name, setup) in scenes() {
+        for (w, h) in [(140u16, 42u16), (64, 24)] {
+            let mut a = app(dir.path());
+            assert_eq!(a.lang, Lang::En);
+            load_player(&mut a);
+            setup(&mut a);
+            let s = screen(&mut a, w, h);
+            for word in s.split(|c: char| !c.is_alphabetic()) {
+                let lw = word.to_lowercase();
+                if id_words.contains(&lw) {
+                    found.push(format!("{name} {w}x{h}: {word}"));
+                }
+            }
+        }
+    }
+    found.dedup();
+    assert!(found.is_empty(), "Indonesian words in the English UI: {found:#?}");
+    // The check itself works: the Indonesian UI is flagged.
+    let mut a = app(dir.path());
+    a.set_lang_override(Some(Lang::Id));
+    let s = screen(&mut a, 140, 42);
+    assert!(s
+        .split(|c: char| !c.is_alphabetic())
+        .any(|w| id_words.contains(&w.to_lowercase())));
 }

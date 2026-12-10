@@ -1,4 +1,4 @@
-//! Antrian unduhan audio resumable dari MP3Quran (bukan dari Quranify).
+//! Resumable audio download queue from MP3Quran (never from Quranify).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use crate::mp3quran::{Moshaf, Mp3Reciter};
 use crate::names::slugify;
 use crate::player::sources::is_quranify_media_url;
 
-/// `<reciter_id>_<moshaf_id>_<slug>` (sama dengan versi Python).
+/// `<reciter_id>_<moshaf_id>_<slug>` (same as the Python version).
 pub fn folder_name(reciter: &Mp3Reciter, moshaf: &Moshaf) -> String {
     let base = if reciter.name_en.is_empty() {
         &reciter.name
@@ -54,7 +54,7 @@ impl Job {
     }
 }
 
-/// Rencanakan job `<out>/audio/<folder>/NNN.mp3`. Server Quranify ditolak.
+/// Plan jobs `<out>/audio/<folder>/NNN.mp3`. Quranify servers are refused.
 pub fn plan_moshaf_jobs(
     reciter: &Mp3Reciter,
     moshaf: &Moshaf,
@@ -66,7 +66,7 @@ pub fn plan_moshaf_jobs(
         server.push('/');
     }
     if is_quranify_media_url(&server) || server.to_lowercase().contains("quranify.") {
-        bail!("Penolakan: server Quranify tidak boleh dipakai untuk unduhan. Gunakan tab Quranify / play-quranify untuk aliran saja.");
+        bail!("Refused: Quranify servers must not be used for downloads. Use the Quranify tab / play-quranify to stream only.");
     }
     let folder = out_dir.join("audio").join(folder_name(reciter, moshaf));
     let (rec, mos) = (Arc::new(reciter.clone()), Arc::new(moshaf.clone()));
@@ -141,7 +141,7 @@ pub struct Counts {
 
 #[derive(Debug, Clone)]
 pub enum Progress {
-    /// Byte baru untuk job `index` (dengan ukuran total jika diketahui).
+    /// New bytes for job `index` (with the total size if known).
     Bytes {
         index: usize,
         delta: u64,
@@ -163,7 +163,7 @@ pub enum Progress {
 
 type FolderMeta = (Arc<Mp3Reciter>, Arc<Moshaf>, Vec<u32>);
 
-/// Jalankan job paralel (1–16 pekerja), berhenti bila ruang bebas di bawah ambang.
+/// Run jobs in parallel (1–16 workers), stopping when free space drops below the threshold.
 pub async fn run_jobs(
     client: Client,
     jobs: Vec<Job>,
@@ -190,7 +190,7 @@ pub async fn run_jobs(
     };
     if !disk_ok(&hint) {
         let _ = progress.send(Progress::Log(format!(
-            "Berhenti: ruang bebas di bawah --min-free-gb {}.",
+            "Stopped: free space is below --min-free-gb {}.",
             min_free_gb.unwrap_or_default()
         )));
         counts.stopped = total;
@@ -212,9 +212,14 @@ pub async fn run_jobs(
             if !disk_ok(&hint) {
                 stop.store(true, Ordering::Relaxed);
                 let _ = tx.send(Progress::Log(
-                    "Berhenti: ruang bebas di bawah ambang --min-free-gb.".into(),
+                    "Stopped: free space is below the --min-free-gb threshold.".into(),
                 ));
-                return (index, DlStatus::Stopped, 0, Some("ruang disk kurang".to_string()));
+                return (
+                    index,
+                    DlStatus::Stopped,
+                    0,
+                    Some("not enough disk space".to_string()),
+                );
             }
             let _ = tx.send(Progress::Started { index });
             let txb = tx.clone();
@@ -254,7 +259,7 @@ pub async fn run_jobs(
             error,
         });
     }
-    // meta.json per folder
+    // meta.json for each folder
     let mut folders: BTreeMap<PathBuf, FolderMeta> = BTreeMap::new();
     for j in &jobs {
         folders
@@ -265,7 +270,7 @@ pub async fn run_jobs(
     }
     for (folder, (rec, mos, surahs)) in folders {
         if let Err(e) = write_meta(&folder, &rec, &mos, &surahs) {
-            let _ = progress.send(Progress::Log(format!("Gagal menulis meta.json: {e}")));
+            let _ = progress.send(Progress::Log(format!("Failed to write meta.json: {e}")));
         }
     }
     counts

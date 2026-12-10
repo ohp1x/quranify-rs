@@ -1,4 +1,4 @@
-//! Mesin pemutar terpadu (mpv atau cadangan).
+//! Unified player engine (mpv or a fallback).
 
 use anyhow::{anyhow, Result};
 
@@ -20,11 +20,11 @@ pub enum PlayState {
 impl PlayState {
     pub fn label(self) -> &'static str {
         match self {
-            PlayState::Idle => "siap",
-            PlayState::Playing => "memutar",
-            PlayState::Paused => "jeda",
-            PlayState::Stopped => "berhenti",
-            PlayState::Error => "galat",
+            PlayState::Idle => "ready",
+            PlayState::Playing => "playing",
+            PlayState::Paused => "paused",
+            PlayState::Stopped => "stopped",
+            PlayState::Error => "error",
         }
     }
 }
@@ -35,18 +35,18 @@ pub struct PlaybackStatus {
     pub position: Option<f64>,
     pub duration: Option<f64>,
     pub volume: u8,
-    /// Bisu (volume disimpan, suara dimatikan).
+    /// Muted (the volume is kept, the sound is off).
     pub muted: bool,
-    /// Kecepatan putar (1.0 = normal).
+    /// Playback speed (1.0 = normal).
     pub speed: f64,
-    /// Aliran sedang mengisi cache (mpv `paused-for-cache`).
+    /// The stream is filling its cache (mpv `paused-for-cache`).
     pub buffering: bool,
     pub backend: Option<String>,
     pub error: Option<String>,
 }
 
 impl PlaybackStatus {
-    /// Status kosong (belum ada sesi), dipakai juga oleh tes/tangkapan layar.
+    /// Empty status (no session yet), also used by tests/screenshots.
     pub fn idle(volume: u8) -> Self {
         PlaybackStatus {
             state: PlayState::Idle,
@@ -67,7 +67,7 @@ enum Session {
     Fallback(FallbackSession),
 }
 
-/// Header HTTP seperti pemutar web Quranify (hanya untuk aliran mereka).
+/// HTTP headers like the Quranify web player (only for their streams).
 pub fn quranify_headers() -> Vec<String> {
     vec![
         "Referer: https://quranify.pro/en".into(),
@@ -122,7 +122,7 @@ impl Engine {
 
     pub fn set_ambient(&mut self, source: Option<AmbientSource>) -> Result<()> {
         if source.is_some() && !self.supports_speed() {
-            return Err(anyhow!("Suara latar membutuhkan backend mpv."));
+            return Err(anyhow!("Background sounds need the mpv backend."));
         }
         self.ambient.set_source(source);
         if !self.stopped
@@ -157,7 +157,7 @@ impl Engine {
         if need_mpv && self.backend.as_ref().map(|b| b.kind != "mpv").unwrap_or(true) {
             self.backend = Some(detect_backend(Some("mpv")).ok_or_else(|| {
                 anyhow!(
-                    "Aliran Quranify membutuhkan mpv (cache di memori, tanpa simpan ke disk).\n{}",
+                    "Quranify streams need mpv (in-memory cache, never saved to disk).\n{}",
                     install_hints()
                 )
             })?);
@@ -184,8 +184,8 @@ impl Engine {
         Ok(self.session.as_mut().expect("sesi"))
     }
 
-    /// Putar media. URL Quranify hanya boleh dengan `allow_quranify_stream`
-    /// dan selalu lewat mpv (cache memori, tanpa rekam ke disk).
+    /// Play media. Quranify URLs are only allowed with `allow_quranify_stream`
+    /// and always go through mpv (memory cache, never recorded to disk).
     pub fn play(&mut self, media: &str, start: Option<f64>, allow_quranify_stream: bool) -> Result<()> {
         assert_playable(media, allow_quranify_stream)?;
         let is_qf = is_quranify_media_url(media);
@@ -264,7 +264,7 @@ impl Engine {
         }
     }
 
-    /// Volume yang benar-benar dipakai backend cadangan (0 saat bisu).
+    /// The volume the fallback backend actually uses (0 while muted).
     fn effective_volume(&self) -> u8 {
         if self.muted {
             0
@@ -284,7 +284,7 @@ impl Engine {
         };
     }
 
-    /// Bisu/suarakan. mpv: properti `mute`; cadangan: volume 0.
+    /// Mute/unmute. mpv: the `mute` property; fallback: volume 0.
     pub fn set_mute(&mut self, m: bool) {
         self.muted = m;
         let eff = self.effective_volume();
@@ -300,7 +300,7 @@ impl Engine {
         self.set_mute(!self.muted);
     }
 
-    /// Kecepatan hanya didukung mpv.
+    /// Speed is only supported by mpv.
     pub fn supports_speed(&self) -> bool {
         self.backend.as_ref().is_some_and(|b| b.kind == "mpv")
     }
@@ -316,7 +316,7 @@ impl Engine {
         }
     }
 
-    /// Jeda (bukan toggle); dipakai timer tidur.
+    /// Pause (not a toggle); used by the sleep timer.
     pub fn pause(&mut self) {
         if self.stopped {
             return;
@@ -330,7 +330,7 @@ impl Engine {
         }
     }
 
-    /// Bersihkan galat dan deteksi ulang backend (tombol "coba lagi").
+    /// Clear the error and re-detect the backend (the "retry" button).
     pub fn reset_error(&mut self) {
         self.error = None;
         if self.backend.is_none() {
@@ -369,7 +369,7 @@ impl Engine {
         self.source.as_deref()
     }
 
-    /// Nilai `cache-on-disk` mpv yang aktif (None jika bukan mpv).
+    /// The active mpv `cache-on-disk` value (None if not mpv).
     pub fn mpv_cache_on_disk(&mut self) -> Option<bool> {
         match self.session.as_mut() {
             Some(Session::Mpv(m)) => m.cache_on_disk(),

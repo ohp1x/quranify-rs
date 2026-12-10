@@ -1,6 +1,6 @@
-//! Status aplikasi TUI: seksi, panel, lapisan, pemutaran, unduhan, pengaturan.
+//! TUI app state: sections, panes, layers, playback, downloads, settings.
 //!
-//! Penanganan tombol/tetikus ada di `input.rs`, palet perintah di `palette.rs`.
+//! Key/mouse handling lives in `input.rs`, the command palette in `palette.rs`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -28,27 +28,27 @@ use crate::quranify::{self, catalog, ResStatus, StreamResolution};
 use crate::rtl::{self, MarkerStyle, RtlMode, RtlOptions, RtlOverrides, Script};
 use crate::textcache::{self, Verse};
 
-/// Seksi utama + layar "Sedang diputar" (lapisan penuh).
+/// Main sections + the "Now playing" screen (full layer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Home,
     Reciter,
     Surah,
-    Koleksi,
-    Pustaka,
+    Collections,
+    Library,
     Settings,
     NowPlaying,
     Reading,
 }
 
 impl Tab {
-    /// Seksi yang tampil di bilah atas / navigasi bawah (1–6, F1–F6).
+    /// Sections shown in the top bar / bottom navigation (1–6, F1–F6).
     pub const SECTIONS: [Tab; 6] = [
         Tab::Home,
         Tab::Reciter,
         Tab::Surah,
-        Tab::Koleksi,
-        Tab::Pustaka,
+        Tab::Collections,
+        Tab::Library,
         Tab::Settings,
     ];
     pub fn label(self, lang: Lang) -> &'static str {
@@ -57,10 +57,10 @@ impl Tab {
             (Tab::Home, Lang::En) => "Home",
             (Tab::Reciter, _) => "Reciter",
             (Tab::Surah, _) => "Surah",
-            (Tab::Koleksi, Lang::Id) => "Koleksi",
-            (Tab::Koleksi, Lang::En) => "Collections",
-            (Tab::Pustaka, Lang::Id) => "Pustaka",
-            (Tab::Pustaka, Lang::En) => "Library",
+            (Tab::Collections, Lang::Id) => "Koleksi",
+            (Tab::Collections, Lang::En) => "Collections",
+            (Tab::Library, Lang::Id) => "Pustaka",
+            (Tab::Library, Lang::En) => "Library",
             (Tab::Settings, Lang::Id) => "Setelan",
             (Tab::Settings, Lang::En) => "Settings",
             (Tab::Reading, Lang::Id) => "Baca",
@@ -75,10 +75,10 @@ impl Tab {
             (Tab::Home, Lang::En) => "Home",
             (Tab::Reciter, _) => "Rec",
             (Tab::Surah, _) => "Sur",
-            (Tab::Koleksi, Lang::Id) => "Kol",
-            (Tab::Koleksi, Lang::En) => "Col",
-            (Tab::Pustaka, Lang::Id) => "Pus",
-            (Tab::Pustaka, Lang::En) => "Lib",
+            (Tab::Collections, Lang::Id) => "Kol",
+            (Tab::Collections, Lang::En) => "Col",
+            (Tab::Library, Lang::Id) => "Pus",
+            (Tab::Library, Lang::En) => "Lib",
             (Tab::Settings, _) => "Set",
             (Tab::NowPlaying, _) => "♪",
             (Tab::Reading, _) => self.label(lang),
@@ -93,40 +93,40 @@ impl Tab {
     }
 }
 
-/// Fokus panel di seksi master–detail.
+/// Pane focus in master–detail sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     List,
     Detail,
 }
 
-/// Lapisan di atas seksi.
+/// Layers above the sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Overlay {
     None,
     Drawer,
     Palette,
     Help,
-    /// Setelan › Tema: pemilih dengan pratinjau langsung.
+    /// Settings › Theme: picker with live preview.
     ThemePicker,
     Ambient,
 }
 
-/// Sub-tab seksi Koleksi.
-pub const KOL_SUBTABS: [&str; 5] = ["koleksi", "grup", "cerita", "mp3quran", "katalog"];
-pub const KOL_KOLEKSI: usize = 0;
-pub const KOL_GRUP: usize = 1;
-pub const KOL_CERITA: usize = 2;
-pub const KOL_MP3: usize = 3;
-pub const KOL_KATALOG: usize = 4;
+/// Sub-tabs of the Collections section.
+pub const COLL_SUBTABS: [&str; 5] = ["collections", "groups", "stories", "mp3quran", "catalog"];
+pub const COLL_COLLECTIONS: usize = 0;
+pub const COLL_GROUPS: usize = 1;
+pub const COLL_STORIES: usize = 2;
+pub const COLL_MP3: usize = 3;
+pub const COLL_CATALOG: usize = 4;
 
-/// Sub-tab seksi Pustaka.
-pub const PUS_SUBTABS: [&str; 3] = ["pustaka", "antrean", "unduhan"];
-pub const PUS_LIBRARY: usize = 0;
-pub const PUS_QUEUE: usize = 1;
-pub const PUS_DOWNLOADS: usize = 2;
+/// Sub-tabs of the Library section.
+pub const LIB_SUBTABS: [&str; 3] = ["library", "queue", "downloads"];
+pub const LIB_LIBRARY: usize = 0;
+pub const LIB_QUEUE: usize = 1;
+pub const LIB_DOWNLOADS: usize = 2;
 
-/// Model jelajah per panel.
+/// Browse model per pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BrowseId {
     Home,
@@ -202,21 +202,21 @@ enum ReciterSelection {
     SingleSurah(u32),
 }
 
-/// Cara menambahkan hasil resolusi ke antrean.
+/// How to add a resolution result to the queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Enqueue {
-    /// Ganti antrean dan putar.
+    /// Replace the queue and play.
     #[default]
     Replace,
-    /// Putar pilihan sambil mempertahankan antrean yang sudah disiapkan.
+    /// Play the selection while keeping the queue that was already prepared.
     PlayNow,
-    /// Tambahkan satu trek (yang dipilih) ke akhir antrean.
+    /// Append one (the selected) track to the end of the queue.
     One,
-    /// Tambahkan semua trek ke akhir antrean.
+    /// Append all tracks to the end of the queue.
     All,
 }
 
-/// Mode pemutaran berulang (`r` memutar: Beruntun → Ulang 1 → Mati).
+/// Repeat mode (`r` cycles: Continuous → Repeat 1 → Off).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RepeatMode {
     Continuous,
@@ -271,28 +271,28 @@ pub struct SurahState {
     pub selected: usize,
 }
 
-/// Panel bacaan (Sedang diputar).
+/// Reading pane (Now playing).
 pub struct TextState {
-    /// Surah yang dibaca (mengikuti trek aktif; `{` `}` mengganti).
+    /// The surah being read (follows the active track; `{` `}` switch).
     pub surah: u32,
-    /// Gulir dalam baris.
+    /// Scroll in rows.
     pub scroll: u16,
     pub loading: bool,
     pub error: Option<String>,
-    /// Ikuti ayat aktif (perkiraan).
+    /// Follow the active ayah (estimated).
     pub follow: bool,
     pub show_arabic: bool,
     pub show_id: bool,
     pub show_en: bool,
-    /// Ayat yang dipilih manual (`[` `]`), indeks 0-based.
+    /// Manually selected ayah (`[` `]`), 0-based index.
     pub cursor: Option<usize>,
-    /// Gulir yang benar-benar dipakai bingkai terakhir (untuk j/k setelah mengikuti).
+    /// The scroll actually used by the last frame (for j/k after following).
     pub view_scroll: std::cell::Cell<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputTarget {
-    /// Filter daftar pada panel jelajah.
+    /// List filter in the browse panes.
     Filter(BrowseId),
     QariSearch,
     SurahSpec,
@@ -306,7 +306,7 @@ pub struct Input {
     pub prompt: String,
 }
 
-/// Status palet perintah (Ctrl+P).
+/// Command palette state (Ctrl+P).
 #[derive(Default)]
 pub struct PaletteState {
     pub query: String,
@@ -340,16 +340,19 @@ pub const CATALOG_TYPES: [&str; 6] = [
 
 pub struct App {
     pub tab: Tab,
-    /// Seksi sebelum membuka "Sedang diputar".
+    /// Section before "Now playing" was opened.
     pub prev_tab: Tab,
     pub focus: [Focus; 6],
-    pub kol_sub: usize,
-    pub pus_sub: usize,
+    pub coll_sub: usize,
+    pub lib_sub: usize,
     pub overlay: Overlay,
     pub palette: PaletteState,
     pub help_scroll: u16,
     pub(super) ambient_sel: usize,
     pub lang: Lang,
+    /// Session language from `--lang` / `QURANIFY_LANG` (wins over settings.json
+    /// until the user picks a language in Settings).
+    pub lang_override: Option<Lang>,
     pub settings: Settings,
     pub overrides: RtlOverrides,
     pub rtl: RtlOptions,
@@ -371,7 +374,7 @@ pub struct App {
     pub message_at: Instant,
     pub player: Option<Controller>,
     pub status: Option<PlaybackStatus>,
-    /// Pilihan di antrean putar (Pustaka › Antrean dan laci).
+    /// Selection in the play queue (Library › Queue and the drawer).
     pub play_sel: usize,
     pub verses: HashMap<u32, Vec<Verse>>,
     pub ao: Option<String>,
@@ -380,38 +383,38 @@ pub struct App {
     pub tx: Sender<AppMsg>,
     pub rx: Receiver<AppMsg>,
     pub hits: Hits,
-    /// Tetikus aktif (setelah CLI/lingkungan/pengaturan).
+    /// Mouse on (after CLI/environment/settings).
     pub mouse: bool,
-    /// Kontrol media OS diinginkan (setelan/CLI/lingkungan); loop TUI menyalakan
-    /// atau mematikan jembatan sesuai nilai ini.
+    /// OS media controls wanted (settings/CLI/environment); the TUI loop turns
+    /// the bridge on or off to match this value.
     pub media_controls: bool,
-    /// Status kontrol media OS terakhir (untuk Setelan/bantuan).
+    /// Last OS media-control status (for Settings/help).
     pub media_status: crate::media::MediaStatus,
-    /// Protokol papan ketik kitty aktif (tombol media dari terminal).
+    /// The kitty keyboard protocol is on (media keys from the terminal).
     pub kb_media: bool,
-    /// Katalog tema (bawaan + kustom).
+    /// Theme catalog (built-in + custom).
     pub themes: super::theme_file::Catalog,
-    /// Id tema aktif.
+    /// Active theme id.
     pub theme_id: String,
-    /// Asal pilihan tema saat start (untuk catatan saat menyimpan).
+    /// Where the theme choice came from at start (for the note when saving).
     pub theme_source: super::theme_file::Source,
-    /// Pemilih tema yang sedang terbuka.
+    /// The open theme picker.
     pub theme_pick: Option<super::theme_app::ThemePick>,
-    /// Kolom kartu beranda pada bingkai terakhir (navigasi ↑↓ grid).
+    /// Home card columns in the last frame (↑↓ grid navigation).
     pub home_cols: usize,
-    /// Ukuran terminal pada bingkai terakhir.
+    /// Terminal size in the last frame.
     pub size: (u16, u16),
     pub(super) last_status: Instant,
     pub(super) last_click: Option<(ListId, usize, Instant)>,
     pub(super) drag_progress: bool,
     pub(super) enqueue: Enqueue,
-    /// Pesan terakhir yang sudah diberi waktu tampil (lihat `tick`).
+    /// The last message that has already been given display time (see `tick`).
     pub(super) last_msg_seen: String,
-    /// Posisi penunjuk terakhir (hover pil bilah pemutar).
+    /// Last pointer position (player bar pill hover).
     pub hover: Option<(u16, u16)>,
-    /// Posisi tombol tetikus yang sedang ditekan (keadaan "tekan").
+    /// Position of the mouse button being held (the "pressed" state).
     pub pressed: Option<(u16, u16)>,
-    /// Timer tidur: jeda otomatis pada saat ini.
+    /// Sleep timer: auto-pause at this instant.
     pub sleep_until: Option<Instant>,
 }
 
@@ -443,13 +446,14 @@ impl App {
             tab: Tab::Home,
             prev_tab: Tab::Home,
             focus: [Focus::List; 6],
-            kol_sub: 0,
-            pus_sub: 0,
+            coll_sub: 0,
+            lib_sub: 0,
             overlay: Overlay::None,
             palette: PaletteState::default(),
             help_scroll: 0,
             ambient_sel: 0,
             lang,
+            lang_override: None,
             settings,
             overrides,
             rtl,
@@ -529,7 +533,7 @@ impl App {
         &mut self.browses[id.idx()]
     }
 
-    /// Buka tampilan di panel `id` (tanpa riwayat jika `push` false).
+    /// Open a view in pane `id` (without history if `push` is false).
     pub fn open_in(&mut self, id: BrowseId, view: View, push: bool) {
         let ctx = ctx_of(&self.library, self.lang, self.rtl);
         self.browses[id.idx()].open(view, &ctx, push);
@@ -552,7 +556,7 @@ impl App {
         }
     }
 
-    /// Kompatibilitas: buka tampilan Quranify di seksi yang sesuai.
+    /// Compatibility: open a Quranify view in the matching section.
     pub fn open_view(&mut self, view: View) {
         match view {
             View::Home => self.set_tab(Tab::Home),
@@ -566,14 +570,14 @@ impl App {
                 self.focus[2] = Focus::List;
             }
             View::Surah(n) => self.show_surah(n),
-            View::Collections => self.show_kol(KOL_KOLEKSI),
+            View::Collections => self.show_coll(COLL_COLLECTIONS),
             View::Collection(s) => self.show_collection(&s),
-            View::Groups => self.show_kol(KOL_GRUP),
+            View::Groups => self.show_coll(COLL_GROUPS),
             View::Group(s) => self.show_group(&s),
-            View::Stories => self.show_kol(KOL_CERITA),
+            View::Stories => self.show_coll(COLL_STORIES),
             View::Favorites => {
-                self.set_tab(Tab::Pustaka);
-                self.pus_sub = PUS_LIBRARY;
+                self.set_tab(Tab::Library);
+                self.lib_sub = LIB_LIBRARY;
             }
         }
     }
@@ -583,13 +587,13 @@ impl App {
         self.message_at = Instant::now();
     }
 
-    /// Pesan sementara masih tampil (±8 detik).
+    /// A transient message is still showing (±8 seconds).
     pub fn toast(&self) -> Option<&str> {
         (!self.message.is_empty() && self.message_at.elapsed() < Duration::from_secs(8))
             .then_some(self.message.as_str())
     }
 
-    // ---------- seksi & panel ----------
+    // ---------- sections & panes ----------
 
     pub fn set_tab(&mut self, tab: Tab) {
         if tab.is_reader() {
@@ -616,7 +620,7 @@ impl App {
             return;
         }
         self.tab = tab;
-        if tab == Tab::Koleksi && self.kol_sub == KOL_MP3 {
+        if tab == Tab::Collections && self.coll_sub == COLL_MP3 {
             self.ensure_mp3();
         }
         if tab == Tab::Surah {
@@ -642,15 +646,15 @@ impl App {
         }
     }
 
-    pub fn show_kol(&mut self, sub: usize) {
-        self.set_tab(Tab::Koleksi);
-        self.kol_sub = sub.min(KOL_SUBTABS.len() - 1);
-        if self.kol_sub == KOL_MP3 {
+    pub fn show_coll(&mut self, sub: usize) {
+        self.set_tab(Tab::Collections);
+        self.coll_sub = sub.min(COLL_SUBTABS.len() - 1);
+        if self.coll_sub == COLL_MP3 {
             self.ensure_mp3();
         }
     }
 
-    /// Panel jelajah yang menerima tombol daftar saat ini.
+    /// The browse pane that currently receives list keys.
     pub fn active_browse(&self) -> Option<BrowseId> {
         let detail = self.cur_focus() == Focus::Detail;
         match self.tab {
@@ -665,21 +669,21 @@ impl App {
             } else {
                 BrowseId::SurList
             }),
-            Tab::Koleksi => match self.kol_sub {
-                KOL_KOLEKSI => Some(if detail {
+            Tab::Collections => match self.coll_sub {
+                COLL_COLLECTIONS => Some(if detail {
                     BrowseId::ColDetail
                 } else {
                     BrowseId::ColList
                 }),
-                KOL_GRUP => Some(if detail {
+                COLL_GROUPS => Some(if detail {
                     BrowseId::GrpDetail
                 } else {
                     BrowseId::GrpList
                 }),
-                KOL_CERITA => Some(BrowseId::Stories),
+                COLL_STORIES => Some(BrowseId::Stories),
                 _ => None,
             },
-            Tab::Pustaka if self.pus_sub == PUS_LIBRARY => Some(BrowseId::Library),
+            Tab::Library if self.lib_sub == LIB_LIBRARY => Some(BrowseId::Library),
             _ => None,
         }
     }
@@ -698,7 +702,7 @@ impl App {
         }
     }
 
-    /// Detail mengikuti pilihan daftar (master–detail).
+    /// The detail follows the list selection (master–detail).
     pub fn sync_details(&mut self) {
         let pairs = [
             (BrowseId::RecList, BrowseId::RecDetail),
@@ -759,20 +763,20 @@ impl App {
     }
 
     pub fn show_collection(&mut self, slug: &str) {
-        self.show_kol(KOL_KOLEKSI);
+        self.show_coll(COLL_COLLECTIONS);
         self.select_in_list(BrowseId::ColList, &RowAction::OpenCollection(slug.into()));
         self.open_in(BrowseId::ColDetail, View::Collection(slug.into()), false);
         self.focus[3] = Focus::Detail;
     }
 
     pub fn show_group(&mut self, slug: &str) {
-        self.show_kol(KOL_GRUP);
+        self.show_coll(COLL_GROUPS);
         self.select_in_list(BrowseId::GrpList, &RowAction::OpenGroup(slug.into()));
         self.open_in(BrowseId::GrpDetail, View::Group(slug.into()), false);
         self.focus[3] = Focus::Detail;
     }
 
-    /// Jalankan aksi baris dari panel `from`.
+    /// Run a row action from pane `from`.
     pub fn run_action(&mut self, from: BrowseId, action: RowAction, play: bool) {
         match action {
             RowAction::None => {}
@@ -829,13 +833,13 @@ impl App {
         }
     }
 
-    /// Enter/klik (`play` false) atau `p` (play true) pada baris terpilih panel aktif.
+    /// Enter/click (`play` false) or `p` (play true) on the selected row of the active pane.
     pub fn activate_browse(&mut self, id: BrowseId, play: bool) {
         let action = self.b(id).current_action();
         self.run_action(id, action, play);
     }
 
-    /// `P` putar semua / `s` acak di panel jelajah.
+    /// `P` play all / `s` shuffle in the browse pane.
     pub fn play_all(&mut self, id: BrowseId, shuffled: bool) {
         let view = self.b(id).view.clone();
         match view {
@@ -870,7 +874,7 @@ impl App {
         }
     }
 
-    /// `a` tambah baris ke antrean / `A` tambah semua.
+    /// `a` add the row to the queue / `A` add all.
     pub fn add_to_queue(&mut self, id: BrowseId, all: bool) {
         self.enqueue = if all { Enqueue::All } else { Enqueue::One };
         if all {
@@ -905,7 +909,7 @@ impl App {
         self.refresh_all();
     }
 
-    /// Indeks riwayat yang dipilih untuk reciter `id` di panel detail.
+    /// Selected riwayah index for reciter `id` in the detail pane.
     pub fn moshaf_for(&self, id: i64) -> usize {
         let b = self.b(BrowseId::RecDetail);
         if b.view == View::Reciter(id) {
@@ -931,7 +935,7 @@ impl App {
         self.set_moshaf(cur + 1);
     }
 
-    /// Chip filter reciter: 0 = semua, 1 grup, 2 negara, 3 riwayat.
+    /// Reciter filter chip: 0 = all, 1 group, 2 country, 3 riwayah.
     pub fn click_filter(&mut self, i: usize) {
         let ctx = ctx_of(&self.library, self.lang, self.rtl);
         let b = &mut self.browses[BrowseId::RecList.idx()];
@@ -949,7 +953,7 @@ impl App {
         self.sync_details();
     }
 
-    // ---------- tugas latar ----------
+    // ---------- background tasks ----------
 
     pub fn ensure_mp3(&mut self) {
         if self.mp3.is_none() && !self.mp3_loading {
@@ -995,7 +999,7 @@ impl App {
         });
     }
 
-    /// Pasang teks ayat (dipakai tes/tangkapan layar).
+    /// Install ayah text (used by tests/screenshots).
     pub fn set_verses(&mut self, surah: u32, verses: Vec<Verse>) {
         self.verses.insert(surah, verses);
     }
@@ -1009,12 +1013,16 @@ impl App {
             match msg {
                 AppMsg::Mp3Loaded(Ok(cat)) => {
                     self.mp3_loading = false;
-                    self.mp3_status = format!("MP3Quran: {} reciter", cat.reciters.len());
+                    self.mp3_status = format!(
+                        "MP3Quran: {} {}",
+                        cat.reciters.len(),
+                        self.tr("reciter", "reciters")
+                    );
                     self.mp3 = Some(Arc::new(cat));
                 }
                 AppMsg::Mp3Loaded(Err(e)) => {
                     self.mp3_loading = false;
-                    self.mp3_status = format!("MP3Quran gagal: {e}")
+                    self.mp3_status = format!("MP3Quran {}: {e}", self.tr("gagal", "failed"))
                 }
                 AppMsg::Verses(n, r) => {
                     self.text.loading = false;
@@ -1041,10 +1049,17 @@ impl App {
                 AppMsg::Dl(p) => self.on_progress(p),
                 AppMsg::DlDone(c) => {
                     self.queue.running = false;
-                    self.flash(format!(
-                        "Unduhan selesai: {} baru, {} sudah ada, {} gagal, {} dihentikan.",
-                        c.ok, c.skip, c.fail, c.stopped
-                    ));
+                    let msg = match self.lang {
+                        Lang::Id => format!(
+                            "Unduhan selesai: {} baru, {} sudah ada, {} gagal, {} dihentikan.",
+                            c.ok, c.skip, c.fail, c.stopped
+                        ),
+                        Lang::En => format!(
+                            "Downloads finished: {} new, {} already present, {} failed, {} stopped.",
+                            c.ok, c.skip, c.fail, c.stopped
+                        ),
+                    };
+                    self.flash(msg);
                     self.queue.counts = Some(c);
                 }
             }
@@ -1075,8 +1090,8 @@ impl App {
             } => {
                 if let Some(it) = self.queue.items.get_mut(index) {
                     it.status = match (&status, error) {
-                        (DlStatus::Fail, Some(e)) => format!("gagal: {e}"),
-                        _ => status.label().into(),
+                        (DlStatus::Fail, Some(e)) => format!("{}: {e}", DlStatus::Fail.label_in(self.lang)),
+                        _ => status.label_in(self.lang).into(),
                     };
                 }
             }
@@ -1084,11 +1099,11 @@ impl App {
         }
     }
 
-    /// Tick berkala: pesan async, status pemutar, EOF → lanjut.
+    /// Periodic tick: async messages, player status, EOF → advance.
     pub fn tick(&mut self) {
         self.drain_messages();
         if self.message != self.last_msg_seen {
-            // pesan yang diset langsung (tanpa flash) tetap mendapat waktu tampil
+            // messages set directly (without flash) still get display time
             self.last_msg_seen = self.message.clone();
             self.message_at = Instant::now();
         }
@@ -1101,7 +1116,7 @@ impl App {
             if let Some(c) = self.player.as_mut() {
                 c.engine.pause();
             }
-            self.flash("Timer tidur: pemutaran dijeda");
+            self.flash(self.tr("Timer tidur: pemutaran dijeda", "Sleep timer: playback paused"));
         }
         let Some(ctrl) = self.player.as_mut() else { return };
         let st = ctrl.engine.status();
@@ -1111,7 +1126,7 @@ impl App {
         if eof {
             match ctrl.on_eof() {
                 Ok(Some(tr)) => {
-                    self.flash(format!("▶ {}", tr.label()));
+                    self.flash(format!("▶ {}", tr.label_in(self.lang)));
                     self.after_track_change();
                 }
                 Ok(None) => {}
@@ -1142,14 +1157,14 @@ impl App {
         }
     }
 
-    /// Sisa menit timer tidur (dibulatkan ke atas), jika aktif.
+    /// Remaining sleep-timer minutes (rounded up), if active.
     pub fn sleep_remaining_mins(&self) -> Option<u64> {
         let t = self.sleep_until?;
         let left = t.saturating_duration_since(Instant::now()).as_secs();
         Some(left.div_ceil(60).max(1))
     }
 
-    /// Timer tidur: mati → 15 → 30 → 60 menit → mati.
+    /// Sleep timer: off → 15 → 30 → 60 minutes → off.
     pub fn cycle_sleep(&mut self) {
         let next = match self.sleep_remaining_mins() {
             None => Some(15),
@@ -1158,17 +1173,19 @@ impl App {
             _ => None,
         };
         self.sleep_until = next.map(|m| Instant::now() + Duration::from_secs(m * 60));
-        self.flash(match next {
-            Some(m) => format!("Timer tidur: jeda dalam {m} menit"),
-            None => "Timer tidur mati".into(),
-        });
+        let msg = match (next, self.lang) {
+            (Some(m), Lang::Id) => format!("Timer tidur: jeda dalam {m} menit"),
+            (Some(m), Lang::En) => format!("Sleep timer: pause in {m} min"),
+            (None, _) => self.tr("Timer tidur mati", "Sleep timer off").into(),
+        };
+        self.flash(msg);
     }
 
-    /// Kecepatan: 1.0 → 1.25 → 1.5 → 0.75 → 1.0 (hanya mpv).
+    /// Speed: 1.0 → 1.25 → 1.5 → 0.75 → 1.0 (mpv only).
     pub fn cycle_speed(&mut self) {
         let Some(c) = self.player.as_mut() else { return };
         if !c.engine.supports_speed() {
-            self.flash("Kecepatan butuh mpv");
+            self.flash(self.tr("Kecepatan butuh mpv", "Speed needs mpv"));
             return;
         }
         let s = c.engine.speed;
@@ -1182,7 +1199,7 @@ impl App {
             0.75
         };
         c.engine.set_speed(next);
-        self.flash(format!("Kecepatan {next}×"));
+        self.flash(format!("{} {next}×", self.tr("Kecepatan", "Speed")));
     }
 
     pub fn toggle_mute(&mut self) {
@@ -1192,10 +1209,14 @@ impl App {
         if let Some(st) = self.status.as_mut() {
             st.muted = m;
         }
-        self.flash(if m { "Bisu" } else { "Suara aktif" });
+        self.flash(if m {
+            self.tr("Bisu", "Muted")
+        } else {
+            self.tr("Suara aktif", "Sound on")
+        });
     }
 
-    /// Coba lagi setelah galat: deteksi ulang backend lalu putar trek saat ini.
+    /// Retry after an error: re-detect the backend, then play the current track.
     pub fn retry(&mut self) {
         let Some(c) = self.player.as_mut() else { return };
         c.engine.reset_error();
@@ -1226,9 +1247,9 @@ impl App {
         c.playlist.repeat_surah = m == RepeatMode::RepeatOne;
         c.playlist.continuous = m != RepeatMode::Off;
         let label = match m {
-            RepeatMode::Continuous => "Beruntun",
-            RepeatMode::RepeatOne => "Ulang 1 surah",
-            RepeatMode::Off => "Ulang mati",
+            RepeatMode::Continuous => self.tr("Beruntun", "Continuous"),
+            RepeatMode::RepeatOne => self.tr("Ulang 1 surah", "Repeat 1 surah"),
+            RepeatMode::Off => self.tr("Ulang mati", "Repeat off"),
         };
         self.flash(format!("Mode: {label}"));
     }
@@ -1249,7 +1270,7 @@ impl App {
             .unwrap_or(7);
         if let Some(c) = self.player.as_mut() {
             c.playlist.shuffle_upcoming(seed);
-            self.flash("Antrean berikutnya diacak");
+            self.flash(self.tr("Antrean berikutnya diacak", "Upcoming queue shuffled"));
         }
     }
 
@@ -1260,7 +1281,7 @@ impl App {
         self.player.as_mut().expect("controller")
     }
 
-    /// Muat daftar putar (tanpa memutar) — dipakai juga oleh tes/screenshot.
+    /// Load a playlist (without playing) — also used by tests/screenshots.
     pub fn load_playlist(&mut self, tracks: Vec<Track>, start: usize) {
         let ctrl = self.controller();
         ctrl.load(tracks, start, false, true);
@@ -1270,7 +1291,7 @@ impl App {
 
     pub fn play_tracks(&mut self, mut tracks: Vec<Track>, start: usize, shuffled: bool) {
         if tracks.is_empty() {
-            self.flash("Tidak ada track untuk diputar.");
+            self.flash(self.tr("Tidak ada track untuk diputar.", "No tracks to play."));
             return;
         }
         let mut start = start.min(tracks.len() - 1);
@@ -1280,7 +1301,7 @@ impl App {
             let playlist = &mut controller.playlist;
             let mut index = playlist.index;
             if playlist.current() != Some(&track) {
-                // Trek siap yang belum diputar tetap menjadi urutan berikutnya.
+                // Prepared tracks that have not been played yet stay next in line.
                 if matches!(
                     controller.engine.status().state,
                     PlayState::Playing | PlayState::Paused
@@ -1298,18 +1319,20 @@ impl App {
             } else {
                 tracks
             };
-            let label = add.first().map(|t| t.label()).unwrap_or_default();
+            let label = add.first().map(|t| t.label_in(self.lang)).unwrap_or_default();
             let n = add.len();
             if self.queue_len() == 0 {
                 self.load_playlist(add, 0);
             } else {
                 self.controller().playlist.append(add);
             }
-            self.flash(if n == 1 {
-                format!("+ Antrean: {label}")
-            } else {
-                format!("+ {n} trek ke antrean")
-            });
+            let msg = match (n == 1, self.lang) {
+                (true, Lang::Id) => format!("+ Antrean: {label}"),
+                (true, Lang::En) => format!("+ Queue: {label}"),
+                (false, Lang::Id) => format!("+ {n} trek ke antrean"),
+                (false, Lang::En) => format!("+ {n} tracks to the queue"),
+            };
+            self.flash(msg);
             return;
         }
         if shuffled {
@@ -1319,7 +1342,7 @@ impl App {
         self.load_playlist(tracks, start);
         let ctrl = self.controller();
         match ctrl.play_current() {
-            Ok(Some(tr)) => self.flash(format!("▶ {}", tr.label())),
+            Ok(Some(tr)) => self.flash(format!("▶ {}", tr.label_in(self.lang))),
             Ok(None) => {}
             Err(e) => self.flash(format!("{e:#}")),
         }
@@ -1344,7 +1367,7 @@ impl App {
         }
         let len = c.playlist.tracks.len();
         self.play_sel = self.play_sel.min(len.saturating_sub(1));
-        self.flash("Dihapus dari antrean");
+        self.flash(self.tr("Dihapus dari antrean", "Removed from the queue"));
     }
 
     pub fn queue_move(&mut self, i: usize, delta: i32) {
@@ -1358,7 +1381,7 @@ impl App {
         if let Some(c) = self.player.as_mut() {
             let keep = c.playlist.index + 1;
             c.playlist.tracks.truncate(keep.min(c.playlist.tracks.len()));
-            self.flash("Antrean berikutnya dikosongkan");
+            self.flash(self.tr("Antrean berikutnya dikosongkan", "Upcoming queue cleared"));
         }
     }
 
@@ -1385,14 +1408,14 @@ impl App {
                 }
             }
             ResStatus::Gated => self.flash(crate::qf_pages::GATED_MESSAGE),
-            _ => self.flash(
-                res.message
-                    .unwrap_or_else(|| "Tidak ada aliran yang bisa diputar.".into()),
-            ),
+            _ => self.flash(res.message.unwrap_or_else(|| {
+                self.tr("Tidak ada aliran yang bisa diputar.", "No playable stream.")
+                    .into()
+            })),
         }
     }
 
-    // ---------- aksi Quranify ----------
+    // ---------- Quranify actions ----------
 
     fn play_reciter(&mut self, id: i64, selection: ReciterSelection, shuffled: bool, moshaf_idx: usize) {
         let cat = catalog();
@@ -1432,7 +1455,7 @@ impl App {
             self.start_resolution(res, start, shuffled, recent);
             return;
         }
-        // Lazy: halaman publik (dibatasi & di-cache), tidak pernah /api/.
+        // Lazy: public pages (rate-limited & cached), never /api/.
         self.flash(t("loading", self.lang));
         let tx = self.tx.clone();
         let query = rec.id.to_string();
@@ -1461,7 +1484,7 @@ impl App {
     pub(super) fn play_collection(&mut self, slug: &str, idx: usize, shuffled: bool) {
         let cat = catalog();
         let Some(col) = cat.collection(slug) else { return };
-        // indeks baris → indeks track yang bisa diputar
+        // row index → playable track index
         let playable_before = col.tracks[..idx.min(col.tracks.len())]
             .iter()
             .filter(|t| t.audio_url.as_deref().is_some_and(|u| !u.is_empty()))
@@ -1471,7 +1494,10 @@ impl App {
             self.flash(if gated > 0 {
                 crate::qf_pages::GATED_MESSAGE
             } else {
-                "Koleksi tidak punya track publik."
+                self.tr(
+                    "Koleksi tidak punya track publik.",
+                    "The collection has no public tracks.",
+                )
             });
             return;
         }
@@ -1522,10 +1548,10 @@ impl App {
         self.play_tracks(tracks, start, false);
     }
 
-    /// "Lanjutkan": item terakhir di riwayat.
+    /// "Continue": the last item in the history.
     pub fn continue_last(&mut self) {
         let Some(f) = self.library.recent.first().cloned() else {
-            self.flash("Belum ada riwayat putar.");
+            self.flash(self.tr("Belum ada riwayat putar.", "No playback history yet."));
             return;
         };
         let action = match (f.kind.as_str(), f.surah) {
@@ -1583,7 +1609,10 @@ impl App {
 
     pub(super) fn play_mp3(&mut self, surahs: Vec<u32>, start: usize) {
         let (Some(rec), Some(m)) = (self.surah_reciter().cloned(), self.surah_moshaf().cloned()) else {
-            self.flash("Pilih qari MP3Quran dulu (Enter).");
+            self.flash(self.tr(
+                "Pilih qari MP3Quran dulu (Enter).",
+                "Pick an MP3Quran reciter first (Enter).",
+            ));
             return;
         };
         let cat = catalog();
@@ -1604,11 +1633,17 @@ impl App {
 
     pub(super) fn download_jobs(&mut self, picks: Vec<(i64, Option<Vec<u32>>)>) {
         let Some(cat) = self.mp3.clone() else {
-            self.flash("Katalog MP3Quran belum dimuat.");
+            self.flash(self.tr(
+                "Katalog MP3Quran belum dimuat.",
+                "The MP3Quran catalog is not loaded yet.",
+            ));
             return;
         };
         if self.queue.running {
-            self.flash("Unduhan masih berjalan (x untuk berhenti).");
+            self.flash(self.tr(
+                "Unduhan masih berjalan (x untuk berhenti).",
+                "Downloads are still running (x to stop).",
+            ));
             return;
         }
         let out = self.settings.out_path();
@@ -1634,7 +1669,7 @@ impl App {
         }
         let jobs = dedup_jobs(jobs);
         if jobs.is_empty() {
-            self.flash("Tidak ada berkas untuk diunduh.");
+            self.flash(self.tr("Tidak ada berkas untuk diunduh.", "No files to download."));
             return;
         }
         self.queue.items = jobs
@@ -1651,12 +1686,14 @@ impl App {
         let stop = Arc::new(AtomicBool::new(false));
         self.queue.stop = Some(stop.clone());
         self.flash(format!(
-            "Mengunduh {} berkas ke {}",
+            "{} {} {} {}",
+            self.tr("Mengunduh", "Downloading"),
             jobs.len(),
+            self.tr("berkas ke", "files to"),
             out.join("audio").display()
         ));
-        self.set_tab(Tab::Pustaka);
-        self.pus_sub = PUS_DOWNLOADS;
+        self.set_tab(Tab::Library);
+        self.lib_sub = LIB_DOWNLOADS;
         let Some(rt) = self.rt.clone() else { return };
         let tx = self.tx.clone();
         let workers = self.settings.workers as usize;
@@ -1675,11 +1712,14 @@ impl App {
     pub fn stop_downloads(&mut self) {
         if let Some(s) = &self.queue.stop {
             s.store(true, Ordering::Relaxed);
-            self.flash("Menghentikan unduhan… (.part disimpan untuk dilanjutkan)");
+            self.flash(self.tr(
+                "Menghentikan unduhan… (.part disimpan untuk dilanjutkan)",
+                "Stopping downloads… (.part files are kept for resuming)",
+            ));
         }
     }
 
-    // ---------- pengaturan ----------
+    // ---------- settings ----------
 
     pub fn rtl_mode(&self) -> RtlMode {
         RtlMode::from_settings(&self.settings)
@@ -1694,34 +1734,61 @@ impl App {
             "lang" => s.lang.clone(),
             "rtl_mode" => self.rtl_mode().as_str().into(),
             "arabic_script" => s.arabic_script.clone(),
-            "show_harakat" => on_off(s.show_harakat),
+            "show_harakat" => on_off(self.lang, s.show_harakat),
             "ayah_marker" => s.ayah_marker.clone(),
-            "mouse" => on_off(self.mouse),
+            "mouse" => on_off(self.lang, self.mouse),
             "theme" => {
                 let t = super::theme::current();
                 format!("{} {}", t.name, t.kind.icon())
             }
-            "theme_auto" => on_off(s.theme_auto),
+            "theme_auto" => on_off(self.lang, s.theme_auto),
             "media_controls" => {
                 if self.media_controls {
                     self.media_status.label(self.lang == Lang::Id)
                 } else {
-                    on_off(false)
+                    on_off(self.lang, false)
                 }
             }
-            _ => s.ui_lang.clone(),
+            _ => {
+                let mut v = self.lang.native_name().to_string();
+                if self.lang_override.is_some() {
+                    v.push_str(" (--lang / QURANIFY_LANG)");
+                }
+                v
+            }
         }
+    }
+
+    /// Apply a session language override (`--lang` / `QURANIFY_LANG`).
+    /// `None` returns to the language saved in settings.json.
+    pub fn set_lang_override(&mut self, lang: Option<Lang>) {
+        self.lang_override = lang;
+        self.lang = lang.unwrap_or_else(|| Lang::parse(&self.settings.ui_lang));
+        textcache::clear_memory_cache();
+        self.refresh_all();
+    }
+
+    /// Save `lang` as the UI language (settings.json) and switch to it now.
+    pub fn set_lang(&mut self, lang: Lang) {
+        self.lang_override = None;
+        self.settings.ui_lang = lang.code().into();
+        self.apply_settings();
     }
 
     pub(super) fn apply_settings(&mut self) {
         self.rtl = RtlOptions::from_process_env(&self.overrides, &self.settings);
         rtl::set_current(self.rtl);
-        self.lang = Lang::parse(&self.settings.ui_lang);
+        self.lang = self
+            .lang_override
+            .unwrap_or_else(|| Lang::parse(&self.settings.ui_lang));
         if let Err(e) = self
             .settings
             .save_to(&self.library_path.with_file_name("settings.json"))
         {
-            self.flash(format!("Gagal menyimpan pengaturan: {e}"));
+            self.flash(format!(
+                "{}: {e}",
+                self.tr("Gagal menyimpan pengaturan", "Failed to save settings")
+            ));
         } else {
             self.flash(match self.lang {
                 Lang::Id => "Setelan disimpan.",
@@ -1733,13 +1800,17 @@ impl App {
         self.after_track_change();
     }
 
+    /// Pick the Indonesian or English string for the current UI language.
+    pub(super) fn tr(&self, id: &'static str, en: &'static str) -> &'static str {
+        match self.lang {
+            Lang::Id => id,
+            Lang::En => en,
+        }
+    }
+
+    /// Cycle the UI language (`L`, Settings › Language) and save it.
     pub fn toggle_lang(&mut self) {
-        self.settings.ui_lang = if self.lang == Lang::Id {
-            "en".into()
-        } else {
-            "id".into()
-        };
-        self.apply_settings();
+        self.set_lang(self.lang.next());
     }
 
     pub(super) fn activate_setting(&mut self) {
@@ -1810,11 +1881,8 @@ impl App {
                 }
             }
             _ => {
-                s.ui_lang = if s.ui_lang == "en" {
-                    "id".into()
-                } else {
-                    "en".into()
-                }
+                self.toggle_lang();
+                return;
             }
         }
         self.apply_settings();
@@ -1829,20 +1897,26 @@ impl App {
         }
     }
 
-    /// Pustaka default di direktori konfigurasi.
+    /// Default library in the config directory.
     pub fn default_library_path() -> PathBuf {
         library_path()
     }
 }
 
-pub(super) fn on_off(b: bool) -> String {
-    if b { "aktif" } else { "mati" }.into()
+pub(super) fn on_off(lang: Lang, b: bool) -> String {
+    match (lang, b) {
+        (Lang::Id, true) => "aktif",
+        (Lang::Id, false) => "mati",
+        (Lang::En, true) => "on",
+        (Lang::En, false) => "off",
+    }
+    .into()
 }
 
-/// Perkiraan ayat aktif dari posisi/durasi dan panjang teks Arab tiap ayat.
+/// Estimated active ayah from position/duration and the Arabic text length of each ayah.
 ///
-/// Tidak ada data waktu per ayat; bobot = jumlah huruf (+ jeda tetap), plus
-/// basmalah di awal surah selain 1 dan 9.
+/// There is no per-ayah timing data; weight = letter count (+ a fixed pause), plus
+/// the basmala at the start of every surah except 1 and 9.
 pub fn estimate_ayah(verses: &[Verse], surah: u32, pos: f64, dur: f64) -> Option<usize> {
     if verses.is_empty() || dur <= 0.0 || !pos.is_finite() {
         return None;
@@ -1863,7 +1937,7 @@ pub fn estimate_ayah(verses: &[Verse], surah: u32, pos: f64, dur: f64) -> Option
     Some(verses.len() - 1)
 }
 
-/// Detik mulai perkiraan untuk ayat `idx`.
+/// Start second estimate for ayah `idx`.
 pub fn ayah_start_secs(verses: &[Verse], surah: u32, idx: usize, dur: f64) -> f64 {
     let w = ayah_weights(verses, surah);
     let total: f64 = w.iter().sum::<f64>() + intro_weight(surah);

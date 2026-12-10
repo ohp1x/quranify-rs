@@ -1,4 +1,4 @@
-//! Antarmuka baris perintah (clap) dan peluncur TUI.
+//! Command-line interface (clap) and TUI launcher.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -27,8 +27,8 @@ use crate::quranify::{self, canonical_type, ResStatus, StreamResolution};
 use crate::rtl::{self, MarkerStyle, RtlOptions, RtlOverrides, Script};
 use crate::tanzil;
 
-const EXAMPLES: &str = "Contoh:
-  quranify                     (buka TUI)
+const EXAMPLES: &str = "Examples:
+  quranify                     (open the TUI)
   quranify list-qari alafasy
   quranify list-quranify reciters --map
   quranify list-quranify collections
@@ -46,73 +46,84 @@ const EXAMPLES: &str = "Contoh:
 #[command(
     name = "quranify",
     version,
-    about = "TUI/CLI untuk menelusuri katalog Quranify, mengalirkan tilawah Quranify (pribadi), dan mengunduh audio/teks dari sumber terbuka (MP3Quran, Tanzil).",
+    about = "TUI/CLI to browse the Quranify catalog, stream Quranify recitations (personal listening), and download audio/text from open sources (MP3Quran, Tanzil).",
     long_about = None,
     after_help = EXAMPLES
 )]
 pub struct Cli {
-    /// Matikan shaping/bidi Arab (terminal yang sudah RTL asli; atau QURANIFY_RTL=0)
+    /// Turn off Arabic shaping/bidi (terminals with native RTL; or QURANIFY_RTL=0)
     #[arg(long, global = true)]
     pub no_rtl_shaping: bool,
-    /// Naskah Arab: simple (bawaan), simple-clean, atau uthmani (QURANIFY_ARABIC_SCRIPT)
+    /// Arabic script: simple (default), simple-clean, or uthmani (QURANIFY_ARABIC_SCRIPT)
     #[arg(long, global = true, value_parser = ["simple", "simple-clean", "uthmani"])]
     pub arabic_script: Option<String>,
-    /// Sembunyikan harakat (atau QURANIFY_HARAKAT=0)
+    /// Hide harakat (or QURANIFY_HARAKAT=0)
     #[arg(long, global = true)]
     pub no_harakat: bool,
-    /// Penanda nomor ayat: paren=(١) bawaan, ornament=﴿١﴾ (QURANIFY_AYAH_MARKER)
+    /// Ayah number marker: paren=(١) default, ornament=﴿١﴾ (QURANIFY_AYAH_MARKER)
     #[arg(long, global = true, value_parser = ["paren", "ornament"])]
     pub ayah_marker: Option<String>,
-    /// Matikan tetikus di TUI agar teks terminal bisa diseleksi (atau QURANIFY_MOUSE=0)
+    /// Turn off the mouse in the TUI so terminal text can be selected (or QURANIFY_MOUSE=0)
     #[arg(long, global = true)]
     pub no_mouse: bool,
-    /// Matikan kontrol media OS — Now Playing/MPRIS/SMTC (atau QURANIFY_MEDIA_CONTROLS=0)
+    /// Turn off OS media controls — Now Playing/MPRIS/SMTC (or QURANIFY_MEDIA_CONTROLS=0)
     #[arg(long, global = true)]
     pub no_media_controls: bool,
-    /// Tema: nama/id (malam-madinah, fajar, arang, mushaf, kontras, laut-malam,
-    /// atau tema kustom) atau path berkas .toml (atau QURANIFY_THEME)
-    #[arg(long, global = true, value_name = "NAMA|PATH")]
+    /// Theme: name/id (madinah-night, dawn, charcoal, mushaf, high-contrast, night-sea,
+    /// or a custom theme) or a .toml file path (or QURANIFY_THEME)
+    #[arg(long, global = true, value_name = "NAME|PATH")]
     pub theme: Option<String>,
+    /// TUI language: en (default) or id; overrides QURANIFY_LANG and settings.json
+    #[arg(long = "lang", value_name = "LANG", value_parser = ["en", "id"])]
+    pub ui_lang: Option<String>,
     #[command(subcommand)]
     pub command: Option<Cmd>,
 }
 
+/// `quranify tui` also accepts `--lang`, so `quranify tui --lang id` works like `quranify --lang id`.
+#[derive(Args, Debug, Default)]
+pub struct TuiArgs {
+    /// TUI language: en (default) or id; overrides QURANIFY_LANG and settings.json
+    #[arg(long = "lang", value_name = "LANG", value_parser = ["en", "id"])]
+    pub ui_lang: Option<String>,
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Cmd {
-    /// Buka antarmuka TUI (bawaan jika tanpa subperintah)
-    Tui,
-    /// Daftar reciter MP3Quran (semua, atau cari nama/id)
+    /// Open the TUI (default when no subcommand is given)
+    Tui(TuiArgs),
+    /// List MP3Quran reciters (all, or search by name/id)
     ListQari(ListQariArgs),
-    /// Daftar metadata katalog Quranify (tanpa media)
+    /// List Quranify catalog metadata (no media)
     ListQuranify(ListQuranifyArgs),
-    /// Unduh audio dari MP3Quran (bukan dari server Quranify)
+    /// Download audio from MP3Quran (never from Quranify servers)
     Download(DownloadArgs),
-    /// Unduh teks Arab + terjemahan Indonesia/Inggris (Tanzil)
+    /// Download Arabic text + Indonesian/English translations (Tanzil)
     Text(TextArgs),
-    /// Putar tilawah (berkas lokal atau aliran MP3Quran)
+    /// Play recitations (local files or MP3Quran streams)
     Play(PlayArgs),
-    /// Alirkan tilawah Quranify (pribadi, tanpa menyimpan audio)
+    /// Stream Quranify recitations (personal listening, audio is never saved)
     PlayQuranify(PlayQuranifyArgs),
-    /// Daftar tema (bawaan + kustom) beserta peringatan validasi
+    /// List themes (built-in + custom) with validation warnings
     Themes(ThemesArgs),
 }
 
 #[derive(Args, Debug)]
 pub struct ThemesArgs {
-    /// Tampilkan rincian satu tema (nama, id, atau path .toml)
+    /// Show details for one theme (name, id, or .toml path)
     pub name: Option<String>,
 }
 
 #[derive(Args, Debug)]
 pub struct ListQariArgs {
-    /// Nama (sebagian) atau id, misalnya alafasy
+    /// (Part of a) name or id, e.g. alafasy
     pub query: Option<String>,
     #[arg(long, default_value = "eng", value_parser = ["eng", "ar"])]
     pub lang: String,
-    /// Hanya yang punya moshaf 114 surah
+    /// Only reciters with a complete 114-surah moshaf
     #[arg(long)]
     pub complete: bool,
-    /// Keluaran JSON
+    /// JSON output
     #[arg(long)]
     pub json: bool,
 }
@@ -124,23 +135,23 @@ pub struct ListQuranifyArgs {
     pub r#type: String,
     #[arg(long)]
     pub json: bool,
-    /// Tampilkan status pemetaan ke MP3Quran (butuh jaringan)
+    /// Show the mapping status to MP3Quran (needs network)
     #[arg(long)]
     pub map: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct DownloadArgs {
-    #[arg(long, value_name = "ID_ATAU_NAMA")]
+    #[arg(long, value_name = "ID_OR_NAME")]
     pub reciter: Vec<String>,
     #[arg(long)]
     pub moshaf: Vec<i64>,
     #[arg(long)]
     pub all_moshafs: bool,
-    /// Contoh: "1,36,67-114"
+    /// Example: "1,36,67-114"
     #[arg(long)]
     pub surah: Option<String>,
-    /// Koleksi Quranify: unduh hanya track yang terpetakan ke MP3Quran
+    /// Quranify collection: download only the tracks mapped to MP3Quran
     #[arg(long, value_name = "SLUG")]
     pub collection: Option<String>,
     #[arg(long)]
@@ -151,7 +162,7 @@ pub struct DownloadArgs {
     pub lang: String,
     #[arg(long)]
     pub min_free_gb: Option<f64>,
-    /// Sekalian unduh teks Tanzil
+    /// Also download the Tanzil text
     #[arg(long)]
     pub text: bool,
 }
@@ -160,30 +171,30 @@ pub struct DownloadArgs {
 pub struct TextArgs {
     #[arg(long)]
     pub out: Option<PathBuf>,
-    /// id Tanzil, bisa diulang (bawaan: id.indonesian dan en.sahih)
+    /// Tanzil id, repeatable (default: id.indonesian and en.sahih)
     #[arg(long)]
     pub translation: Vec<String>,
 }
 
 #[derive(Args, Debug)]
 pub struct PlayArgs {
-    #[arg(long, value_name = "ID_ATAU_NAMA")]
+    #[arg(long, value_name = "ID_OR_NAME")]
     pub reciter: Vec<String>,
-    /// Contoh: "1" atau "1,2-5"
+    /// Example: "1" or "1,2-5"
     #[arg(long)]
     pub surah: String,
     #[arg(long)]
     pub moshaf: Vec<i64>,
-    /// Folder unduhan (cari MP3 lokal dulu)
+    /// Download folder (local MP3s are tried first)
     #[arg(long, value_name = "DIR")]
     pub local: Option<PathBuf>,
-    /// Ulangi surah yang sedang diputar
+    /// Repeat the surah being played
     #[arg(long)]
     pub repeat: bool,
-    /// Keluaran audio mpv, misalnya null (tanpa suara)
+    /// mpv audio output, e.g. null (no sound)
     #[arg(long)]
     pub ao: Option<String>,
-    /// Paksa backend: mpv, ffplay, mpg123, atau vlc
+    /// Force a backend: mpv, ffplay, mpg123, or vlc
     #[arg(long)]
     pub backend: Option<String>,
     #[command(flatten)]
@@ -196,23 +207,23 @@ pub struct PlayArgs {
 
 #[derive(Args, Debug)]
 pub struct PlayQuranifyArgs {
-    #[arg(long, value_name = "ID_ATAU_NAMA")]
+    #[arg(long, value_name = "ID_OR_NAME")]
     pub reciter: Option<String>,
-    /// Wajib bersama --reciter, contoh: "108" atau "1,36"
+    /// Required with --reciter, e.g. "108" or "1,36"
     #[arg(long)]
     pub surah: Option<String>,
-    /// Slug koleksi, misalnya sleep-mode
+    /// Collection slug, e.g. sleep-mode
     #[arg(long, value_name = "SLUG")]
     pub collection: Option<String>,
-    /// Cerita nabi, misalnya yunus
-    #[arg(long, value_name = "NAMA")]
+    /// Prophet story, e.g. yunus
+    #[arg(long, value_name = "NAME")]
     pub story: Option<String>,
-    /// Bahasa cuplikan cerita (en/ar/ru)
+    /// Story preview language (en/ar/ru)
     #[arg(long, default_value = "en")]
     pub lang: String,
     #[arg(long)]
     pub repeat: bool,
-    /// Keluaran audio mpv, misalnya null
+    /// mpv audio output, e.g. null
     #[arg(long)]
     pub ao: Option<String>,
     #[command(flatten)]
@@ -225,13 +236,13 @@ pub struct PlayQuranifyArgs {
 
 #[derive(Args, Debug)]
 pub struct AmbientArgs {
-    /// Preset suara latar offline (mpv)
+    /// Offline background sound preset (mpv)
     #[arg(long, value_enum, conflicts_with = "ambient_file")]
     pub ambient: Option<AmbientPreset>,
-    /// Berkas audio lokal untuk suara latar (mpv)
+    /// Local audio file for the background sound (mpv)
     #[arg(long, value_name = "FILE")]
     pub ambient_file: Option<PathBuf>,
-    /// Volume suara latar, 0–100
+    /// Background sound volume, 0–100
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100), default_value_t = DEFAULT_VOLUME)]
     pub ambient_volume: u8,
 }
@@ -265,7 +276,7 @@ pub fn rtl_overrides(cli: &Cli) -> RtlOverrides {
 }
 
 pub fn main() -> i32 {
-    // `quranify list-qari | head` tidak boleh panik karena pipa tertutup.
+    // `quranify list-qari | head` must not panic on a closed pipe.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if info.to_string().contains("Broken pipe") {
@@ -282,10 +293,14 @@ pub fn run(cli: Cli) -> i32 {
     let overrides = rtl_overrides(&cli);
     rtl::set_current(RtlOptions::from_process_env(&overrides, &settings));
     match cli.command {
-        None | Some(Cmd::Tui) => {
+        None | Some(Cmd::Tui(_)) => {
             let mouse = crate::paths::resolve_mouse(cli.no_mouse, settings.mouse);
             let media = crate::paths::resolve_media_controls(cli.no_media_controls, settings.media_controls);
-            crate::tui::run(overrides, mouse, media, cli.theme.clone())
+            let lang = match &cli.command {
+                Some(Cmd::Tui(t)) if t.ui_lang.is_some() => t.ui_lang.clone(),
+                _ => cli.ui_lang.clone(),
+            };
+            crate::tui::run(overrides, mouse, media, cli.theme.clone(), lang)
         }
         Some(Cmd::ListQari(a)) => runtime().block_on(cmd_list_qari(a)),
         Some(Cmd::ListQuranify(a)) => runtime().block_on(cmd_list_quranify(a)),
@@ -309,21 +324,21 @@ fn cmd_themes(a: ThemesArgs, flag: Option<&str>, settings: &Settings) -> i32 {
     if let Some(name) = a.name {
         let r1 = theme_file::resolve(Some(&name), None, settings, None, &cat);
         if r1.source != theme_file::Source::Flag {
-            eprintln!("Tema \"{name}\" tidak ditemukan. Coba: quranify themes");
+            eprintln!("Theme \"{name}\" not found. Try: quranify themes");
             return 1;
         }
         let t = &r1.theme;
-        println!("{} ({}) · {}", t.name, t.id, t.kind.label(true));
-        println!("{}", t.describe(true));
+        println!("{} ({}) · {}", t.name, t.id, t.kind.label(false));
+        println!("{}", t.describe(false));
         if let Some(p) = &t.path {
-            println!("berkas: {}", p.display());
+            println!("file: {}", p.display());
         }
         if let Some(b) = &t.extends {
-            println!("mewarisi: {b}");
+            println!("extends: {b}");
         }
         let base = t.extends.as_deref().and_then(|b| cat.find(b));
         if base.is_some() {
-            println!("(* = berbeda dari tema dasar)");
+            println!("(* = differs from the base theme)");
         }
         for tok in Tok::ALL {
             let s = t.get(*tok);
@@ -348,21 +363,21 @@ fn cmd_themes(a: ThemesArgs, flag: Option<&str>, settings: &Settings) -> i32 {
         }
         return 0;
     }
-    println!("Tema (Ctrl+T di TUI untuk berganti; * = aktif):");
+    println!("Themes (Ctrl+T in the TUI to switch; * = active):");
     for t in &cat.themes {
         let on = if t.id == r.theme.id { "*" } else { " " };
-        let src = if t.is_custom() { "kustom" } else { "bawaan" };
+        let src = if t.is_custom() { "custom" } else { "built-in" };
         println!(
             "  {on} {:<16} {:<18} {} {:<6} {src}",
             t.id,
             t.name,
             t.kind.icon(),
-            t.kind.label(true)
+            t.kind.label(false)
         );
     }
     println!();
-    println!("Folder tema kustom: {}", dir.display());
-    println!("Prioritas: --theme > QURANIFY_THEME > settings.json > malam-madinah");
+    println!("Custom theme folder: {}", dir.display());
+    println!("Precedence: --theme > QURANIFY_THEME > settings.json > madinah-night");
     for x in &r.warnings {
         println!("⚠ {x}");
     }
@@ -373,7 +388,7 @@ async fn cmd_list_qari(a: ListQariArgs) -> i32 {
     let cat = match mp3quran::load_catalog(&client(), &a.lang).await {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Gagal memuat katalog MP3Quran: {e:#}");
+            eprintln!("Failed to load the MP3Quran catalog: {e:#}");
             return 1;
         }
     };
@@ -386,19 +401,19 @@ async fn cmd_list_qari(a: ListQariArgs) -> i32 {
         return if recs.is_empty() { 1 } else { 0 };
     }
     if recs.is_empty() {
-        eprintln!("Tidak ada reciter yang cocok.");
+        eprintln!("No matching reciters.");
         return 1;
     }
     let complete = recs.iter().filter(|r| r.has_complete()).count();
     let moshafs: usize = recs.iter().map(|r| r.moshafs.len()).sum();
     let mut header = format!(
-        "{} reciter MP3Quran, {} moshaf ({} reciter punya mushaf lengkap)",
+        "{} MP3Quran reciters, {} moshafs ({} reciters have a complete mushaf)",
         recs.len(),
         moshafs,
         complete
     );
     if let Some(q) = &a.query {
-        header.push_str(&format!("  [cari: {q}]"));
+        header.push_str(&format!("  [search: {q}]"));
     }
     println!("{header}");
     println!("{}", "-".repeat(72));
@@ -411,7 +426,7 @@ async fn cmd_list_qari(a: ListQariArgs) -> i32 {
                 m.riwayah,
                 m.style,
                 m.surah_count,
-                if m.complete { "lengkap" } else { "sebagian" }
+                if m.complete { "complete" } else { "partial" }
             );
         }
     }
@@ -422,7 +437,7 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
     let cat = quranify::catalog();
     let Some(typ) = canonical_type(&a.r#type) else {
         eprintln!(
-            "Tipe katalog tidak dikenal: {}. Pilih: {} atau all",
+            "Unknown catalog type: {}. Choose: {} or all",
             a.r#type,
             quranify::TYPES.join(", ")
         );
@@ -430,10 +445,10 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
     };
     let mut maps: Option<(BTreeMap<i64, ReciterMap>, mp3quran::Mp3Catalog)> = None;
     if a.map && matches!(typ, "all" | "reciters" | "collections") {
-        eprintln!("Memuat katalog MP3Quran untuk pemetaan…");
+        eprintln!("Loading the MP3Quran catalog for mapping…");
         match mp3quran::load_catalog(&client(), "eng").await {
             Ok(mp3) => maps = Some((build_reciter_maps(cat, &mp3), mp3)),
-            Err(e) => eprintln!("Gagal memuat MP3Quran: {e:#} (lanjut tanpa pemetaan)"),
+            Err(e) => eprintln!("Failed to load MP3Quran: {e:#} (continuing without mapping)"),
         }
     }
     if a.json {
@@ -464,8 +479,8 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
     let opts = rtl::current();
     match typ {
         "all" => {
-            println!("Katalog metadata Quranify (bukan media)");
-            println!("Sumber: halaman publik + sitemap quranify.pro. Media tidak diunduh.");
+            println!("Quranify metadata catalog (not media)");
+            println!("Source: public quranify.pro pages + sitemap. Media is never downloaded.");
             println!("{}", "-".repeat(72));
             for (k, v) in &cat.stats {
                 println!("  {k:28}  {v}");
@@ -479,7 +494,7 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
                     }
                 }
             }
-            println!("\nTipe yang bisa dilist: {}", quranify::TYPES.join(", "));
+            println!("\nListable types: {}", quranify::TYPES.join(", "));
         }
         "reciters" => {
             println!("reciters: {} item", cat.reciters.len());
@@ -495,9 +510,9 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
                     None => String::new(),
                 };
                 let access = match r.access() {
-                    quranify::Access::Stream => "aliran",
-                    quranify::Access::StreamCollection => "koleksi",
-                    quranify::Access::NoAudio => "tanpa audio",
+                    quranify::Access::Stream => "stream",
+                    quranify::Access::StreamCollection => "collection",
+                    quranify::Access::NoAudio => "no audio",
                 };
                 println!(
                     "{:>6}  {:5}  {:<34} [{}]{}",
@@ -526,7 +541,7 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
                         .count();
                     let clips = c.tracks.iter().filter(|t| t.is_clip_or_special).count();
                     println!(
-                        "    terpetakan ke MP3Quran: {mapped}/{}  (klip khusus: {clips})",
+                        "    mapped to MP3Quran: {mapped}/{}  (special clips: {clips})",
                         c.track_count
                     );
                 }
@@ -550,7 +565,7 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
             println!("{}", "-".repeat(72));
             for s in &cat.audio_stories {
                 let st = if s.is_free_preview() {
-                    "cuplikan gratis"
+                    "free preview"
                 } else {
                     "requires quranify login/premium"
                 };
@@ -564,7 +579,7 @@ async fn cmd_list_quranify(a: ListQuranifyArgs) -> i32 {
             println!("{}", "-".repeat(72));
             for s in &cat.surahs {
                 println!(
-                    "  {:>3}  {:<16}  {}  ({}, {} ayat)",
+                    "  {:>3}  {:<16}  {}  ({}, {} ayahs)",
                     s.id,
                     s.transliteration,
                     rtl::shape_arabic(&s.name_arabic, opts),
@@ -616,7 +631,7 @@ async fn cmd_text(a: TextArgs) -> i32 {
     match tanzil::write_text_bundle(&client(), &out, &trans, &|m| println!("{m}")).await {
         Ok(_) => 0,
         Err(e) => {
-            eprintln!("Gagal mengunduh teks: {e:#}");
+            eprintln!("Failed to download text: {e:#}");
             1
         }
     }
@@ -631,7 +646,7 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
     if a.text {
         let trans = vec!["id.indonesian".to_string(), "en.sahih".to_string()];
         if let Err(e) = tanzil::write_text_bundle(&client, &out, &trans, &|m| println!("{m}")).await {
-            eprintln!("Gagal mengunduh teks: {e:#}");
+            eprintln!("Failed to download text: {e:#}");
             return 1;
         }
     }
@@ -639,21 +654,21 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
         if a.text {
             return 0;
         }
-        eprintln!("Tentukan --reciter dan/atau --collection, atau --text.");
+        eprintln!("Specify --reciter and/or --collection, or --text.");
         return 2;
     }
     let wanted = match a.surah.as_deref().map(parse_surah_spec) {
         None => None,
         Some(Ok(v)) => Some(v),
         Some(Err(e)) => {
-            eprintln!("--surah tidak valid: {e}");
+            eprintln!("invalid --surah: {e}");
             return 2;
         }
     };
     let cat = match mp3quran::load_catalog(&client, &a.lang).await {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Gagal memuat katalog MP3Quran: {e:#}");
+            eprintln!("Failed to load the MP3Quran catalog: {e:#}");
             return 1;
         }
     };
@@ -661,9 +676,9 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
     if let Some(slug) = &a.collection {
         let qf = quranify::catalog();
         let Some(col) = qf.collection(slug) else {
-            eprintln!("Koleksi tidak ditemukan: {slug}");
+            eprintln!("Collection not found: {slug}");
             eprintln!(
-                "Slug yang ada: {}",
+                "Existing slugs: {}",
                 qf.surah_collections
                     .iter()
                     .map(|c| c.slug.as_str())
@@ -674,7 +689,7 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
         };
         let maps = build_reciter_maps(qf, &cat);
         println!(
-            "Koleksi {} — {} track (hanya yang terpetakan ke MP3Quran yang diunduh)",
+            "Collection {} — {} tracks (only tracks mapped to MP3Quran are downloaded)",
             col.title, col.track_count
         );
         let mut skipped = 0;
@@ -703,7 +718,7 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
                 }
             }
         }
-        println!("Track quranify-only yang dilewati: {skipped}");
+        println!("Skipped quranify-only tracks: {skipped}");
     }
     if !a.reciter.is_empty() {
         let (recs, errors) = match_reciters(&cat, &a.reciter);
@@ -727,7 +742,7 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
                     let missing: Vec<u32> = w.iter().copied().filter(|s| !m.surah_list.contains(s)).collect();
                     if !missing.is_empty() {
                         eprintln!(
-                            "{} moshaf {}: surah {:?} tidak tersedia.",
+                            "{} moshaf {}: surahs {:?} not available.",
                             rec.name, m.id, missing
                         );
                     }
@@ -744,11 +759,11 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
     }
     let jobs = dedup_jobs(jobs);
     if jobs.is_empty() {
-        eprintln!("Tidak ada berkas audio yang akan diunduh dari sumber terbuka.");
+        eprintln!("No audio files to download from open sources.");
         return 1;
     }
     println!(
-        "Mengunduh {} berkas ke {}  (pekerja: {workers})",
+        "Downloading {} files to {}  (workers: {workers})",
         jobs.len(),
         out.join("audio").display()
     );
@@ -766,7 +781,7 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
     let paths: Vec<PathBuf> = jobs.iter().map(|j| j.path.clone()).collect();
     let pb = ProgressBar::new(jobs.len() as u64);
     pb.set_style(
-        ProgressStyle::with_template("{bar:30.cyan/blue} {pos}/{len} berkas  {msg}")
+        ProgressStyle::with_template("{bar:30.cyan/blue} {pos}/{len} files  {msg}")
             .unwrap()
             .progress_chars("█▉░"),
     );
@@ -817,11 +832,11 @@ async fn cmd_download(a: DownloadArgs) -> i32 {
     pb.finish_and_clear();
     let counts = task.await.unwrap_or_default();
     if stop.load(Ordering::Relaxed) && counts.stopped > 0 {
-        println!("Dihentikan. Jalankan perintah yang sama untuk melanjutkan.");
+        println!("Stopped. Run the same command again to resume.");
     }
     println!("{}", "-".repeat(72));
     println!(
-        "Selesai: {} baru, {} sudah ada, {} gagal, {} dihentikan, {} ditulis.",
+        "Done: {} new, {} already present, {} failed, {} stopped, {} written.",
         counts.ok,
         counts.skip,
         counts.fail,
@@ -840,21 +855,21 @@ fn cmd_play(a: PlayArgs) -> i32 {
     let settings = Settings::load();
     let local = a.local.clone().unwrap_or_else(|| settings.out_path());
     if a.reciter.is_empty() {
-        eprintln!("Wajib: --reciter (nama atau id, misalnya alafasy).");
+        eprintln!("Required: --reciter (name or id, e.g. alafasy).");
         return 2;
     }
     let wanted = match parse_surah_spec(&a.surah) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("Daftar surah tidak valid: {e}");
+            eprintln!("Invalid surah list: {e}");
             return 2;
         }
     };
-    eprintln!("Memuat katalog MP3Quran…");
+    eprintln!("Loading the MP3Quran catalog…");
     let cat = match runtime().block_on(mp3quran::load_catalog(&client(), "eng")) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Gagal memuat katalog MP3Quran: {e:#}");
+            eprintln!("Failed to load the MP3Quran catalog: {e:#}");
             return 1;
         }
     };
@@ -866,10 +881,7 @@ fn cmd_play(a: PlayArgs) -> i32 {
         return 1;
     };
     if recs.len() > 1 {
-        eprintln!(
-            "Beberapa reciter cocok; memakai yang pertama: {} {}",
-            rec.id, rec.name
-        );
+        eprintln!("Several reciters match; using the first: {} {}", rec.id, rec.name);
     }
     let (picked, note) = select_moshafs(rec, &a.moshaf, false);
     let moshaf = match picked.first() {
@@ -881,7 +893,7 @@ fn cmd_play(a: PlayArgs) -> i32 {
         None => match rec.moshafs.iter().find(|m| m.complete).or(rec.moshafs.first()) {
             Some(m) => m,
             None => {
-                eprintln!("Reciter tidak punya moshaf.");
+                eprintln!("The reciter has no moshaf.");
                 return 1;
             }
         },
@@ -897,10 +909,10 @@ fn cmd_play(a: PlayArgs) -> i32 {
         .filter(|s| !moshaf.surah_list.contains(s))
         .collect();
     if !missing.is_empty() {
-        eprintln!("Surah tidak tersedia pada moshaf {}: {missing:?}", moshaf.id);
+        eprintln!("Surahs not available in moshaf {}: {missing:?}", moshaf.id);
     }
     if surahs.is_empty() {
-        eprintln!("Tidak ada surah yang bisa diputar.");
+        eprintln!("No playable surahs.");
         return 1;
     }
     let qf = quranify::catalog();
@@ -922,9 +934,9 @@ fn cmd_play(a: PlayArgs) -> i32 {
     };
     println!("Backend: {}  ({})", b.kind, b.path.display());
     if let Some(ao) = &a.ao {
-        println!("Keluaran audio: --ao={ao}");
+        println!("Audio output: --ao={ao}");
     }
-    println!("Sumber: berkas lokal jika ada, selain itu aliran MP3Quran (bukan media Quranify).");
+    println!("Source: local files if present, otherwise MP3Quran streams (never Quranify media).");
     let n = tracks.len();
     let mut ctrl = Controller::new(engine);
     ctrl.load(tracks, 0, a.repeat, !a.repeat || n > 1);
@@ -934,20 +946,20 @@ fn cmd_play(a: PlayArgs) -> i32 {
 fn cmd_play_quranify(a: PlayQuranifyArgs) -> i32 {
     let modes = [a.reciter.is_some(), a.collection.is_some(), a.story.is_some()];
     if modes.iter().filter(|m| **m).count() != 1 {
-        eprintln!("Pilih tepat satu: --reciter ... --surah N  atau  --collection SLUG  atau  --story NAMA.");
+        eprintln!("Choose exactly one: --reciter ... --surah N  or  --collection SLUG  or  --story NAME.");
         return 2;
     }
     let client = client();
     let rt = runtime();
     let res: StreamResolution = if let Some(r) = &a.reciter {
         let Some(spec) = &a.surah else {
-            eprintln!("Wajib: --surah (contoh: \"1\" atau \"108\") bersama --reciter.");
+            eprintln!("Required: --surah (e.g. \"1\" or \"108\") together with --reciter.");
             return 2;
         };
         let wanted = match parse_surah_spec(spec) {
             Ok(v) => v,
             Err(e) => {
-                eprintln!("Daftar surah tidak valid: {e}");
+                eprintln!("Invalid surah list: {e}");
                 return 2;
             }
         };
@@ -969,24 +981,21 @@ fn cmd_play_quranify(a: PlayQuranifyArgs) -> i32 {
         return 3;
     }
     if !res.ok() {
-        eprintln!(
-            "{}",
-            res.message
-                .as_deref()
-                .unwrap_or("Tidak ada aliran yang bisa diputar.")
-        );
+        eprintln!("{}", res.message.as_deref().unwrap_or("No playable stream."));
         return 1;
     }
     if let Some(m) = &res.message {
         eprintln!("{m}");
     }
     if detect_backend(Some("mpv")).is_none() {
-        eprintln!("Aliran Quranify membutuhkan mpv.");
+        eprintln!("Quranify streams need mpv.");
         eprintln!("{}", install_hints());
         return 1;
     }
-    println!("Mode: aliran Quranify (pribadi). Audio tidak disimpan ke disk (mpv --cache-on-disk=no).");
-    println!("Konten © Quranify. URL mengikuti pemutar web dan bisa berubah jika situs berubah.");
+    println!(
+        "Mode: Quranify stream (personal listening). Audio is never saved to disk (mpv --cache-on-disk=no)."
+    );
+    println!("Content © Quranify. URLs follow the web player and may change if the site changes.");
     let engine = Engine::new(Some("mpv"), a.ao.clone(), 70);
     let mut ctrl = Controller::new(engine);
     ctrl.load(res.tracks, 0, a.repeat, true);
@@ -1000,13 +1009,13 @@ fn draw_status(ctrl: &mut Controller, inline: bool) {
     let label = track.map(|t| t.label()).unwrap_or_default();
     let flags = format!(
         "{}{}",
-        if pl.repeat_surah { " [ulang]" } else { "" },
-        if pl.continuous { " [beruntun]" } else { "" }
+        if pl.repeat_surah { " [repeat]" } else { "" },
+        if pl.continuous { " [continuous]" } else { "" }
     );
     let ambient = ctrl.engine.ambient_source().map_or_else(String::new, |source| {
         format!(
-            "  latar {} · {}%",
-            source.label(true),
+            "  background {} · {}%",
+            source.label(false),
             ctrl.engine.ambient_volume()
         )
     });
@@ -1029,7 +1038,7 @@ fn draw_status(ctrl: &mut Controller, inline: bool) {
     let _ = std::io::stdout().flush();
 }
 
-/// Loop kontrol interaktif CLI (spasi, n/b, ←/→, +/-, s, r, c, q).
+/// Interactive CLI control loop (space, n/b, ←/→, +/-, s, r, c, q).
 fn interactive_loop(
     mut ctrl: Controller,
     ambient: AmbientArgs,
@@ -1041,14 +1050,14 @@ fn interactive_loop(
     use std::io::IsTerminal;
 
     if let Err(error) = ambient.configure(&mut ctrl.engine) {
-        eprintln!("Suara latar — {error:#}");
+        eprintln!("Background sound — {error:#}");
     }
     if let Err(e) = ctrl.play_current() {
-        eprintln!("Gagal memulai pemutaran: {e:#}");
+        eprintln!("Failed to start playback: {e:#}");
         return 1;
     }
     println!(
-        "Kontrol: spasi jeda  n/b surah  ←/→ ±10s  +/- volume  s stop  r ulangi  c beruntun  q/Ctrl+C keluar"
+        "Controls: space pause  n/b surah  ←/→ ±10s  +/- volume  s stop  r repeat  c continuous  q/Ctrl+C quit"
     );
     println!("{}", "-".repeat(72));
     let interactive = std::io::stdin().is_terminal() && !no_input;
@@ -1059,13 +1068,13 @@ fn interactive_loop(
     loop {
         if let Some(m) = max_seconds {
             if started.elapsed().as_secs_f64() >= m {
-                // tampilkan status terakhir untuk verifikasi
+                // show the final status for verification
                 draw_status(&mut ctrl, raw);
                 ctrl.engine.stop();
                 if raw {
                     print!("\r\n");
                 }
-                println!("Berhenti (--max-seconds).");
+                println!("Stopped (--max-seconds).");
                 break;
             }
         }
@@ -1113,7 +1122,7 @@ fn interactive_loop(
                     };
                     if let Err(e) = r {
                         print!("\r\n");
-                        eprintln!("Kesalahan: {e:#}");
+                        eprintln!("Error: {e:#}");
                     }
                 }
             }
@@ -1130,11 +1139,11 @@ fn interactive_loop(
             if raw {
                 print!("\r\n");
             }
-            eprintln!("Suara latar — {error}");
+            eprintln!("Background sound — {error}");
         }
         if st.state == PlayState::Error {
             print!("\r\n");
-            eprintln!("Kesalahan: {}", st.error.unwrap_or_default());
+            eprintln!("Error: {}", st.error.unwrap_or_default());
             code = 1;
             break;
         }
@@ -1148,7 +1157,7 @@ fn interactive_loop(
                 }
                 Err(e) => {
                     print!("\r\n");
-                    eprintln!("Kesalahan: {e:#}");
+                    eprintln!("Error: {e:#}");
                     code = 1;
                     break;
                 }
@@ -1167,6 +1176,25 @@ fn interactive_loop(
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+    #[test]
+    fn lang_flag_parses_and_rejects_unknown_codes() {
+        let c = Cli::try_parse_from(["quranify"]).unwrap();
+        assert_eq!(c.ui_lang, None);
+        let c = Cli::try_parse_from(["quranify", "--lang", "id"]).unwrap();
+        assert_eq!(c.ui_lang.as_deref(), Some("id"));
+        let c = Cli::try_parse_from(["quranify", "--lang", "en", "tui"]).unwrap();
+        assert_eq!(c.ui_lang.as_deref(), Some("en"));
+        assert!(Cli::try_parse_from(["quranify", "--lang", "fr"]).is_err());
+        let t = Cli::try_parse_from(["quranify", "tui", "--lang", "id"]).unwrap();
+        assert!(matches!(t.command, Some(Cmd::Tui(TuiArgs { ui_lang: Some(ref l) })) if l == "id"));
+        // The flag wins over the env and settings.json.
+        let (lang, src) = crate::labels::resolve(c.ui_lang.as_deref(), Some("id"), "id");
+        assert_eq!(
+            (lang, src),
+            (crate::labels::Lang::En, crate::labels::LangSource::Flag)
+        );
+    }
 
     #[test]
     fn ambient_options_are_shared_by_both_players() {

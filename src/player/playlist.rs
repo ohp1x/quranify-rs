@@ -1,4 +1,4 @@
-//! Daftar putar: ulang surah, putar beruntun, berikut/sebelumnya.
+//! Playlist: repeat surah, continuous play, next/previous.
 
 use anyhow::Result;
 
@@ -28,7 +28,7 @@ impl Playlist {
         self.tracks.get(self.index)
     }
 
-    /// Indeks setelah EOF (None = berhenti).
+    /// Index after EOF (None = stop).
     pub fn next_index(&self) -> Option<usize> {
         if self.tracks.is_empty() {
             return None;
@@ -42,14 +42,14 @@ impl Playlist {
         (self.index + 1 < self.tracks.len()).then_some(self.index + 1)
     }
 
-    /// Tambahkan trek di akhir antrean; kembalikan jumlah yang ditambahkan.
+    /// Append tracks to the end of the queue; returns how many were added.
     pub fn append(&mut self, tracks: Vec<Track>) -> usize {
         let n = tracks.len();
         self.tracks.extend(tracks);
         n
     }
 
-    /// Hapus trek `i`; indeks aktif ikut bergeser. `true` jika yang dihapus trek aktif.
+    /// Remove track `i`; the active index shifts with it. `true` if the removed track was active.
     pub fn remove(&mut self, i: usize) -> bool {
         if i >= self.tracks.len() {
             return false;
@@ -63,7 +63,7 @@ impl Playlist {
         was_current
     }
 
-    /// Pindahkan trek `i` sebanyak `delta` (−1 naik, +1 turun). Kembalikan indeks baru.
+    /// Move track `i` by `delta` (−1 up, +1 down). Returns the new index.
     pub fn move_item(&mut self, i: usize, delta: i32) -> Option<usize> {
         let len = self.tracks.len();
         if i >= len {
@@ -85,7 +85,7 @@ impl Playlist {
         Some(j)
     }
 
-    /// Acak urutan trek setelah trek aktif (deterministik dari `seed`).
+    /// Shuffle the tracks after the active one (deterministic from `seed`).
     pub fn shuffle_upcoming(&mut self, seed: u64) {
         let start = (self.index + 1).min(self.tracks.len());
         let rest = &mut self.tracks[start..];
@@ -107,7 +107,7 @@ impl Playlist {
     }
 }
 
-/// Menggerakkan `Engine` sesuai daftar putar.
+/// Drives the `Engine` according to the playlist.
 pub struct Controller {
     pub engine: Engine,
     pub playlist: Playlist,
@@ -168,7 +168,7 @@ impl Controller {
         }
     }
 
-    /// Panggil saat mesin menandai EOF: ulang atau maju sesuai mode.
+    /// Call when the engine reports EOF: repeat or advance depending on the mode.
     pub fn on_eof(&mut self) -> Result<Option<Track>> {
         match self.playlist.next_index() {
             Some(i) => self.play_index(i),

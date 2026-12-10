@@ -1,5 +1,5 @@
-//! Model jelajah Quranify (seperti situs web): beranda, reciter, surah,
-//! koleksi, cerita, grup, favorit. Murni data → mudah dites.
+//! Quranify browse model (like the website): home, reciters, surahs,
+//! collections, stories, groups, favorites. Pure data → easy to test.
 
 use std::collections::BTreeSet;
 
@@ -52,9 +52,9 @@ pub enum RowAction {
     OpenSurah(u32),
     OpenCollection(String),
     OpenGroup(String),
-    /// Putar surah reciter (mulai dari surah ini, lanjut ke berikutnya).
+    /// Play a reciter's surah (start at this surah, continue with the next ones).
     PlayReciterSurah(i64, u32),
-    /// Putar track koleksi reciter (indeks dalam collection_tracks berputar).
+    /// Play a reciter-collection track (index into collection_tracks, wrapping).
     PlayReciterTrack(i64, usize),
     PlayCollection(String, usize),
     PlayStory(i64),
@@ -64,7 +64,7 @@ pub enum RowAction {
 pub struct Row {
     pub cells: Vec<String>,
     pub action: RowAction,
-    /// Baris judul bagian (tidak bisa dipilih untuk diputar).
+    /// Section heading row (cannot be selected for playback).
     pub section: bool,
 }
 
@@ -102,7 +102,7 @@ pub struct Browse {
     pub query: String,
     pub filters: Filters,
     pub selected: usize,
-    /// Pilihan moshaf (indeks) untuk tampilan reciter.
+    /// Selected moshaf (index) for the reciter view.
     pub moshaf_idx: usize,
 }
 
@@ -151,7 +151,7 @@ pub fn surah_meaning(cat: &QfCatalog, n: u32, lang: Lang) -> String {
         .unwrap_or_default()
 }
 
-/// Nomor surah dari moshaf terpilih atau track koleksi.
+/// Surah number from the selected moshaf or collection track.
 pub fn reciter_surahs(r: &QfReciter, moshaf_idx: usize) -> Vec<u32> {
     let usable: Vec<_> = r.moshafs.iter().filter(|m| !m.surah_list.is_empty()).collect();
     if let Some(m) = usable.get(moshaf_idx.min(usable.len().saturating_sub(1))) {
@@ -197,7 +197,7 @@ impl Browse {
         self.select_first_actionable();
     }
 
-    /// Kembali ke tampilan sebelumnya. False jika sudah di beranda.
+    /// Go back to the previous view. False if already on home.
     pub fn back(&mut self, ctx: &Ctx) -> bool {
         if !self.query.is_empty() {
             self.query.clear();
@@ -233,7 +233,7 @@ impl Browse {
         }
         let n = self.rows.len() as i64;
         let mut i = (self.selected as i64 + delta).clamp(0, n - 1);
-        // lompati baris judul
+        // skip heading rows
         let step = if delta >= 0 { 1 } else { -1 };
         while self.rows[i as usize].section {
             let j = i + step;
@@ -300,7 +300,7 @@ impl Browse {
         set.into_iter().collect()
     }
 
-    /// Putar nilai filter berikutnya (None → nilai 1 → … → None).
+    /// Cycle to the next filter value (None → value 1 → … → None).
     pub fn cycle_filter(&mut self, kind: &str, ctx: &Ctx) {
         let values = self.filter_values(kind, ctx);
         let slot = match kind {
@@ -829,7 +829,7 @@ impl Browse {
         }
     }
 
-    /// Item favorit untuk baris terpilih (jenis, id, judul).
+    /// Favorite item for the selected row (kind, id, title).
     pub fn favorite_target(&self, ctx: &Ctx) -> Option<(String, serde_json::Value, String)> {
         let cat = ctx.cat;
         let from_action = |a: &RowAction| -> Option<(String, serde_json::Value, String)> {
@@ -860,7 +860,7 @@ impl Browse {
                 _ => None,
             }
         };
-        // Di tampilan detail, favorit = objek yang sedang dibuka.
+        // In a detail view, the favorite is the object currently open.
         match &self.view {
             View::Reciter(id) => from_action(&RowAction::OpenReciter(*id)),
             View::Collection(s) => from_action(&RowAction::OpenCollection(s.clone())),
@@ -935,7 +935,7 @@ mod tests {
         assert_eq!(b.track_rows(), 5);
         b.open(View::Groups, &c, true);
         assert_eq!(b.track_rows(), 9);
-        // kembali sampai beranda
+        // go back to home
         while b.back(&c) {}
         assert_eq!(b.view, View::Home);
     }

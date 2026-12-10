@@ -1,4 +1,4 @@
-//! Pemutar audio: mpv (JSON IPC) dengan cadangan ffplay/mpg123/vlc.
+//! Audio player: mpv (JSON IPC) with ffplay/mpg123/vlc fallbacks.
 
 pub mod ambient;
 pub mod backends;
@@ -8,7 +8,7 @@ pub mod mpv;
 pub mod playlist;
 pub mod sources;
 
-/// `mm:ss` (atau `h:mm:ss`).
+/// `mm:ss` (or `h:mm:ss`).
 pub fn fmt_time(secs: Option<f64>) -> String {
     let Some(s) = secs.filter(|s| s.is_finite() && *s >= 0.0) else {
         return "--:--".into();
@@ -21,7 +21,7 @@ pub fn fmt_time(secs: Option<f64>) -> String {
     }
 }
 
-/// Bilah kemajuan teks.
+/// Text progress bar.
 pub fn progress_bar(pos: Option<f64>, dur: Option<f64>, width: usize) -> String {
     let frac = match (pos, dur) {
         (Some(p), Some(d)) if d > 0.0 => (p / d).clamp(0.0, 1.0),

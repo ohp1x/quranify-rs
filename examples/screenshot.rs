@@ -1,15 +1,15 @@
-//! Render layar TUI (TestBackend) ke PNG untuk dokumentasi.
+//! Render TUI screens (TestBackend) to PNG for the docs.
 //!
 //! cargo run --example screenshot -- docs/screenshots/
-//! → home.png, reciter.png, now-playing.png, palette.png (140 kolom),
-//!   narrow-reciter.png, narrow-now-playing.png (64 kolom),
+//! → home.png, reciter.png, now-playing.png, palette.png (140 columns),
+//!   narrow-reciter.png, narrow-now-playing.png, narrow-surah-listen.png (64 columns),
 //!   player-bar-140.png, player-bar-100.png, player-bar-64.png, player-bar-40.png
-//!   (hanya bilah pemutar), player-bar-compact.png (kartu 5 baris, tinggi 20),
-//!   player-bar-states.png (keadaan bilah, 140 kolom),
-//!   theme-<id>.png (Beranda per tema), theme-picker.png (Setelan › Tema),
-//!   themes-contact-sheet.png (6 tema, 2×3, setengah skala)
+//!   (player bar only), player-bar-compact.png (5-row card, height 20),
+//!   player-bar-states.png (bar states, 140 columns),
+//!   theme-<id>.png (Home per theme), theme-picker.png (Settings › Theme),
+//!   themes-contact-sheet.png (6 themes, 2×3, half scale)
 //!
-//! Font: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (bawaan DejaVu Sans Mono +
+//! Fonts: QURANIFY_FONT_MONO, QURANIFY_FONT_ARABIC (defaults: DejaVu Sans Mono +
 //! Noto Sans Arabic).
 
 use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
@@ -116,7 +116,7 @@ fn draw_char(img: &mut RgbImage, fonts: &Fonts, c: char, cx: u32, cy: u32, fg: R
     let mut scale = PxScale { x: sy, y: sy };
     let adv = font.as_scaled(scale).h_advance(gid);
     if ar_font && adv > 0.5 && !is_mark(c) {
-        // Lebar glyph = lebar sel agar huruf bersambung tersambung.
+        // Glyph width = cell width so joined letters connect.
         scale.x = sy * (CW as f32 + 0.6) / adv;
     }
     let adv = font.as_scaled(scale).h_advance(gid);
@@ -126,7 +126,7 @@ fn draw_char(img: &mut RgbImage, fonts: &Fonts, c: char, cx: u32, cy: u32, fg: R
     };
     let b = og.px_bounds();
     let dx = if is_mark(c) || adv < 0.5 || (!ar_font && adv > CW as f32 + 1.0) {
-        // pusatkan berdasarkan kotak glyph
+        // center on the glyph box
         (CW as f32 - b.width()) / 2.0 - b.min.x
     } else if ar_font {
         -0.3
@@ -146,7 +146,7 @@ fn draw_char(img: &mut RgbImage, fonts: &Fonts, c: char, cx: u32, cy: u32, fg: R
 
 fn render(buf: &Buffer, fonts: &Fonts, path: &str) {
     let img = to_image(buf, fonts);
-    img.save(path).expect("simpan png");
+    img.save(path).expect("save png");
     println!("{path}");
 }
 
@@ -187,7 +187,7 @@ fn snap(app: &mut App, w: u16, h: u16) -> Buffer {
     term.backend().buffer().clone()
 }
 
-/// Status contoh: memutar 0:21 dari 0:55 lewat mpv (tanpa audio sungguhan).
+/// Sample status: playing 0:21 of 0:55 via mpv (no real audio).
 fn fake_status(state: PlayState) -> PlaybackStatus {
     let mut s = PlaybackStatus::idle(70);
     s.state = state;
@@ -197,14 +197,14 @@ fn fake_status(state: PlayState) -> PlaybackStatus {
     s
 }
 
-/// Potong baris bilah pemutar (+1 baris konteks di atas) dari layar penuh.
+/// Crop the player bar rows (+1 context row above) from a full screen.
 fn bar_crop(buf: &Buffer, w: u16, h: u16) -> Buffer {
     let c = chrome(w, h);
     let y0 = (c.top_h + c.body_h(h)).saturating_sub(1);
     stack(&[(buf, y0, c.player_h + 1)], w)
 }
 
-/// Tumpuk potongan baris (buf, y0, tinggi) dengan satu baris jeda.
+/// Stack row slices (buf, y0, height) with one spacer row between them.
 fn stack(parts: &[(&Buffer, u16, u16)], w: u16) -> Buffer {
     let total: u16 = parts.iter().map(|p| p.2).sum::<u16>() + parts.len() as u16 - 1;
     let mut out = Buffer::empty(Rect::new(0, 0, w, total));
@@ -249,7 +249,7 @@ fn main() {
         render(&snap(app, w, h), &fonts, &format!("{prefix}{name}.png"));
     };
 
-    // antrean contoh (tanpa memutar audio) + teks Al-Fatihah asli
+    // sample queue (no audio playback) + the real Al-Fatihah text
     let rec = catalog().reciter(92).unwrap();
     let res = resolve_reciter_offline(rec, Some(&[1, 2, 36, 67, 108]), None, catalog());
     app.load_playlist(res.tracks, 0);
@@ -258,7 +258,7 @@ fn main() {
             rt.block_on(textcache::fetch_and_cache(&quranify::http::client(), 1))
                 .ok()
         })
-        .expect("teks Al-Fatihah");
+        .expect("Al-Fatihah text");
     app.set_verses(1, verses);
     app.status = Some(fake_status(PlayState::Playing));
 
@@ -285,8 +285,10 @@ fn main() {
     shot(&mut app, nw, nh, "narrow-reciter");
     app.set_tab(Tab::NowPlaying);
     shot(&mut app, nw, nh, "narrow-now-playing");
+    app.show_surah(1);
+    shot(&mut app, nw, nh, "narrow-surah-listen");
 
-    // bilah pemutar saja, empat lebar
+    // player bar only, four widths
     app.set_tab(Tab::Home);
     for (bw, bh) in [(140u16, 42u16), (100, 30), (64, 30), (40, 24)] {
         let full = snap(&mut app, bw, bh);
@@ -297,7 +299,7 @@ fn main() {
         );
     }
 
-    // kartu ringkas 5 baris (tinggi 16–23)
+    // compact 5-row card (height 16–23)
     let compact: Vec<(Buffer, u16, u16)> = [(140u16, 20u16), (64, 20)]
         .iter()
         .map(|(cw, ch)| {
@@ -322,7 +324,7 @@ fn main() {
     }
     render(&cbuf, &fonts, &format!("{prefix}player-bar-compact.png"));
 
-    // keadaan bilah pada 140 kolom
+    // bar states at 140 columns
     let c = chrome(w, h);
     let y0 = c.top_h + c.body_h(h);
     let mut shots = Vec::new();
@@ -335,7 +337,7 @@ fn main() {
     err.position = None;
     err.duration = None;
     err.error = Some(
-        "Aliran gagal dimuat (HTTP 403)\nSesi aliran kedaluwarsa; coba lagi untuk meminta ulang.".into(),
+        "Stream failed to load (HTTP 403)\nThe stream session expired; try again to request it again.".into(),
     );
     let mut muted = fake_status(PlayState::Playing);
     muted.muted = true;
@@ -363,7 +365,7 @@ fn main() {
         &format!("{prefix}player-bar-states.png"),
     );
 
-    // --- tema: Beranda per tema + lembar kontak 2×3 + pemilih ---
+    // --- themes: Home per theme + 2×3 contact sheet + picker ---
     app.set_tab(Tab::Home);
     app.overlay = Overlay::None;
     app.status = Some(fake_status(PlayState::Playing));
@@ -371,7 +373,7 @@ fn main() {
     let mut tiles = Vec::new();
     for id in &ids {
         let t = theme::builtin(id).unwrap().clone();
-        let label = format!(" {} {}  ·  {} ", t.kind.icon(), t.name, t.describe(true));
+        let label = format!(" {} {}  ·  {} ", t.kind.icon(), t.name, t.describe(false));
         app.use_theme(t);
         let screen = snap(&mut app, w, h);
         render(&screen, &fonts, &format!("{prefix}theme-{id}.png"));
@@ -406,7 +408,7 @@ fn main() {
         );
     }
     let path = format!("{prefix}themes-contact-sheet.png");
-    sheet.save(&path).expect("simpan png");
+    sheet.save(&path).expect("save png");
     println!("{path}");
     app.use_theme(theme::default_theme().clone());
     app.set_tab(Tab::Settings);

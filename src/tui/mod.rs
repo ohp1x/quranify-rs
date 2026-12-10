@@ -1,5 +1,5 @@
-//! TUI ratatui: desain "Malam Madinah" — enam bagian (Beranda, Reciter, Surah,
-//! Koleksi, Pustaka, Setelan), layar Sedang diputar, laci antrean, dan palet Ctrl+P.
+//! ratatui TUI: the "Madinah Night" design — six sections (Home, Reciters, Surahs,
+//! Collections, Library, Settings), a Now Playing screen, the queue drawer, and the Ctrl+P palette.
 
 mod ambient;
 pub mod app;
@@ -38,12 +38,12 @@ use crate::paths::{env_flag, Settings};
 use crate::rtl::RtlOverrides;
 use app::App;
 
-/// Menjamin raw mode, layar alternatif, dan tangkapan tetikus dikembalikan
-/// saat keluar — termasuk jika terjadi panik.
+/// Guarantees raw mode, the alternate screen, and mouse capture are restored
+/// on exit — including after a panic.
 struct TerminalGuard {
     mouse: bool,
     alt: bool,
-    /// Bendera protokol papan ketik kitty sudah di-push.
+    /// The kitty keyboard protocol flags were pushed.
     kb: bool,
 }
 
@@ -80,14 +80,14 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// Protokol papan ketik kitty (tombol media terminal) diizinkan? `QURANIFY_KEYBOARD_PROTOCOL=0`
+/// Is the kitty keyboard protocol (terminal media keys) allowed? `QURANIFY_KEYBOARD_PROTOCOL=0`
 /// mematikannya.
 fn keyboard_protocol_wanted() -> bool {
     env_flag("QURANIFY_KEYBOARD_PROTOCOL").unwrap_or(true)
 }
 
-/// Selama TUI aktif, panik di utas latar (mis. utas D-Bus kontrol media) tidak
-/// boleh menulis ke layar alternatif. Pesannya disimpan dan dicetak setelah keluar.
+/// While the TUI is active, panics on background threads (e.g. the media-control D-Bus
+/// thread) must not write to the alternate screen. Messages are kept and printed after exit.
 type PanicHook = dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync;
 
 struct BackgroundPanicHook {
@@ -107,7 +107,7 @@ impl BackgroundPanicHook {
                 chained(info);
                 return;
             }
-            let name = std::thread::current().name().unwrap_or("latar").to_string();
+            let name = std::thread::current().name().unwrap_or("background").to_string();
             if let Ok(mut v) = sink.lock() {
                 if v.len() < 8 {
                     v.push(format!("{name}: {info}"));
@@ -118,19 +118,26 @@ impl BackgroundPanicHook {
     }
 
     fn finish(self) {
-        // kembalikan hook sebelumnya (mis. penanganan pipa putus di cli)
+        // restore the previous hook (e.g. the broken-pipe handling in cli)
         let prev = self.prev;
         std::panic::set_hook(Box::new(move |info| prev(info)));
         if let Ok(v) = self.seen.lock() {
             for m in v.iter() {
-                eprintln!("catatan: utas latar berhenti ({m})");
+                eprintln!("note: background thread stopped ({m})");
             }
         }
     }
 }
 
-/// `theme_flag` = nilai `--theme` (nama atau path berkas TOML).
-pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_flag: Option<String>) -> i32 {
+/// `theme_flag` = value of `--theme` (a name or a TOML file path).
+/// `lang_flag` = value of `--lang` (`en` / `id`).
+pub fn run(
+    overrides: RtlOverrides,
+    mouse: bool,
+    media_controls: bool,
+    theme_flag: Option<String>,
+    lang_flag: Option<String>,
+) -> i32 {
     let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -147,8 +154,18 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_fla
     );
     app.mouse = mouse;
     app.media_controls = media_controls;
+    {
+        let (lang, source) = crate::labels::resolve_from_env(lang_flag.as_deref(), &app.settings.ui_lang);
+        let session = matches!(
+            source,
+            crate::labels::LangSource::Flag | crate::labels::LangSource::Env
+        );
+        if session {
+            app.set_lang_override(Some(lang));
+        }
+    }
     if let Err(e) = enable_raw_mode() {
-        eprintln!("Terminal tidak mendukung mode TUI: {e}");
+        eprintln!("Terminal does not support TUI mode: {e}");
         return 1;
     }
     {
@@ -181,8 +198,8 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_fla
     let result = (|| -> io::Result<()> {
         execute!(io::stdout(), EnterAlternateScreen)?;
         guard.alt = true;
-        // Hanya DISAMBIGUATE_ESCAPE_CODES: cukup untuk tombol media dan tidak
-        // mengubah pelaporan Shift+huruf / Enter / Tab.
+        // Only DISAMBIGUATE_ESCAPE_CODES: enough for media keys without
+        // changing how Shift+letter / Enter / Tab are reported.
         if keyboard_protocol_wanted() && matches!(supports_keyboard_enhancement(), Ok(true)) {
             let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
             if execute!(io::stdout(), PushKeyboardEnhancementFlags(flags)).is_ok() {
@@ -198,7 +215,7 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_fla
         term.clear()?;
         while !app.quit {
             if app.media_controls != bridge_on {
-                // Ganti dulu ke `off` agar registrasi lama dilepas sebelum yang baru.
+                // Switch to `off` first so the old registration is released before the new one.
                 bridge = Bridge::off();
                 if app.media_controls {
                     bridge = Bridge::start();
@@ -223,8 +240,8 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_fla
                 match event::read()? {
                     Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
                     Event::Mouse(m) => app.on_mouse(m),
-                    // Langsung gambar ulang di iterasi berikutnya (tanpa menunggu 120 md lagi
-                    // karena poll sudah kembali begitu CSI resize tiba).
+                    // Redraw right away on the next iteration (no extra 120 ms wait,
+                    // since poll already returned when the CSI resize arrived).
                     Event::Resize(_, _) => {
                         while event::poll(Duration::from_millis(0))? {
                             match event::read()? {
@@ -249,7 +266,7 @@ pub fn run(overrides: RtlOverrides, mouse: bool, media_controls: bool, theme_fla
     match result {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("Kesalahan TUI: {e}");
+            eprintln!("TUI error: {e}");
             1
         }
     }

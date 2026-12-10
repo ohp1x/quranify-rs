@@ -1,5 +1,5 @@
-//! Profil warna (256/16/NO_COLOR) dan ikon ASCII. Berkas terpisah = proses terpisah,
-//! karena profil adalah status global.
+//! Color profiles (256/16/NO_COLOR) and ASCII icons. A separate file = a separate process,
+//! because the profile is global state.
 
 mod common;
 
@@ -22,13 +22,13 @@ fn fallback_profiles_and_ascii_icons() {
         |a| a.overlay = Overlay::Drawer,
     ];
 
-    // TrueColor (bawaan): ada warna RGB "Malam Madinah"
+    // TrueColor (default): "Madinah Night" RGB colors are present
     let mut a = app(dir.path());
     load_player(&mut a);
     let (buf, _) = render(&mut a, 120, 32);
     assert!(colors(&buf).iter().any(|(f, _, _)| matches!(f, Color::Rgb(..))));
 
-    // 256 warna: hanya indeks, tanpa RGB
+    // 256 colors: indices only, no RGB
     theme::set_profile(Profile::Ansi256);
     for s in scenes {
         let mut a = app(dir.path());
@@ -43,7 +43,7 @@ fn fallback_profiles_and_ascii_icons() {
         }
     }
 
-    // 16 warna: tanpa latar berwarna, pilihan memakai reverse
+    // 16 colors: no colored backgrounds, the selection uses reverse
     theme::set_profile(Profile::Ansi16);
     let mut a = app(dir.path());
     a.set_tab(Tab::Reciter);
@@ -52,14 +52,14 @@ fn fallback_profiles_and_ascii_icons() {
         assert!(!matches!(f, Color::Rgb(..) | Color::Indexed(_)), "{f:?}");
         assert!(
             matches!(b, Color::Reset | Color::Green),
-            "latar {b:?} (hanya chip aktif)"
+            "background {b:?} (active chip only)"
         );
     }
     assert!(colors(&buf)
         .iter()
         .any(|(_, _, m)| m.contains(Modifier::REVERSED)));
 
-    // NO_COLOR (Mono): tanpa warna sama sekali, tetap bisa dibaca
+    // NO_COLOR (Mono): no colors at all, still readable
     theme::set_profile(Profile::Mono);
     for s in scenes {
         let mut a = app(dir.path());
@@ -71,19 +71,19 @@ fn fallback_profiles_and_ascii_icons() {
             assert_eq!((f, b), (Color::Reset, Color::Reset));
         }
     }
-    // bilah pemutar Mono: pil bertanda kurung, aktif = reverse
+    // Mono player bar: bracketed pills, active = reverse
     let mut a = app(dir.path());
     load_player(&mut a);
     let s = screen(&mut a, 140, 42);
     assert!(s.contains("[‹‹]") && s.contains("[≡ 1/3]"), "{s}");
 
-    // ikon ASCII
+    // ASCII icons
     theme::set_ascii(true);
     let mut a = app(dir.path());
     load_player(&mut a);
     let s = screen(&mut a, 120, 32);
     for c in ['▶', '☾', '⏭', '⏮', '♪', '❚', '‹', '›', '☁', '≈', '−', '▄', '◌'] {
-        assert!(!s.contains(c), "{c} pada mode ASCII: {s}");
+        assert!(!s.contains(c), "{c} in ASCII mode: {s}");
     }
     theme::set_ascii(false);
     theme::set_profile(Profile::TrueColor);

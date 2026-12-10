@@ -1,20 +1,20 @@
-//! Tata letak responsif: kelas lebar, kerangka layar, kolom tabel, petunjuk.
+//! Responsive layout: width classes, screen chrome, table columns, hints.
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{
-    App, Focus, Overlay, Tab, KOL_CERITA, KOL_KATALOG, KOL_MP3, PUS_DOWNLOADS, PUS_LIBRARY, PUS_QUEUE,
+    App, Focus, Overlay, Tab, COLL_CATALOG, COLL_MP3, COLL_STORIES, LIB_DOWNLOADS, LIB_LIBRARY, LIB_QUEUE,
 };
 use crate::labels::Lang;
 
-/// Lebar minimum sebelum tampilan "perbesar terminal".
+/// Minimum width before the "enlarge the terminal" screen.
 pub const MIN_COLS: u16 = 40;
-/// Tinggi minimum sebelum tampilan "perbesar terminal".
+/// Minimum height before the "enlarge the terminal" screen.
 pub const MIN_ROWS: u16 = 12;
-/// Mulai lebar ini: dua panel berdampingan, tab di bilah atas.
+/// From this width: two side-by-side panes, tabs in the top bar.
 pub const WIDE_COLS: u16 = 100;
-/// Mulai lebar ini: kelas XL (laci antrean menempel di "Sedang diputar").
+/// From this width: class XL (the queue drawer docks to "Now playing").
 pub const XL_COLS: u16 = 140;
 
 pub fn too_small(width: u16, height: u16) -> bool {
@@ -32,8 +32,8 @@ pub fn display_width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
-/// Potong menurut lebar tampilan (termasuk Arab), akhiri dengan `…`.
-/// Tidak memotong di tengah grafem.
+/// Truncate by display width (including Arabic), ending with `…`.
+/// Never cuts in the middle of a grapheme.
 pub fn truncate_ellipsis(s: &str, max: usize) -> String {
     if max == 0 {
         return String::new();
@@ -59,7 +59,7 @@ pub fn truncate_ellipsis(s: &str, max: usize) -> String {
     out
 }
 
-/// Potong lalu isi spasi sampai tepat `width` sel.
+/// Truncate, then pad with spaces to exactly `width` cells.
 pub fn pad_to(s: &str, width: usize) -> String {
     let mut t = truncate_ellipsis(s, width);
     let w = display_width(&t);
@@ -67,15 +67,15 @@ pub fn pad_to(s: &str, width: usize) -> String {
     t
 }
 
-/// Rata kanan dalam `width` sel (dipotong bila perlu).
+/// Right-align within `width` cells (truncated if needed).
 pub fn pad_left(s: &str, width: usize) -> String {
     let t = truncate_ellipsis(s, width);
     let w = display_width(&t);
     format!("{}{t}", " ".repeat(width.saturating_sub(w)))
 }
 
-/// Gabungkan `parts` (prioritas: indeks kecil lebih penting) agar muat di `width`.
-/// Tidak memotong di tengah bagian; bagian berprioritas rendah dijatuhkan.
+/// Join `parts` (priority: lower index is more important) to fit in `width`.
+/// Never cuts in the middle of a part; low-priority parts are dropped.
 pub fn fit_parts(parts: &[&str], width: usize, sep: &str) -> String {
     if width == 0 {
         return String::new();
@@ -102,7 +102,7 @@ pub fn fit_parts(parts: &[&str], width: usize, sep: &str) -> String {
     out.join(sep)
 }
 
-/// Kelas lebar (desain: XL ≥140, L 100–139, M 60–99, S 40–59).
+/// Width classes (design: XL ≥140, L 100–139, M 60–99, S 40–59).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WidthClass {
     S,
@@ -123,16 +123,16 @@ pub fn width_class(w: u16) -> WidthClass {
     }
 }
 
-/// Anggaran baris kerangka. Isi = sisa.
+/// Chrome row budget. Content = the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chrome {
     pub top_h: u16,
-    /// Bilah pemutar: 6 (kartu penuh, tinggi ≥ 24), 5 (kartu ringkas, tinggi 16–23),
-    /// 1 (satu baris tanpa bingkai, tinggi < 16).
+    /// Player bar: 6 (full card, height ≥ 24), 5 (compact card, height 16–23),
+    /// 1 (a single borderless row, height < 16).
     pub player_h: u16,
-    /// Navigasi seksi di bawah (lebar < 100).
+    /// Section navigation at the bottom (width < 100).
     pub nav_h: u16,
-    /// Baris petunjuk / toast.
+    /// Hint / toast row.
     pub hint_h: u16,
 }
 
@@ -159,13 +159,13 @@ pub fn chrome(width: u16, height: u16) -> Chrome {
     }
 }
 
-/// Spesifikasi kolom: lebar minimum, fleksibel?, prioritas (0 = paling penting).
+/// Column spec: minimum width, flexible?, priority (0 = most important).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Col {
     pub min: u16,
     pub flex: bool,
     pub prio: u8,
-    /// Rata kanan (angka, Arab).
+    /// Right-aligned (numbers, Arabic).
     pub right: bool,
 }
 
@@ -187,8 +187,8 @@ pub const fn rcol(min: u16, flex: bool, prio: u8) -> Col {
     }
 }
 
-/// Lebar tiap kolom (0 = disembunyikan) agar muat `width` dengan jarak `gap`.
-/// Kolom berprioritas rendah dijatuhkan dulu; sisa lebar dibagi ke kolom fleksibel.
+/// Width of each column (0 = hidden) to fit `width` with `gap` spacing.
+/// Low-priority columns are dropped first; leftover width goes to flexible columns.
 pub fn fit_columns(cols: &[Col], width: u16, gap: u16) -> Vec<u16> {
     let mut keep: Vec<bool> = vec![true; cols.len()];
     let need = |keep: &[bool]| -> u16 {
@@ -231,7 +231,7 @@ pub fn fit_columns(cols: &[Col], width: u16, gap: u16) -> Vec<u16> {
         }
     }
     if used > width {
-        // Tetap kebesaran (kolom wajib saja): ciutkan kolom fleksibel, lalu dari kiri.
+        // Still too wide (required columns only): shrink flexible columns, then from the left.
         let mut over = used - width;
         let order: Vec<usize> = flex.iter().copied().chain(0..cols.len()).collect();
         for i in order {
@@ -246,7 +246,7 @@ pub fn fit_columns(cols: &[Col], width: u16, gap: u16) -> Vec<u16> {
     out
 }
 
-/// Petunjuk tombol kontekstual: (tombol, aksi), urut prioritas.
+/// Contextual key hints: (key, action), in priority order.
 pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
     let id = app.lang == Lang::Id;
     let l = |a: &'static str, b: &'static str| if id { a } else { b };
@@ -332,22 +332,22 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
                 v
             }
         }
-        Tab::Koleksi => {
+        Tab::Collections => {
             let mut v = vec![("[ ]", l("sub-tab", "sub-tab"))];
-            match app.kol_sub {
-                KOL_MP3 => {
+            match app.coll_sub {
+                COLL_MP3 => {
                     if app.cur_focus() == Focus::List {
                         v.extend([
                             ("Enter", l("pilih qari", "pick reciter")),
                             ("/", l("cari", "search")),
-                            ("spasi", l("tandai", "mark")),
+                            (l("spasi", "space"), l("tandai", "mark")),
                             ("d", l("unduh", "download")),
                             ("l", l("lengkap", "complete")),
                         ]);
                     } else {
                         v.extend([
                             ("Enter", l("putar", "play")),
-                            ("spasi", l("tandai", "mark")),
+                            (l("spasi", "space"), l("tandai", "mark")),
                             ("e", l("rentang", "range")),
                             ("m", l("moshaf", "moshaf")),
                             ("d", l("unduh", "download")),
@@ -355,8 +355,8 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
                         ]);
                     }
                 }
-                KOL_KATALOG => v.extend([("{ }", l("tipe", "type")), ("Enter", l("buka", "open"))]),
-                KOL_CERITA => v.extend([("Enter", l("putar", "play")), ("f", l("favorit", "favorite"))]),
+                COLL_CATALOG => v.extend([("{ }", l("tipe", "type")), ("Enter", l("buka", "open"))]),
+                COLL_STORIES => v.extend([("Enter", l("putar", "play")), ("f", l("favorit", "favorite"))]),
                 _ => v.extend([
                     ("Enter", l("buka", "open")),
                     ("p", l("putar", "play")),
@@ -366,21 +366,21 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
             }
             v
         }
-        Tab::Pustaka => {
+        Tab::Library => {
             let mut v = vec![("[ ]", l("sub-tab", "sub-tab"))];
-            match app.pus_sub {
-                PUS_LIBRARY => v.extend([
+            match app.lib_sub {
+                LIB_LIBRARY => v.extend([
                     ("Enter", l("buka", "open")),
                     ("p", l("putar", "play")),
                     ("f", l("hapus favorit", "unfavorite")),
                 ]),
-                PUS_QUEUE => v.extend([
+                LIB_QUEUE => v.extend([
                     ("Enter", l("putar", "play")),
                     ("x", l("hapus", "remove")),
                     ("K/J", l("geser", "move")),
                     ("C", l("kosongkan", "clear")),
                 ]),
-                PUS_DOWNLOADS => v.push(("x", l("hentikan", "stop"))),
+                LIB_DOWNLOADS => v.push(("x", l("hentikan", "stop"))),
                 _ => {}
             }
             v
@@ -403,7 +403,7 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
         ],
     };
     v.extend([
-        ("spasi", l("putar/jeda", "play/pause")),
+        (l("spasi", "space"), l("putar/jeda", "play/pause")),
         ("q", l("antrean", "queue")),
         ("n", l("sedang diputar", "now playing")),
         ("Ctrl+P", l("cari", "search")),
@@ -412,7 +412,7 @@ pub fn hints(app: &App) -> Vec<(&'static str, &'static str)> {
     v
 }
 
-/// Pilih petunjuk yang muat di `width` (tanpa "? bantuan" yang selalu di kanan).
+/// Pick the hints that fit in `width` (without the "? help" that is always on the right).
 pub fn fit_hints(parts: &[(&'static str, &'static str)], width: usize) -> Vec<(&'static str, &'static str)> {
     let mut used = 0usize;
     let mut out = Vec::new();
@@ -427,7 +427,7 @@ pub fn fit_hints(parts: &[(&'static str, &'static str)], width: usize) -> Vec<(&
     out
 }
 
-/// Isi lapisan bantuan: (judul grup, [(tombol, aksi)]).
+/// Help layer content: (group title, [(key, action)]).
 pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
     let id = lang == Lang::Id;
     let l = |a: &'static str, b: &'static str| if id { a } else { b };
@@ -584,7 +584,7 @@ pub fn full_help(lang: Lang) -> Vec<(&'static str, Vec<(&'static str, &'static s
                 ),
                 (l("Seret progres", "Drag progress"), l("Loncat (seek)", "Seek")),
                 (
-                    "Shift+seret",
+                    l("Shift+seret", "Shift+drag"),
                     l("Pilih teks (terminal)", "Select text (terminal)"),
                 ),
             ],
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn hints_fit() {
-        let parts = [("Enter", "buka"), ("p", "putar"), ("Q", "keluar")];
+        let parts = [("Enter", "open"), ("p", "play"), ("Q", "quit")];
         assert_eq!(fit_hints(&parts, 12).len(), 0);
         assert_eq!(fit_hints(&parts, 14).len(), 1);
         assert_eq!(fit_hints(&parts, 100).len(), 3);

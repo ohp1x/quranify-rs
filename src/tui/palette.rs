@@ -1,6 +1,6 @@
-//! Palet perintah (Ctrl+P): cari reciter, surah, koleksi, grup, cerita, dan perintah.
+//! Command palette (Ctrl+P): search reciters, surahs, collections, groups, stories, and commands.
 //!
-//! Awalan: `>` perintah, `@` reciter, `#` surah, `:` loncat ke surah[:ayat].
+//! Prefixes: `>` commands, `@` reciters, `#` surahs, `:` jump to surah[:ayah].
 
 use super::app::{App, Tab};
 use crate::labels::Lang;
@@ -16,19 +16,19 @@ pub enum PalKind {
     Group(String),
     Story(i64),
     Section(Tab),
-    /// Buka bacaan surah (dan ayat) di "Sedang diputar".
+    /// Open the surah (and ayah) reading in "Now playing".
     Read(u32, Option<u32>),
     Cmd(&'static str),
-    /// Pakai + simpan tema (id).
+    /// Apply + save a theme (id).
     Theme(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PalItem {
-    /// Kategori pendek ("Reciter", "Surah", …).
+    /// Short category ("Reciter", "Surah", …).
     pub group: &'static str,
     pub label: String,
-    /// Teks kanan (Arab sudah dibentuk, atau pintasan).
+    /// Right-hand text (Arabic already shaped, or a shortcut).
     pub hint: String,
     pub kind: PalKind,
 }
@@ -38,7 +38,11 @@ const MAX: usize = 60;
 fn cmds(lang: Lang) -> Vec<(&'static str, &'static str, &'static str)> {
     let id = lang == Lang::Id;
     vec![
-        ("play", if id { "Putar / jeda" } else { "Play / pause" }, "Spasi"),
+        (
+            "play",
+            if id { "Putar / jeda" } else { "Play / pause" },
+            if id { "Spasi" } else { "Space" },
+        ),
         ("next", if id { "Trek berikutnya" } else { "Next track" }, ">"),
         ("prev", if id { "Trek sebelumnya" } else { "Previous track" }, "<"),
         ("stop", "Stop", "S"),
@@ -80,7 +84,7 @@ fn cmds(lang: Lang) -> Vec<(&'static str, &'static str, &'static str)> {
             if id {
                 "Bahasa: English"
             } else {
-                "Language: Indonesia"
+                "Language: Bahasa Indonesia"
             },
             "L",
         ),
@@ -136,7 +140,7 @@ pub fn items(app: &App, query: &str) -> Vec<PalItem> {
                 .map(|s| s.transliteration.clone())
                 .unwrap_or_default();
             out.push(PalItem {
-                group: "Ayat",
+                group: if lang == Lang::Id { "Ayat" } else { "Ayah" },
                 label: match a {
                     Some(a) => format!("{n}:{a} {name}"),
                     None => format!("{n} {name}"),
@@ -195,7 +199,7 @@ pub fn items(app: &App, query: &str) -> Vec<PalItem> {
     if prefix == Some('>') {
         return out;
     }
-    // Kosong: riwayat dulu agar palet langsung berguna.
+    // Empty: recent items first so the palette is useful right away.
     if rest.is_empty() && prefix.is_none() {
         let mut recent = Vec::new();
         for f in app.library.recent.iter().take(5) {
@@ -316,6 +320,11 @@ mod tests {
         assert!(!r.is_empty() && r.iter().all(|i| matches!(i.kind, PalKind::Reciter(_))));
         let s = items(&a, "#kahf");
         assert_eq!(s.first().map(|i| i.kind.clone()), Some(PalKind::Surah(18)));
+        let c = items(&a, ">quit");
+        assert_eq!(c.first().map(|i| i.kind.clone()), Some(PalKind::Cmd("quit")));
+        // Indonesian labels still match when the UI language is Indonesian
+        let mut a = a;
+        a.lang = Lang::Id;
         let c = items(&a, ">keluar");
         assert_eq!(c.first().map(|i| i.kind.clone()), Some(PalKind::Cmd("quit")));
         assert_eq!(items(&a, ":2:255")[0].kind, PalKind::Read(2, Some(255)));

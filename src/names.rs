@@ -1,11 +1,11 @@
-//! Normalisasi nama, slug folder, dan parse daftar surah.
+//! Name normalization, folder slugs, and surah list parsing.
 
 use std::collections::{BTreeSet, HashSet};
 
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
-/// Normalisasi transliterasi: buang tanda baca, y≈i, huruf ganda dilipat.
+/// Normalize transliteration: strip punctuation, y≈i, fold doubled letters.
 pub fn fold_name(text: &str) -> String {
     let lowered: String = text
         .nfkd()
@@ -35,7 +35,7 @@ pub fn consonant_key(text: &str) -> String {
         .collect()
 }
 
-/// Pencocokan longgar nama qari (substring, terlipat, atau kerangka konsonan).
+/// Loose reciter-name matching (substring, folded, or consonant skeleton).
 pub fn names_match(query: &str, candidates: &[&str]) -> bool {
     let q = query.trim();
     if q.is_empty() {
@@ -61,7 +61,7 @@ pub fn names_match(query: &str, candidates: &[&str]) -> bool {
     false
 }
 
-/// Rasio kemiripan ala `difflib.SequenceMatcher.ratio()` (tanpa heuristik junk).
+/// Similarity ratio like `difflib.SequenceMatcher.ratio()` (without the junk heuristic).
 pub fn sequence_ratio(a: &str, b: &str) -> f64 {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -77,7 +77,7 @@ fn matching_chars(a: &[char], b: &[char]) -> usize {
     if a.is_empty() || b.is_empty() {
         return 0;
     }
-    // Longest common substring: pertama di a, lalu pertama di b (seperti difflib).
+    // Longest common substring: first in a, then first in b (like difflib).
     let mut best = (0usize, 0usize, 0usize);
     let mut prev = vec![0usize; b.len() + 1];
     for (i, ai) in a.iter().enumerate() {
@@ -111,7 +111,7 @@ fn ascii_tokens(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Skor kasar 0..1 untuk merangking kecocokan nama qari.
+/// Rough 0..1 score for ranking reciter-name matches.
 pub fn similarity(a: &str, b: &str) -> f64 {
     if a.is_empty() || b.is_empty() {
         return 0.0;
@@ -153,7 +153,7 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     scores.into_iter().fold(0.0, f64::max)
 }
 
-/// Token terakhir yang terlipat (perkiraan nama keluarga).
+/// Last folded token (approximate family name).
 pub fn last_name_key(text: &str) -> String {
     let stop = ["al", "el", "bin", "ibn", "the", "ash", "an", "sr", "jr"];
     ascii_tokens(text)
@@ -171,7 +171,7 @@ pub fn last_names_match(a: &str, b: &str) -> bool {
     la == lb || la.contains(&lb) || lb.contains(&la)
 }
 
-/// Slug ASCII huruf kecil dengan tanda hubung.
+/// Lowercase ASCII slug with hyphens.
 pub fn slugify(text: &str, fallback: &str) -> String {
     let ascii: String = text
         .nfkd()
@@ -199,10 +199,10 @@ pub fn slugify(text: &str, fallback: &str) -> String {
     }
 }
 
-/// Ubah `"1,36,67-114"` menjadi daftar nomor surah terurut unik.
+/// Turn `"1,36,67-114"` into a sorted, unique list of surah numbers.
 pub fn parse_surah_spec(spec: &str) -> Result<Vec<u32>, String> {
     if spec.trim().is_empty() {
-        return Err("daftar surah kosong".into());
+        return Err("empty surah list".into());
     }
     let mut out: BTreeSet<i64> = BTreeSet::new();
     for part in spec.split(',') {
@@ -212,33 +212,33 @@ pub fn parse_surah_spec(spec: &str) -> Result<Vec<u32>, String> {
         }
         if let Some((l, r)) = part.split_once('-') {
             let (Ok(mut a), Ok(mut b)) = (l.trim().parse::<i64>(), r.trim().parse::<i64>()) else {
-                return Err(format!("rentang surah tidak valid: {part:?}"));
+                return Err(format!("invalid surah range: {part:?}"));
             };
             if a > b {
                 std::mem::swap(&mut a, &mut b);
             }
             if b - a > 1000 {
-                return Err(format!("rentang surah tidak valid: {part:?}"));
+                return Err(format!("invalid surah range: {part:?}"));
             }
             out.extend(a..=b);
         } else {
             let n = part
                 .parse::<i64>()
-                .map_err(|_| format!("nomor surah tidak valid: {part:?}"))?;
+                .map_err(|_| format!("invalid surah number: {part:?}"))?;
             out.insert(n);
         }
     }
     let invalid: Vec<i64> = out.iter().copied().filter(|n| !(1..=114).contains(n)).collect();
     if !invalid.is_empty() {
-        return Err(format!("nomor surah di luar 1–114: {invalid:?}"));
+        return Err(format!("surah number outside 1–114: {invalid:?}"));
     }
     if out.is_empty() {
-        return Err("daftar surah kosong".into());
+        return Err("empty surah list".into());
     }
     Ok(out.into_iter().map(|n| n as u32).collect())
 }
 
-/// Gaya bacaan dari nama moshaf MP3Quran.
+/// Recitation style from an MP3Quran moshaf name.
 pub fn style_of(moshaf_name: &str) -> &'static str {
     let name = moshaf_name.to_lowercase();
     if ["mo'lim", "molim", "muallim", "moalim"]
@@ -268,7 +268,7 @@ pub fn is_hafs_murattal(name: &str, rewaya_id: Option<i64>) -> bool {
         && (rewaya_id == Some(1) || name.contains("hafs"))
 }
 
-/// Pengacak sederhana tanpa dependensi (xorshift, benih dari waktu).
+/// Simple dependency-free RNG (xorshift, seeded from the clock).
 pub fn shuffle<T>(items: &mut [T]) {
     let mut seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

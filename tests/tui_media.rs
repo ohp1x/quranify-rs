@@ -1,4 +1,4 @@
-//! Kontrol media: tombol media terminal, metadata untuk OS, dan pintasan lama tetap utuh.
+//! Media controls: terminal media keys, OS metadata, and old shortcuts kept intact.
 
 mod common;
 
@@ -44,7 +44,7 @@ fn now_playing_maps_track_and_status() {
     assert_eq!(np.position, Some(21.0));
     assert_eq!(np.duration, Some(55.0));
     assert_eq!(np.volume, Some(70));
-    // tidak ada URL media dalam metadata
+    // no media URLs in the metadata
     for s in [&np.title, &np.artist, &np.album] {
         assert!(!s.contains("http"), "{s}");
     }
@@ -75,7 +75,7 @@ fn terminal_media_keys_do_not_leak_into_ui() {
     assert!(!a.quit);
     assert_eq!(a.tab, tab);
     assert_eq!(a.overlay, Overlay::None);
-    // di palet: tombol media tidak mengetik apa pun
+    // in the palette: media keys do not type anything
     ctrl(&mut a, 'p');
     assert_eq!(a.overlay, Overlay::Palette);
     key(&mut a, KeyCode::Media(MediaKeyCode::LowerVolume));
@@ -98,7 +98,7 @@ fn media_volume_and_mute_commands() {
     let m = a.player.as_ref().unwrap().engine.muted;
     key(&mut a, KeyCode::Media(MediaKeyCode::MuteVolume));
     assert_eq!(a.player.as_ref().unwrap().engine.muted, !m);
-    // seek tanpa sesi: aman
+    // seek without a session: safe
     a.media_cmd(MediaCmd::SeekBy(-10.0));
     a.media_cmd(MediaCmd::SetPosition(5.0));
     a.media_cmd(MediaCmd::Pause);
@@ -108,23 +108,23 @@ fn media_volume_and_mute_commands() {
 fn existing_bindings_still_work() {
     let d = tempfile::tempdir().unwrap();
     let mut a = app(d.path());
-    // q = laci antrean, Esc menutup
+    // q = queue drawer, Esc closes
     key(&mut a, KeyCode::Char('q'));
     assert_eq!(a.overlay, Overlay::Drawer);
     key(&mut a, KeyCode::Esc);
     assert_eq!(a.overlay, Overlay::None);
-    // ? = bantuan, Esc menutup
+    // ? = help, Esc closes
     key(&mut a, KeyCode::Char('?'));
     assert_eq!(a.overlay, Overlay::Help);
     key(&mut a, KeyCode::Esc);
     assert_eq!(a.overlay, Overlay::None);
-    // Ctrl+K = palet, Esc menutup
+    // Ctrl+K = palette, Esc closes
     ctrl(&mut a, 'k');
     assert_eq!(a.overlay, Overlay::Palette);
     key(&mut a, KeyCode::Esc);
     assert_eq!(a.overlay, Overlay::None);
     assert!(!a.quit);
-    // Shift+Q (protokol kitty melaporkan 'Q' + SHIFT) = keluar
+    // Shift+Q (the kitty protocol reports 'Q' + SHIFT) = quit
     a.on_key(KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::SHIFT));
     assert!(a.quit);
     let mut b = app(d.path());
@@ -142,16 +142,25 @@ fn settings_row_shows_media_status() {
     let i = SETTING_KEYS.iter().position(|k| *k == "media_controls").unwrap();
     a.media_controls = true;
     a.media_status = MediaStatus::Active("MPRIS");
-    assert_eq!(a.setting_value(i), "aktif · MPRIS");
-    a.media_status = MediaStatus::Unavailable("D-Bus sesi tidak ada".into());
-    assert!(a.setting_value(i).starts_with("tidak tersedia"));
+    assert_eq!(a.setting_value(i), "active · MPRIS");
+    a.media_status = MediaStatus::Unavailable("no session D-Bus".into());
+    assert!(a.setting_value(i).starts_with("unavailable"));
     a.media_controls = false;
-    assert_eq!(a.setting_value(i), "mati");
-    // muncul di layar Setelan dan bantuan
+    assert_eq!(a.setting_value(i), "off");
+    // shown on the Settings screen and in help
+    a.set_tab(quranify::tui::app::Tab::Settings);
+    let s = screen(&mut a, 140, 42);
+    assert!(s.contains("OS media controls"), "{s}");
+    key(&mut a, KeyCode::Char('?'));
+    let s = screen(&mut a, 140, 42);
+    assert!(s.contains("OS media"), "{s}");
+    key(&mut a, KeyCode::Esc);
+    // the Indonesian UI keeps its labels
+    a.set_lang(quranify::labels::Lang::Id);
+    a.media_controls = true;
+    a.media_status = MediaStatus::Active("MPRIS");
+    assert_eq!(a.setting_value(i), "aktif · MPRIS");
     a.set_tab(quranify::tui::app::Tab::Settings);
     let s = screen(&mut a, 140, 42);
     assert!(s.contains("Kontrol media OS"), "{s}");
-    key(&mut a, KeyCode::Char('?'));
-    let s = screen(&mut a, 140, 42);
-    assert!(s.contains("Media OS"), "{s}");
 }

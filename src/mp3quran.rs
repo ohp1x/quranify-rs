@@ -1,4 +1,4 @@
-//! Katalog reciter MP3Quran API v3 (sumber unduhan/aliran audio per surah).
+//! MP3Quran API v3 reciter catalog (per-surah download/stream source).
 
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
@@ -74,7 +74,7 @@ pub fn parse_riwayat(raw: &Value) -> BTreeMap<i64, String> {
         .unwrap_or_default()
 }
 
-/// Uraikan respons `reciters` MP3Quran menjadi struktur ternormalisasi.
+/// Parse the MP3Quran `reciters` response into a normalized structure.
 pub fn parse_reciters(
     display: &Value,
     riwayat: &BTreeMap<i64, String>,
@@ -153,10 +153,10 @@ pub fn parse_reciters(
 
 async fn fetch_json(client: &Client, url: &str) -> Result<Value> {
     let bytes = get_bytes(client, url, Duration::from_secs(60)).await?;
-    serde_json::from_slice(&bytes).with_context(|| format!("JSON tidak valid dari {url}"))
+    serde_json::from_slice(&bytes).with_context(|| format!("invalid JSON from {url}"))
 }
 
-/// Muat katalog lengkap (semua reciter + moshaf) dari MP3Quran API v3.
+/// Load the full catalog (all reciters + moshafs) from MP3Quran API v3.
 pub async fn load_catalog(client: &Client, lang: &str) -> Result<Mp3Catalog> {
     let lang = norm_lang(lang);
     let display = fetch_json(client, &format!("{API_RECITERS}{lang}")).await?;
@@ -189,7 +189,7 @@ pub async fn load_catalog(client: &Client, lang: &str) -> Result<Mp3Catalog> {
     })
 }
 
-/// Reciter yang cocok dengan id atau (sebagian) nama.
+/// Reciters matching an id or (part of) a name.
 pub fn reciter_hits<'a>(catalog: &'a Mp3Catalog, query: &str) -> Vec<&'a Mp3Reciter> {
     let q = query.trim();
     if q.is_empty() {
@@ -217,14 +217,14 @@ pub fn match_reciters<'a>(catalog: &'a Mp3Catalog, queries: &[String]) -> (Vec<&
         let hits = reciter_hits(catalog, q);
         let is_id = q.parse::<i64>().is_ok();
         if hits.is_empty() {
-            errors.push(format!("Tidak ada reciter MP3Quran yang cocok dengan {query:?}."));
+            errors.push(format!("No MP3Quran reciter matches {query:?}."));
         } else if hits.len() == 1 || is_id {
             if seen.insert(hits[0].id) {
                 found.push(hits[0]);
             }
         } else {
             let mut lines = vec![format!(
-                "{query:?} cocok dengan {} reciter, mohon lebih spesifik atau pakai id:",
+                "{query:?} matches {} reciters; please be more specific or use an id:",
                 hits.len()
             )];
             for r in hits {
@@ -236,7 +236,7 @@ pub fn match_reciters<'a>(catalog: &'a Mp3Catalog, queries: &[String]) -> (Vec<&
     (found, errors)
 }
 
-/// Pilih moshaf: id eksplisit, semua, satu-satunya, atau Hafs Murattal lengkap.
+/// Choose moshafs: explicit ids, all, the only one, or a complete Hafs Murattal.
 pub fn select_moshafs<'a>(
     reciter: &'a Mp3Reciter,
     moshaf_ids: &[i64],
@@ -254,7 +254,7 @@ pub fn select_moshafs<'a>(
         missing.dedup();
         let note = (!missing.is_empty()).then(|| {
             format!(
-                "{}: moshaf {:?} tidak ditemukan. Yang ada: {}.",
+                "{}: moshaf {:?} not found. Available: {}.",
                 reciter.name,
                 missing,
                 available
@@ -282,7 +282,7 @@ pub fn select_moshafs<'a>(
     if preferred.len() == 1 {
         let chosen = preferred[0];
         let note = format!(
-            "{}: otomatis memilih moshaf {} ({}, {} surah). Ada {} moshaf lain; gunakan --moshaf ID atau --all-moshafs.",
+            "{}: automatically chose moshaf {} ({}, {} surahs). There are {} other moshafs; use --moshaf ID or --all-moshafs.",
             reciter.name,
             chosen.id,
             chosen.name,
@@ -292,18 +292,18 @@ pub fn select_moshafs<'a>(
         return (vec![chosen], Some(note));
     }
     let mut lines = vec![format!(
-        "{} punya {} moshaf. Tentukan --moshaf ID atau --all-moshafs:",
+        "{} has {} moshafs. Choose --moshaf ID or --all-moshafs:",
         reciter.name,
         available.len()
     )];
     for m in available {
         lines.push(format!(
-            "    moshaf {:<6}  {} — {:<8}  {} surah ({})",
+            "    moshaf {:<6}  {} — {:<8}  {} surahs ({})",
             m.id,
             m.riwayah,
             m.style,
             m.surah_count,
-            if m.complete { "lengkap" } else { "sebagian" }
+            if m.complete { "complete" } else { "partial" }
         ));
     }
     (Vec::new(), Some(lines.join("\n")))
@@ -363,7 +363,7 @@ pub(crate) mod tests {
         let (picked, note) = select_moshafs(found[0], &[], false);
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].id, 123);
-        assert!(note.unwrap().contains("otomatis"));
+        assert!(note.unwrap().contains("automatically"));
         let (picked, _) = select_moshafs(found[0], &[999], false);
         assert_eq!(picked[0].id, 999);
         let (picked, _) = select_moshafs(found[0], &[], true);

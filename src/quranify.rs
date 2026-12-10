@@ -1,8 +1,8 @@
-//! Katalog metadata Quranify (snapshot dibundel dari halaman publik) dan
-//! resolusi aliran seperti pemutar web mereka — **hanya aliran**.
+//! Quranify metadata catalog (a bundled snapshot of public pages) and stream
+//! resolution like their web player — **stream only**.
 //!
-//! Tidak mengunduh `media.quranify.pro` (audio, gambar, transkrip .json.gz)
-//! dan tidak memanggil `/api/` (robots.txt Disallow).
+//! Never downloads `media.quranify.pro` (audio, images, .json.gz transcripts)
+//! and never calls `/api/` (robots.txt Disallow).
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -150,7 +150,7 @@ impl QfReciter {
             .join(", ")
     }
 
-    /// Nama surah tersedia (moshaf + koleksi).
+    /// Available surah names (moshafs + collections).
     pub fn has_surah(&self, n: u32) -> bool {
         self.surah_numbers.contains(&n)
             || self
@@ -294,7 +294,7 @@ impl QfCatalog {
     }
 }
 
-/// Katalog dibundel (diurai sekali).
+/// The bundled catalog (parsed once).
 pub fn catalog() -> &'static QfCatalog {
     static C: OnceLock<QfCatalog> = OnceLock::new();
     C.get_or_init(|| serde_json::from_str(CATALOG_JSON).expect("quranify_catalog.json valid"))
@@ -311,7 +311,7 @@ pub const TYPES: &[&str] = &[
     "blog",
 ];
 
-/// Kanonisasi tipe `list-quranify`.
+/// Canonicalize a `list-quranify` type.
 pub fn canonical_type(t: &str) -> Option<&'static str> {
     Some(match t.replace('_', "-").to_lowercase().as_str() {
         "language" | "languages" => "languages",
@@ -342,7 +342,7 @@ pub fn items_json(cat: &QfCatalog, typ: &str) -> Value {
     v.unwrap_or(Value::Null)
 }
 
-/// Cari reciter katalog dari id atau nama (utamakan indeks utama).
+/// Find a catalog reciter by id or name (prefers the main index).
 pub fn find_reciter<'a>(query: &str, cat: &'a QfCatalog) -> Option<&'a QfReciter> {
     let q = query.trim();
     if q.is_empty() {
@@ -410,7 +410,7 @@ impl StreamResolution {
     }
 }
 
-/// Track aliran Quranify (URL dari pemutar web; hanya host Quranify/publik).
+/// A Quranify stream track (URL from the web player; Quranify/public hosts only).
 #[allow(clippy::too_many_arguments)]
 pub fn qf_track(
     reciter_id: i64,
@@ -463,7 +463,7 @@ fn tracks_from_collection(rec: &QfReciter, surahs: Option<&[u32]>, cat: &QfCatal
             rec.id,
             &rec.name,
             0,
-            t.collection_title.as_deref().unwrap_or("koleksi"),
+            t.collection_title.as_deref().unwrap_or("collection"),
             num,
             &title,
             &ar,
@@ -473,7 +473,7 @@ fn tracks_from_collection(rec: &QfReciter, surahs: Option<&[u32]>, cat: &QfCatal
     if tracks.is_empty() {
         return StreamResolution::fail(
             ResStatus::NotFound,
-            format!("Tidak ada track koleksi publik untuk {}.", rec.name),
+            format!("No public collection tracks for {}.", rec.name),
         );
     }
     StreamResolution {
@@ -484,7 +484,7 @@ fn tracks_from_collection(rec: &QfReciter, surahs: Option<&[u32]>, cat: &QfCatal
     }
 }
 
-/// Moshaf reciter dari katalog; jika kosong, dari cache/halaman HTML publik.
+/// A reciter's moshafs from the catalog; if empty, from the cache/public HTML page.
 pub async fn reciter_moshafs(
     client: &Client,
     rec: &QfReciter,
@@ -504,10 +504,10 @@ pub async fn reciter_moshafs(
         }
     }
     let Some(slug) = qf_pages::guess_reciter_slug(rec, &cat.reciter_page_slugs) else {
-        anyhow::bail!(rec.reason.clone().unwrap_or_else(|| format!(
-            "Tidak ada halaman publik reciter untuk {:?} (id {}).",
-            rec.name, rec.id
-        )));
+        anyhow::bail!(rec
+            .reason
+            .clone()
+            .unwrap_or_else(|| format!("No public reciter page for {:?} (id {}).", rec.name, rec.id)));
     };
     let html = qf_pages::fetch_html(
         client,
@@ -523,7 +523,7 @@ pub async fn reciter_moshafs(
     Ok(moshafs)
 }
 
-/// Resolusi sinkron dari katalog dibundel (tanpa jaringan).
+/// Synchronous resolution from the bundled catalog (no network).
 pub fn resolve_reciter_offline(
     rec: &QfReciter,
     surahs: Option<&[u32]>,
@@ -545,7 +545,7 @@ fn resolve_with_moshafs(
             ResStatus::NotFound,
             rec.reason
                 .clone()
-                .unwrap_or_else(|| "Tidak ada audio publik (no audio found).".into()),
+                .unwrap_or_else(|| "No public audio found.".into()),
         );
     }
     let usable: Vec<&QfMoshaf> = moshafs
@@ -560,7 +560,7 @@ fn resolve_with_moshafs(
             ResStatus::NotFound,
             rec.reason
                 .clone()
-                .unwrap_or_else(|| "Tidak ada audio publik (no audio found).".into()),
+                .unwrap_or_else(|| "No public audio found.".into()),
         );
     }
     let moshaf = moshaf_id
@@ -592,9 +592,9 @@ fn resolve_with_moshafs(
         ));
     }
     if tracks.is_empty() {
-        let mut msg = format!("Surah tidak tersedia untuk {}.", rec.name);
+        let mut msg = format!("Surah not available for {}.", rec.name);
         if !missing.is_empty() {
-            msg.push_str(&format!(" Tidak ada: {missing:?}."));
+            msg.push_str(&format!(" Missing: {missing:?}."));
         }
         let mut r = StreamResolution::fail(ResStatus::NotFound, msg);
         r.missing = missing;
@@ -603,12 +603,12 @@ fn resolve_with_moshafs(
     StreamResolution {
         status: ResStatus::Ok,
         tracks,
-        message: (!missing.is_empty()).then(|| format!("Surah tidak tersedia: {missing:?}")),
+        message: (!missing.is_empty()).then(|| format!("Surah not available: {missing:?}")),
         missing,
     }
 }
 
-/// Resolusi reciter + surah (katalog → cache → HTML publik bila perlu).
+/// Resolve reciter + surahs (catalog → cache → public HTML when needed).
 pub async fn resolve_reciter_surahs(
     client: &Client,
     query: &str,
@@ -619,7 +619,7 @@ pub async fn resolve_reciter_surahs(
     let Some(rec) = find_reciter(query, cat) else {
         return StreamResolution::fail(
             ResStatus::NotFound,
-            format!("Reciter Quranify tidak ditemukan: {query:?}"),
+            format!("Quranify reciter not found: {query:?}"),
         );
     };
     if rec.access() == Access::NoAudio && rec.moshafs.is_empty() && rec.access.is_some() {
@@ -643,7 +643,7 @@ pub async fn resolve_reciter_surahs(
     }
 }
 
-/// Track koleksi dari katalog (atau halaman HTML jika katalog tidak punya URL).
+/// Collection tracks from the catalog (or the HTML page if the catalog has no URLs).
 pub fn collection_tracks_offline(col: &SurahCollection, cat: &QfCatalog) -> (Vec<Track>, usize) {
     let mut gated = 0;
     let mut out = Vec::new();
@@ -720,7 +720,7 @@ pub async fn resolve_collection(client: &Client, slug: &str) -> StreamResolution
         }
     }
     let Some(col) = col else {
-        return StreamResolution::fail(ResStatus::NotFound, format!("Koleksi tidak ditemukan: {slug:?}"));
+        return StreamResolution::fail(ResStatus::NotFound, format!("Collection not found: {slug:?}"));
     };
     let (tracks, gated) = collection_tracks_offline(&col, cat);
     if tracks.is_empty() {
@@ -729,7 +729,7 @@ pub async fn resolve_collection(client: &Client, slug: &str) -> StreamResolution
         } else {
             StreamResolution::fail(
                 ResStatus::NotFound,
-                format!("Koleksi {slug:?} tidak punya URL audio publik."),
+                format!("Collection {slug:?} has no public audio URL."),
             )
         };
     }
@@ -755,7 +755,7 @@ pub fn find_story<'a>(query: &str, stories: &'a [Story]) -> Option<&'a Story> {
     })
 }
 
-/// Cuplikan gratis cerita nabi (cerita lain: login/premium Quranify).
+/// Free preview of a prophet story (other stories: Quranify login/premium).
 pub fn resolve_story_offline(story: &Story, audio_lang: &str) -> StreamResolution {
     let url = story
         .free_audio_urls
@@ -771,14 +771,14 @@ pub fn resolve_story_offline(story: &Story, audio_lang: &str) -> StreamResolutio
         0,
         "audio-stories",
         0,
-        &format!("{} (cuplikan gratis)", story.title),
+        &format!("{} (free preview)", story.title),
         "",
         url,
     );
     StreamResolution {
         status: ResStatus::Ok,
         tracks: vec![t],
-        message: Some("Cuplikan gratis (bukan episode penuh).".into()),
+        message: Some("Free preview (not the full episode).".into()),
         missing: vec![],
     }
 }
@@ -810,15 +810,12 @@ pub async fn resolve_story(client: &Client, query: &str, audio_lang: &str) -> St
     }
     match find_story(query, &stories) {
         Some(s) => resolve_story_offline(s, audio_lang),
-        None => StreamResolution::fail(
-            ResStatus::NotFound,
-            format!("Cerita nabi tidak ditemukan: {query:?}"),
-        ),
+        None => StreamResolution::fail(ResStatus::NotFound, format!("Prophet story not found: {query:?}")),
     }
 }
 
-/// Semua URL di katalog yang dipakai untuk aliran harus host Quranify/publik
-/// (dipakai tes untuk memastikan tidak ada jalur unduh).
+/// Every catalog URL used for streaming must be a Quranify/public host
+/// (used by tests to make sure there is no download path).
 pub fn all_stream_urls(cat: &QfCatalog) -> Vec<String> {
     let mut v = Vec::new();
     for r in &cat.reciters {

@@ -1,27 +1,92 @@
-//! Label UI: Bahasa Indonesia (bawaan) atau English.
+//! UI language (i18n): English (default) or Indonesian.
+//!
+//! Short labels live in [`TABLE`] and are looked up with [`t`]; longer, one-off
+//! strings use inline `(id, en)` pairs via `tr(lang, id, en)` in the TUI.
+//! The active language is chosen by [`resolve`]:
+//! `--lang` > `QURANIFY_LANG` > `settings.json` (`ui_lang`) > English.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Environment variable that selects the UI language.
+pub const LANG_ENV: &str = "QURANIFY_LANG";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
     Id,
+    #[default]
     En,
 }
 
+/// Where the active UI language came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LangSource {
+    Flag,
+    Env,
+    Settings,
+    Default,
+}
+
 impl Lang {
-    pub fn parse(s: &str) -> Lang {
-        match s.trim().to_lowercase().as_str() {
-            "en" | "eng" | "english" => Lang::En,
-            _ => Lang::Id,
+    /// All supported languages, in Settings cycle order.
+    pub const ALL: [Lang; 2] = [Lang::En, Lang::Id];
+
+    /// Strict parse of a language code or name; `None` if unknown.
+    pub fn from_code(s: &str) -> Option<Lang> {
+        match s.trim().to_lowercase().replace('_', "-").as_str() {
+            "en" | "eng" | "english" | "en-us" | "en-gb" => Some(Lang::En),
+            "id" | "ind" | "indonesian" | "indonesia" | "bahasa" | "id-id" => Some(Lang::Id),
+            _ => None,
         }
     }
+
+    /// Lenient parse: unknown or empty values fall back to English.
+    pub fn parse(s: &str) -> Lang {
+        Lang::from_code(s).unwrap_or_default()
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Lang::Id => "id",
             Lang::En => "en",
         }
     }
+
+    /// Native display name (shown in Settings).
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Lang::Id => "Bahasa Indonesia",
+            Lang::En => "English",
+        }
+    }
+
+    /// Next language in the Settings cycle.
+    pub fn next(self) -> Lang {
+        let i = Lang::ALL.iter().position(|l| *l == self).unwrap_or(0);
+        Lang::ALL[(i + 1) % Lang::ALL.len()]
+    }
 }
 
-const TABLE: &[(&str, &str, &str)] = &[
+/// Resolve the UI language: `flag` > `env` > `settings` > English.
+/// Unknown values at one level are skipped (the next level is tried).
+pub fn resolve(flag: Option<&str>, env: Option<&str>, settings: &str) -> (Lang, LangSource) {
+    if let Some(l) = flag.and_then(Lang::from_code) {
+        return (l, LangSource::Flag);
+    }
+    if let Some(l) = env.and_then(Lang::from_code) {
+        return (l, LangSource::Env);
+    }
+    if let Some(l) = Lang::from_code(settings) {
+        return (l, LangSource::Settings);
+    }
+    (Lang::default(), LangSource::Default)
+}
+
+/// [`resolve`] with `QURANIFY_LANG` read from the process environment.
+pub fn resolve_from_env(flag: Option<&str>, settings: &str) -> (Lang, LangSource) {
+    let env = std::env::var(LANG_ENV).ok();
+    resolve(flag, env.as_deref(), settings)
+}
+
+/// `(key, Indonesian, English)` label table.
+pub const TABLE: &[(&str, &str, &str)] = &[
     ("home", "Beranda", "Home"),
     ("reciters", "Reciter", "Reciters"),
     ("reciter", "Reciter", "Reciter"),
@@ -92,7 +157,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("mouse_off", "Tetikus mati (Shift+seret tetap memilih teks)", "Mouse off (Shift+drag still selects text)"),
 ];
 
-/// Label untuk kunci; jatuh ke Indonesia lalu kunci itu sendiri.
+/// Label for `key` in `lang`; `"?"` for an unknown key.
 pub fn t(key: &str, lang: Lang) -> &'static str {
     for (k, id, en) in TABLE {
         if *k == key {
@@ -108,13 +173,56 @@ pub fn t(key: &str, lang: Lang) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
-    fn default_indonesian() {
-        assert_eq!(Lang::parse(""), Lang::Id);
-        assert_eq!(t("home", Lang::Id), "Beranda");
+    fn default_is_english() {
+        assert_eq!(Lang::default(), Lang::En);
+        assert_eq!(Lang::parse(""), Lang::En);
+        assert_eq!(Lang::parse("klingon"), Lang::En);
         assert_eq!(t("home", Lang::En), "Home");
+        assert_eq!(t("home", Lang::Id), "Beranda");
         assert_eq!(t("play_all", Lang::Id), "Putar semua");
-        assert_eq!(t("missing", Lang::Id), "?");
+        assert_eq!(t("missing", Lang::En), "?");
+    }
+
+    #[test]
+    fn parse_codes() {
+        for s in ["en", "EN", "eng", "English", "en_US"] {
+            assert_eq!(Lang::from_code(s), Some(Lang::En), "{s}");
+        }
+        for s in ["id", "ID", "ind", "Indonesian", "bahasa", "id-ID"] {
+            assert_eq!(Lang::from_code(s), Some(Lang::Id), "{s}");
+        }
+        assert_eq!(Lang::from_code("fr"), None);
+        assert_eq!(Lang::En.next(), Lang::Id);
+        assert_eq!(Lang::Id.next(), Lang::En);
+    }
+
+    #[test]
+    fn precedence_flag_env_settings_default() {
+        assert_eq!(
+            resolve(Some("id"), Some("en"), "en"),
+            (Lang::Id, LangSource::Flag)
+        );
+        assert_eq!(resolve(None, Some("id"), "en"), (Lang::Id, LangSource::Env));
+        assert_eq!(resolve(None, None, "id"), (Lang::Id, LangSource::Settings));
+        assert_eq!(resolve(None, None, ""), (Lang::En, LangSource::Default));
+        // invalid values fall through to the next level
+        assert_eq!(resolve(Some("xx"), Some("id"), "en"), (Lang::Id, LangSource::Env));
+        assert_eq!(resolve(None, Some(""), "id"), (Lang::Id, LangSource::Settings));
+        assert_eq!(resolve(None, Some("zz"), "zz"), (Lang::En, LangSource::Default));
+    }
+
+    #[test]
+    fn every_key_has_both_languages() {
+        let mut seen = HashSet::new();
+        for (k, id, en) in TABLE {
+            assert!(seen.insert(*k), "duplicate key {k}");
+            assert!(!id.trim().is_empty(), "{k}: missing Indonesian");
+            assert!(!en.trim().is_empty(), "{k}: missing English");
+            assert_ne!(t(k, Lang::Id), "?");
+            assert_ne!(t(k, Lang::En), "?");
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Favorit dan baru diputar — metadata lokal saja (tanpa URL/audio).
+//! Favorites and recently played — local metadata only (no URLs/audio).
 
 use std::path::{Path, PathBuf};
 
@@ -50,7 +50,7 @@ pub fn library_path() -> PathBuf {
 }
 
 fn now() -> String {
-    // RFC3339 lokal tanpa dependensi tambahan: detik sejak epoch (UTC).
+    // Local RFC3339 without extra dependencies: seconds since the epoch (UTC).
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -58,7 +58,7 @@ fn now() -> String {
     format!("{secs}")
 }
 
-/// URL/berkas media tidak pernah disimpan di pustaka.
+/// Media URLs/files are never stored in the library.
 fn sanitize(title: &str) -> String {
     title
         .split_whitespace()
@@ -91,7 +91,7 @@ impl Library {
         self.favorites.iter().any(|x| x.key() == k)
     }
 
-    /// True jika sekarang favorit.
+    /// True if it is now a favorite.
     pub fn toggle_favorite(&mut self, kind: &str, id: Value, title: &str) -> bool {
         let k = fav_key(kind, &id);
         let before = self.favorites.len();
@@ -161,7 +161,7 @@ mod tests {
         assert!(!raw.contains("http") && !raw.contains(".mp3"));
         let again = Library::load_from(&path);
         assert_eq!(again.favorites[0].id, json!(92));
-        // kompatibel dengan format Python (id string/angka)
+        // compatible with the Python format (string/number ids)
         assert!(fav_key("collection", &json!("sleep-mode")) == "collection:sleep-mode");
     }
 }

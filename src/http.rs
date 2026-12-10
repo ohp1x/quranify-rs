@@ -1,4 +1,4 @@
-//! HTTP: klien bersama, unduhan resumable, dan pemeriksaan ruang disk.
+//! HTTP: shared client, resumable downloads, and disk-space checks.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,9 +34,9 @@ async fn backoff(attempt: u32) {
     tokio::time::sleep(Duration::from_millis(1500 * (attempt as u64 + 1))).await;
 }
 
-/// GET dengan percobaan ulang; hanya status 200 yang diterima.
+/// GET with retries; only status 200 is accepted.
 pub async fn get_bytes(client: &Client, url: &str, timeout: Duration) -> Result<Vec<u8>> {
-    let mut last = anyhow!("tidak ada percobaan");
+    let mut last = anyhow!("no attempts made");
     for attempt in 0..MAX_RETRIES {
         match client.get(url).timeout(timeout).send().await {
             Ok(resp) if resp.status() == StatusCode::OK => match resp.bytes().await {
@@ -45,7 +45,7 @@ pub async fn get_bytes(client: &Client, url: &str, timeout: Duration) -> Result<
             },
             Ok(resp) => {
                 let st = resp.status();
-                last = anyhow!("HTTP {} untuk {url}", st.as_u16());
+                last = anyhow!("HTTP {} for {url}", st.as_u16());
                 if st == StatusCode::NOT_FOUND || st == StatusCode::FORBIDDEN {
                     break;
                 }
@@ -54,10 +54,10 @@ pub async fn get_bytes(client: &Client, url: &str, timeout: Duration) -> Result<
         }
         backoff(attempt).await;
     }
-    Err(last.context(format!("Gagal mengambil {url}")))
+    Err(last.context(format!("Failed to fetch {url}")))
 }
 
-/// POST form (application/x-www-form-urlencoded) dengan percobaan ulang.
+/// POST a form (application/x-www-form-urlencoded) with retries.
 pub async fn post_form(
     client: &Client,
     url: &str,
@@ -69,7 +69,7 @@ pub async fn post_form(
         .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
         .collect::<Vec<_>>()
         .join("&");
-    let mut last = anyhow!("tidak ada percobaan");
+    let mut last = anyhow!("no attempts made");
     for attempt in 0..MAX_RETRIES {
         let req = client
             .post(url)
@@ -81,12 +81,12 @@ pub async fn post_form(
                 Ok(b) => return Ok(b.to_vec()),
                 Err(e) => last = e.into(),
             },
-            Ok(resp) => last = anyhow!("HTTP {} untuk {url}", resp.status().as_u16()),
+            Ok(resp) => last = anyhow!("HTTP {} for {url}", resp.status().as_u16()),
             Err(e) => last = e.into(),
         }
         backoff(attempt).await;
     }
-    Err(last.context(format!("Gagal mengirim ke {url}")))
+    Err(last.context(format!("Failed to send to {url}")))
 }
 
 pub fn urlencode(s: &str) -> String {
@@ -105,7 +105,7 @@ fn parse_total_from_content_range(v: &str) -> Option<u64> {
     v.rsplit_once('/').and_then(|(_, t)| t.trim().parse().ok())
 }
 
-/// Ukuran berkas di server: HEAD, lalu GET Range 0-0 sebagai cadangan.
+/// Remote file size: HEAD, then GET Range 0-0 as a fallback.
 pub async fn head_content_length(client: &Client, url: &str) -> Option<u64> {
     if let Ok(resp) = client.head(url).timeout(Duration::from_secs(30)).send().await {
         if resp.status() == StatusCode::OK {
@@ -153,12 +153,23 @@ pub enum DlStatus {
 }
 
 impl DlStatus {
+    /// English label (CLI).
     pub fn label(self) -> &'static str {
-        match self {
-            DlStatus::Ok => "selesai",
-            DlStatus::Skip => "dilewati (sudah lengkap)",
-            DlStatus::Fail => "gagal",
-            DlStatus::Stopped => "dihentikan",
+        self.label_in(crate::labels::Lang::En)
+    }
+
+    /// Label in the UI language (TUI download queue).
+    pub fn label_in(self, lang: crate::labels::Lang) -> &'static str {
+        use crate::labels::Lang::*;
+        match (self, lang) {
+            (DlStatus::Ok, En) => "done",
+            (DlStatus::Ok, Id) => "selesai",
+            (DlStatus::Skip, En) => "skipped (already complete)",
+            (DlStatus::Skip, Id) => "dilewati (sudah lengkap)",
+            (DlStatus::Fail, En) => "failed",
+            (DlStatus::Fail, Id) => "gagal",
+            (DlStatus::Stopped, En) => "stopped",
+            (DlStatus::Stopped, Id) => "dihentikan",
         }
     }
 }
@@ -173,8 +184,8 @@ fn size_of(p: &Path) -> Option<u64> {
     std::fs::metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len())
 }
 
-/// Unduh `url` ke `dest` dengan `.part`, Range-resume, verifikasi
-/// Content-Length, dan percobaan ulang. `on_bytes` menerima jumlah byte baru.
+/// Download `url` to `dest` via `.part`, with Range resume, Content-Length
+/// verification, and retries. `on_bytes` receives the number of new bytes.
 pub async fn download_resumable(
     client: &Client,
     url: &str,
@@ -210,7 +221,7 @@ pub async fn download_resumable(
         }
     }
 
-    let mut last = anyhow!("tidak ada percobaan");
+    let mut last = anyhow!("no attempts made");
     let mut total_written = 0u64;
     for attempt in 0..MAX_RETRIES {
         if stop.load(Ordering::Relaxed) {
@@ -225,7 +236,7 @@ pub async fn download_resumable(
         }
         backoff(attempt).await;
     }
-    Err(last.context(format!("Gagal mengunduh {url}")))
+    Err(last.context(format!("Failed to download {url}")))
 }
 
 async fn try_once(
@@ -256,9 +267,9 @@ async fn try_once(
                 return Ok((DlStatus::Skip, 0));
             }
         }
-        // berkas .part rusak / lebih besar: mulai ulang
+        // corrupt / oversized .part file: start over
         let _ = std::fs::remove_file(part);
-        return Err(wrap(anyhow!("HTTP 416 tak terduga")));
+        return Err(wrap(anyhow!("unexpected HTTP 416")));
     }
     if status != StatusCode::OK && status != StatusCode::PARTIAL_CONTENT {
         return Err(wrap(anyhow!("HTTP {}", status.as_u16())));
@@ -304,7 +315,7 @@ async fn try_once(
     if let Some(exp) = *expected {
         if final_size != exp {
             return Err((
-                anyhow!("ukuran tidak cocok: dapat {final_size}, diharapkan {exp}"),
+                anyhow!("size mismatch: got {final_size}, expected {exp}"),
                 written,
             ));
         }
@@ -313,7 +324,7 @@ async fn try_once(
     Ok((DlStatus::Ok, written))
 }
 
-/// Ruang bebas (byte) pada sistem berkas yang memuat `path`.
+/// Free space (bytes) on the filesystem that holds `path`.
 pub fn free_bytes(path: &Path) -> Result<u64> {
     std::fs::create_dir_all(path).ok();
     fs4::available_space(path).with_context(|| format!("statvfs {}", path.display()))
@@ -359,7 +370,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(err.to_string().contains("Ditolak"));
+        assert!(err.to_string().contains("Refused"));
         assert!(!dir.path().join("x.mp3").exists());
     }
 }

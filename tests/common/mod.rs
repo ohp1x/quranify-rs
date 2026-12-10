@@ -1,4 +1,4 @@
-//! Pembantu bersama untuk uji TUI (TestBackend, tanpa jaringan/audio).
+//! Shared helpers for TUI tests (TestBackend, no network/audio).
 #![allow(dead_code)]
 
 use quranify::paths::Settings;
@@ -41,13 +41,13 @@ pub fn fatihah_verses() -> Vec<Verse> {
             surah: 1,
             ayah: i as u32 + 1,
             arabic: a.to_string(),
-            id: format!("Terjemahan ayat {}", i + 1),
+            id: format!("Indonesian translation of ayah {}", i + 1),
             en: format!("Translation {}", i + 1),
         })
         .collect()
 }
 
-/// Muat antrean Yasser (1, 2, 36) tanpa memutar audio + teks Al-Fatihah.
+/// Load the Yasser queue (1, 2, 36) without playing audio + Al-Fatihah text.
 pub fn load_player(a: &mut App) {
     let rec = catalog().reciter(92).unwrap();
     let res = resolve_reciter_offline(rec, Some(&[1, 2, 36]), None, catalog());
@@ -103,14 +103,14 @@ pub fn assert_no_overflow(buf: &Buffer, w: u16, h: u16, label: &str) {
             let sw = UnicodeWidthStr::width(sym) as u16;
             assert!(
                 x.saturating_add(sw) <= w,
-                "{label}: grafem {sym:?} (lebar {sw}) luap di ({x},{y}) pada {w}×{h}"
+                "{label}: grapheme {sym:?} (width {sw}) overflows at ({x},{y}) on {w}×{h}"
             );
             x = x.saturating_add(sw.max(1));
         }
         let line = row_text(buf, y);
         assert!(
             display_width(&line) <= w as usize,
-            "{label}: baris {y} terlalu lebar: {line:?}"
+            "{label}: row {y} too wide: {line:?}"
         );
     }
 }
@@ -169,7 +169,7 @@ pub fn wheel(x: u16, y: u16, down: bool) -> MouseEvent {
     }
 }
 
-/// Koordinat pertama (dari hit terakhir) yang memenuhi predikat.
+/// First coordinate (from the last hit) matching the predicate.
 pub fn find(a: &App, pred: impl Fn(&HitKind) -> bool) -> Option<(u16, u16)> {
     let (w, h) = a.size;
     (0..h)
@@ -178,11 +178,11 @@ pub fn find(a: &App, pred: impl Fn(&HitKind) -> bool) -> Option<(u16, u16)> {
 }
 
 pub fn at(a: &App, pred: impl Fn(&HitKind) -> bool) -> (u16, u16) {
-    find(a, pred).expect("hit tidak ditemukan")
+    find(a, pred).expect("hit not found")
 }
 
-/// Arahkan kursor ke setiap tombol/chip di bilah pemutar; tidak boleh ada garis bawah.
-/// Kembalikan jumlah tombol yang diuji.
+/// Hover over every button/chip in the player bar; there must be no underline.
+/// Returns the number of buttons tested.
 pub fn assert_bar_hover_not_underlined(a: &mut App, w: u16, h: u16, label: &str) -> usize {
     use ratatui::style::Modifier;
     let c = quranify::tui::layout::chrome(w, h);
@@ -198,7 +198,7 @@ pub fn assert_bar_hover_not_underlined(a: &mut App, w: u16, h: u16, label: &str)
         .map(|r| r.rect)
         .filter(|r| r.y >= y0 && r.y < y1)
         .collect();
-    assert!(!rects.is_empty(), "{label}: tidak ada tombol di bilah");
+    assert!(!rects.is_empty(), "{label}: no buttons in the bar");
     for r in &rects {
         a.hover = Some((r.x + r.width / 2, r.y));
         let (buf, _) = render(a, w, h);
@@ -206,7 +206,7 @@ pub fn assert_bar_hover_not_underlined(a: &mut App, w: u16, h: u16, label: &str)
             for x in 0..w {
                 assert!(
                     !buf[(x, y)].modifier.contains(Modifier::UNDERLINED),
-                    "{label}: garis bawah saat hover {r:?} di ({x},{y})"
+                    "{label}: underline on hover {r:?} at ({x},{y})"
                 );
             }
         }

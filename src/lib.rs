@@ -1,8 +1,8 @@
-//! quranify — TUI/CLI untuk menjelajah katalog Quranify, mengalirkan tilawah
-//! Quranify (pribadi, tanpa menyimpan), serta mengunduh audio/teks dari sumber
-//! terbuka (MP3Quran, Tanzil).
+//! quranify — a TUI/CLI to browse the Quranify catalog, stream Quranify
+//! recitations (personal listening, never saved), and download audio/text from
+//! open sources (MP3Quran, Tanzil).
 //!
-//! Alat ini tidak berafiliasi dengan Quranify (quranify.pro).
+//! This tool is not affiliated with Quranify (quranify.pro).
 
 pub mod cli;
 pub mod download;
@@ -22,4 +22,4 @@ pub mod tanzil;
 pub mod textcache;
 pub mod tui;
 
-pub const AFFILIATION_NOTICE: &str = "Alat ini tidak berafiliasi dengan Quranify (quranify.pro). Data Quranify hanya ditampilkan sebagai metadata; tilawah Quranify hanya dialirkan untuk didengar pribadi (tidak diunduh/disimpan). Konten © Quranify.";
+pub const AFFILIATION_NOTICE: &str = "This tool is not affiliated with Quranify (quranify.pro). Quranify data is shown as metadata only; Quranify recitations are only streamed for personal listening (never downloaded or saved). Content © Quranify.";

@@ -1,4 +1,4 @@
-//! Deteksi backend pemutar dan penyusunan perintah.
+//! Player backend detection and command building.
 
 use std::path::PathBuf;
 
@@ -21,7 +21,7 @@ fn binaries(kind: &str) -> &'static [&'static str] {
     }
 }
 
-/// `which` sederhana: cari di PATH (Windows: + .exe/.com/.bat).
+/// Simple `which`: search PATH (Windows: + .exe/.com/.bat).
 pub fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let exts: Vec<String> = if cfg!(windows) {
@@ -71,7 +71,7 @@ pub fn detect_all() -> Vec<BackendInfo> {
     out
 }
 
-/// Backend terbaik, atau yang diminta jika tersedia.
+/// The best backend, or the requested one if available.
 pub fn detect_backend(preferred: Option<&str>) -> Option<BackendInfo> {
     let found = detect_all();
     match preferred {
@@ -103,35 +103,35 @@ pub fn os_name() -> &'static str {
 pub fn install_hint(kind: &str, os: &str) -> &'static str {
     match (kind, os) {
         ("mpv", "Darwin") => "brew install mpv",
-        ("mpv", "Windows") => "choco install mpv     # atau: scoop install mpv / winget install mpv",
-        ("mpv", _) => "sudo apt install mpv    # atau: sudo dnf install mpv / pacman -S mpv",
+        ("mpv", "Windows") => "choco install mpv     # or: scoop install mpv / winget install mpv",
+        ("mpv", _) => "sudo apt install mpv    # or: sudo dnf install mpv / pacman -S mpv",
         ("ffplay", "Darwin") => "brew install ffmpeg",
-        ("ffplay", "Windows") => "choco install ffmpeg  # atau: scoop install ffmpeg",
+        ("ffplay", "Windows") => "choco install ffmpeg  # or: scoop install ffmpeg",
         ("ffplay", _) => "sudo apt install ffmpeg",
         ("mpg123", "Darwin") => "brew install mpg123",
-        ("mpg123", "Windows") => "choco install mpg123  # atau: scoop install mpg123",
+        ("mpg123", "Windows") => "choco install mpg123  # or: scoop install mpg123",
         ("mpg123", _) => "sudo apt install mpg123",
         ("vlc", "Darwin") => "brew install --cask vlc",
-        ("vlc", "Windows") => "choco install vlc     # atau: scoop install vlc",
+        ("vlc", "Windows") => "choco install vlc     # or: scoop install vlc",
         ("vlc", _) => "sudo apt install vlc",
         _ => "",
     }
 }
 
-/// Petunjuk pemasangan per OS jika tidak ada backend.
+/// Per-OS install hints when no backend is found.
 pub fn install_hints() -> String {
     let os = os_name();
     let mut lines = vec![
-        "Tidak ada pemutar yang terdeteksi (mpv, ffplay, mpg123, atau vlc).".to_string(),
-        "Pasang salah satu backend berikut, lalu jalankan perintah lagi.".to_string(),
+        "No player detected (mpv, ffplay, mpg123, or vlc).".to_string(),
+        "Install one of the following backends, then run the command again.".to_string(),
         String::new(),
     ];
     for (kind, title) in [
         (
             "mpv",
-            "mpv (disarankan, kontrol jeda/seek/volume penuh lewat JSON IPC; wajib untuk aliran Quranify):",
+            "mpv (recommended: full pause/seek/volume control over JSON IPC; required for Quranify streams):",
         ),
-        ("ffplay", "ffplay (bagian dari ffmpeg; jeda terbatas):"),
+        ("ffplay", "ffplay (part of ffmpeg; limited pause):"),
         ("mpg123", "mpg123:"),
         ("vlc", "vlc:"),
     ] {
@@ -147,14 +147,14 @@ pub fn install_hints() -> String {
         _ => "Ubuntu/Linux",
     };
     lines.push(format!(
-        "Sistem terdeteksi: {label}. Perintah yang disarankan: {}",
+        "Detected system: {label}. Suggested command: {}",
         install_hint("mpv", os)
     ));
     lines.join("\n")
 }
 
-/// Argumen mpv (mode idle + JSON IPC). Cache hanya di memori; tanpa
-/// `--stream-record`; tidak menulis watch-later.
+/// mpv arguments (idle mode + JSON IPC). Memory-only cache; no
+/// `--stream-record`; never writes watch-later.
 pub fn build_mpv_command(binary: &str, ipc_path: &str, ao: Option<&str>, volume: u8) -> Vec<String> {
     let mut cmd = vec![
         binary.to_string(),
@@ -162,13 +162,13 @@ pub fn build_mpv_command(binary: &str, ipc_path: &str, ao: Option<&str>, volume:
         "--really-quiet".into(),
         "--no-terminal".into(),
         "--no-input-default-bindings".into(),
-        // tombol media/Now Playing ditangani Quranify sendiri (macOS/Windows)
+        // media keys/Now Playing are handled by Quranify itself (macOS/Windows)
         "--input-media-keys=no".into(),
         "--keep-open=no".into(),
         "--idle=yes".into(),
         format!("--input-ipc-server={ipc_path}"),
         format!("--volume={}", volume.min(100)),
-        // aliran saja: cache memori, jangan tulis ke disk
+        // stream only: memory cache, never write to disk
         "--cache=yes".into(),
         "--cache-on-disk=no".into(),
         "--demuxer-max-bytes=32MiB".into(),

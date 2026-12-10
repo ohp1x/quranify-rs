@@ -1,4 +1,4 @@
-//! Gambar: Sedang diputar (bacaan), Pustaka, Setelan, MP3Quran, Katalog, lapisan.
+//! Drawing: Now playing (reading), Library, Settings, MP3Quran, Catalog, layers.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -16,7 +16,7 @@ use crate::labels::{t, Lang};
 use crate::quranify::catalog;
 use crate::rtl::{self, AyahFormat, RtlMode};
 
-/// Tulis baris Arab visual; penanda ayat (angka Arab-Indik, kurung) berwarna emas.
+/// Write a visual Arabic line; ayah markers (Arabic-Indic digits, brackets) are gold.
 pub(super) fn put_arabic(buf: &mut Buffer, x: u16, y: u16, line: &str, style: Style, maxw: u16) {
     if y >= buf.area.bottom() {
         return;
@@ -39,7 +39,7 @@ pub(super) fn put_arabic(buf: &mut Buffer, x: u16, y: u16, line: &str, style: St
     }
 }
 
-// ---------- Sedang diputar ----------
+// ---------- Now playing ----------
 
 struct Block {
     idx: usize,
@@ -67,7 +67,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
     let n = app.text.surah;
     let cat = catalog();
     let s = cat.surah(n);
-    // baris 0: kembali + chip tampilan
+    // row 0: back + view chips
     let mut y = main.y;
     super::ui::back_link(buf, app, x0, y, hits);
     let chips = [
@@ -98,7 +98,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
         }
     }
     y += 1;
-    // judul
+    // title
     if let Some(s) = s {
         if main.height >= 14 {
             y += 1;
@@ -203,7 +203,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
         }
         blocks.push(Block { idx: i, lines });
     }
-    // posisi virtual tiap blok (1 baris jarak)
+    // virtual position of each block (1 row apart)
     let mut starts = Vec::with_capacity(blocks.len());
     let mut acc = 0u16;
     for b in &blocks {
@@ -297,7 +297,7 @@ pub fn draw_now_playing(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits
     }
 }
 
-/// Bungkus teks biasa (Latin) per kata.
+/// Wrap plain (Latin) text by word.
 pub fn wrap_plain(text: &str, width: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut line = String::new();
@@ -322,9 +322,9 @@ pub fn wrap_plain(text: &str, width: usize) -> Vec<String> {
     out
 }
 
-// ---------- antrean ----------
+// ---------- queue ----------
 
-/// Panel antrean (laci / tempel / Pustaka › Antrean).
+/// Queue panel (drawer / docked / Library › Queue).
 pub(super) fn draw_queue_panel(
     buf: &mut Buffer,
     app: &App,
@@ -357,7 +357,7 @@ pub(super) fn draw_queue_panel(
         );
     }
     y += 2;
-    // mode pemutaran
+    // playback mode
     let mode = app.repeat_mode();
     let modes = [
         (
@@ -507,7 +507,7 @@ pub fn draw_drawer_overlay(buf: &mut Buffer, app: &App, full: Rect, body: Rect, 
     draw_queue_panel(buf, app, inner, ListId::Drawer, false, hits);
 }
 
-// ---------- palet & bantuan ----------
+// ---------- palette & help ----------
 
 pub(super) fn overlay_box(buf: &mut Buffer, full: Rect, w: u16, h: u16, y: u16, hits: &mut Hits) -> Rect {
     hits.push(full, Hit::Absorb);
@@ -616,7 +616,7 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
         r.width.saturating_sub(4)
     };
     let mut lines: Vec<Vec<(String, Style)>> = Vec::new();
-    // status kontrol media (indikator halus)
+    // media-control status (subtle indicator)
     let os = if app.media_controls {
         app.media_status.label(app.lang == Lang::Id)
     } else {
@@ -640,7 +640,7 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
                 "{} {} · {} · Ctrl+T",
                 t.name,
                 t.kind.icon(),
-                theme::profile().label()
+                theme::profile().label(app.lang == Lang::Id)
             )
         }),
     ] {
@@ -684,7 +684,7 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
     };
     let cols: Vec<&[Vec<(String, Style)>]> = if two {
         let split = per_col.min(lines.len());
-        // jangan memotong grup: cari baris kosong terdekat
+        // do not split a group: find the nearest blank line
         let mut cut = split;
         while cut > 0 && cut < lines.len() && !lines[cut - 1].is_empty() {
             cut -= 1;
@@ -709,9 +709,9 @@ pub fn draw_help(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
     }
 }
 
-// ---------- Pustaka ----------
+// ---------- Library ----------
 
-pub fn draw_pustaka(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
+pub fn draw_library(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let lang = app.lang;
     let dl = app.queue.items.len();
     let labels = vec![
@@ -736,12 +736,12 @@ pub fn draw_pustaka(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
         buf,
         Rect::new(area.x, area.y, area.width, 1),
         &labels,
-        app.pus_sub,
+        app.lib_sub,
         hits,
     );
     let body = Rect::new(area.x, area.y + 2, area.width, area.height.saturating_sub(2));
-    match app.pus_sub {
-        PUS_LIBRARY => {
+    match app.lib_sub {
+        LIB_LIBRARY => {
             let b = app.b(BrowseId::Library);
             let cols = [layout::col(20, true, 0), layout::col(10, false, 1)];
             let rows = browse_rows(b, &[0, 1], &[Tok::Text, Tok::Dim]);
@@ -772,7 +772,7 @@ pub fn draw_pustaka(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
                 hits,
             );
         }
-        PUS_QUEUE => draw_queue_panel(buf, app, body, ListId::PlayQueue, true, hits),
+        LIB_QUEUE => draw_queue_panel(buf, app, body, ListId::PlayQueue, true, hits),
         _ => draw_downloads(buf, app, body, hits),
     }
 }
@@ -841,7 +841,7 @@ fn draw_downloads(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
             tr(
                 lang,
                 "Belum ada unduhan. Koleksi › MP3Quran: pilih qari lalu d.",
-                "No downloads. Koleksi › MP3Quran: pick a reciter, then d.",
+                "No downloads. Collections › MP3Quran: pick a reciter, then d.",
             ),
             theme::fg(Tok::Dim),
             w,
@@ -899,18 +899,14 @@ fn draw_downloads(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     );
 }
 
-// ---------- Setelan ----------
+// ---------- Settings ----------
 
 fn setting_label(key: &str, lang: Lang) -> (&'static str, &'static str) {
     let id = lang == Lang::Id;
     match key {
         "ui_lang" => (
-            if id {
-                "Bahasa antarmuka"
-            } else {
-                "Interface language"
-            },
-            "id / en",
+            if id { "Bahasa" } else { "Language" },
+            "English / Bahasa Indonesia · L",
         ),
         "theme" => (
             if id { "Tema" } else { "Theme" },
@@ -927,9 +923,9 @@ fn setting_label(key: &str, lang: Lang) -> (&'static str, &'static str) {
                 "Follow terminal light/dark"
             },
             if id {
-                "saat start: Fajar / Malam Madinah"
+                "saat start: Dawn / Madinah Night"
             } else {
-                "at start: Fajar / Malam Madinah"
+                "at start: Dawn / Madinah Night"
             },
         ),
         "mouse" => (
@@ -1029,7 +1025,7 @@ pub fn draw_settings(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
             9..SETTING_KEYS.len(),
         ),
     ];
-    // baris virtual: (Some(i) setelan | None judul, teks)
+    // virtual rows: (Some(i) setting | None heading, text)
     let mut lines: Vec<(Option<usize>, String)> = Vec::new();
     for (title, range) in groups.iter() {
         if !lines.is_empty() {
@@ -1046,7 +1042,7 @@ pub fn draw_settings(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
         format!(
             "{}: {} · Enter {} · {}",
             tr(lang, "Warna", "Colors"),
-            theme::profile().label(),
+            theme::profile().label(lang == Lang::Id),
             tr(lang, "ubah", "change"),
             tr(lang, "disimpan otomatis", "saved automatically")
         ),
@@ -1144,7 +1140,7 @@ pub(super) fn draw_mp3(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits)
         let mut info = vec![format!(
             "l {}: {}",
             tr(lang, "lengkap", "complete"),
-            on_off(app.qari.complete_only)
+            on_off(lang, app.qari.complete_only)
         )];
         if !app.qari.marked.is_empty() {
             info.push(format!(
@@ -1345,7 +1341,7 @@ pub(super) fn draw_mp3(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits)
     }
 }
 
-// ---------- Katalog ----------
+// ---------- Catalog ----------
 
 pub(super) fn draw_catalog(buf: &mut Buffer, app: &App, area: Rect, hits: &mut Hits) {
     let mut x = area.x + 1;
@@ -1506,9 +1502,9 @@ pub fn catalog_rows(app: &App) -> Vec<Vec<String>> {
     }
 }
 
-// ---------- Setelan › Tema ----------
+// ---------- Settings › Theme ----------
 
-/// Pemilih tema: daftar kiri (swatch, nama, jenis), info kanan, pratinjau langsung.
+/// Theme picker: list on the left (swatch, name, kind), info on the right, live preview.
 pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hits) {
     let lang = app.lang;
     let id = lang == Lang::Id;
@@ -1616,7 +1612,7 @@ pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hit
             },
         );
     }
-    // panel kanan: tema yang dipratinjau
+    // right pane: the previewed theme
     if two {
         let rx = x0 + lw + 3;
         let rw = r.right().saturating_sub(rx + 2);
@@ -1704,7 +1700,7 @@ pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hit
             let auto = format!(
                 "{}: {}",
                 tr(lang, "Ikuti terang/gelap terminal", "Follow terminal light/dark"),
-                super::app::on_off(app.settings.theme_auto)
+                super::app::on_off(lang, app.settings.theme_auto)
             );
             put(buf, rx, y, &auto, theme::on(Tok::Text2, Tok::Bg2), rw);
             y += 1;
@@ -1713,7 +1709,7 @@ pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hit
             let prof = format!(
                 "{}: {}",
                 tr(lang, "Mode warna", "Colors"),
-                theme::profile().label()
+                theme::profile().label(lang == Lang::Id)
             );
             put(buf, rx, y, &prof, theme::on(Tok::Dim, Tok::Bg2), rw);
             y += 1;
@@ -1749,11 +1745,11 @@ pub fn draw_theme_picker(buf: &mut Buffer, app: &App, full: Rect, hits: &mut Hit
             y += 1;
         }
     }
-    // kaki
+    // footer
     let fy = r.bottom().saturating_sub(2);
     let dir = app.themes_dir();
     let hint = format!(
-        "+ {}: {}/<nama>.toml",
+        "+ {}: {}/<name>.toml",
         tr(lang, "kustom", "custom"),
         dir.display()
     );

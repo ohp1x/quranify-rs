@@ -1,21 +1,21 @@
-//! Bilah pemutar bawah — kartu "pulau kontrol" (varian E) di dalam bingkai
-//! bulat gaya 1 dengan judul status di garis atas.
+//! Bottom player bar — a "control island" card (variant E) inside a rounded
+//! style-1 frame with a status title on the top border.
 //!
 //! ```text
-//! ╭─ ▶ Sedang diputar ─────────────────────────────────────────╮
-//! │  1 Al-Fatihah  الفاتحة          Beruntun  1.0×  tidur  − ▓▓░ 75 │
+//! ╭─ ▶ Now playing ────────────────────────────────────────────╮
+//! │  1 Al-Fatihah  الفاتحة        Continuous  1.0×  sleep  − ▓▓░ 75 │
 //! │                      ⇄   ‹‹   ❚❚   ››   ↻                       │
 //! │    0:21 ▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  −0:34   │
-//! │  Pembukaan · Mekah · 7 ayat · ≈ ayat 4/7 · Yasser   ☁ aliran  ≡ 1/5 │
+//! │  The Opening · Mecca · 7 ayahs · ≈ ayah 4/7 · Yasser  ☁ stream  ≡ 1/5 │
 //! ╰─────────────────────────────────────────────────────────────╯
 //! ```
 //!
-//! Tinggi (lihat `layout::chrome`): 6 baris (2 bingkai + 4 isi) pada tinggi ≥ 24,
-//! 5 baris (3 isi: identitas, kontrol, progres) pada 16–23, dan 1 baris tanpa
-//! bingkai di bawah 16. Padding 2 kolom di dalam bingkai; transport selalu
-//! di tengah kartu; progres penuh lebar dengan waktu berlebar tetap; detail
-//! (meta, lencana aliran, posisi antrean) tetap di dalam kartu — bingkai hanya
-//! memuat judul status pendek. Semua warna lewat token [`theme::Theme`]
+//! Height (see `layout::chrome`): 6 rows (2 border + 4 content) at height ≥ 24,
+//! 5 rows (3 content: identity, controls, progress) at 16–23, and 1 borderless
+//! row below 16. 2 columns of padding inside the frame; transport always
+//! centered in the card; full-width progress with fixed-width times; details
+//! (meta, stream badge, queue position) stay inside the card — the frame only
+//! carries a short status title. Every color goes through [`theme::Theme`] tokens
 //! (`bar.*`, `pill.*`, `progress.*`, `badge.*`).
 
 use std::sync::OnceLock;
@@ -36,17 +36,17 @@ use crate::player::engine::PlayState;
 use crate::player::sources::Origin;
 use crate::quranify::catalog;
 
-/// Glif sub-sel progres: indeks = perdelapan sel terisi.
+/// Sub-cell progress glyphs: index = filled eighths of a cell.
 const SUB: [&str; 9] = [" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"];
 
-/// Keadaan bilah yang digambar.
+/// The drawn bar state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarState {
-    /// Belum ada trek di antrean.
+    /// No track in the queue yet.
     Idle,
-    /// Trek dimuat tetapi belum diputar (atau berhenti).
+    /// A track is loaded but not playing yet (or stopped).
     Ready,
-    /// Memutar tetapi aliran belum siap (posisi belum ada / mengisi cache).
+    /// Playing but the stream is not ready yet (no position yet / filling the cache).
     Loading,
     Playing,
     Paused,
@@ -84,7 +84,7 @@ fn sty(fg: Swatch, bg: Swatch) -> Style {
     swatch_style(fg, Some(bg))
 }
 
-/// Waktu ringkas `m:ss` (atau `h:mm:ss`).
+/// Compact time `m:ss` (or `h:mm:ss`).
 fn short_time(secs: Option<f64>) -> String {
     let Some(s) = secs.filter(|s| s.is_finite() && *s >= 0.0) else {
         return "--:--".into();
@@ -133,7 +133,7 @@ fn phase() -> u64 {
     (START.get_or_init(Instant::now).elapsed().as_millis() / 70) as u64
 }
 
-// ---------- pil ----------
+// ---------- pills ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PillKind {
@@ -151,7 +151,7 @@ fn pill_w(label: &str) -> u16 {
     w(label) + 2
 }
 
-/// Pil " label " (atau "[label]" tanpa latar warna). Kembalikan lebar.
+/// A " label " pill (or "[label]" without a background color). Returns the width.
 #[allow(clippy::too_many_arguments)]
 fn pill(
     buf: &mut Buffer,
@@ -178,15 +178,15 @@ fn pill(
         PillKind::Danger => sty(t.get(Tok::DangerOn), t.get(Tok::Danger)).add_modifier(Modifier::BOLD),
     };
     if !rich && matches!(kind, PillKind::Active | PillKind::Danger) {
-        // 16 warna / NO_COLOR: pil aktif = reverse
+        // 16 colors / NO_COLOR: an active pill = reverse
         style = match kind {
             PillKind::Danger => swatch_style(t.get(Tok::Danger), None),
             _ => swatch_style(t.get(Tok::Acc), None),
         }
         .add_modifier(Modifier::REVERSED | Modifier::BOLD);
     }
-    // Hover hanya mengganti warna latar pil (tanpa garis bawah). 16 warna /
-    // NO_COLOR tidak punya latar pil, jadi saat ditekan diberi garis bawah.
+    // Hover only changes the pill background (no underline). 16 colors /
+    // NO_COLOR have no pill background, so a press gets an underline.
     if pressed && !rich {
         style = style.add_modifier(Modifier::UNDERLINED);
     }
@@ -202,10 +202,10 @@ fn pill(
     pw
 }
 
-// ---------- progres ----------
+// ---------- progress ----------
 
-/// Jalur sub-sel (progres dan volume memakai jalur yang sama: latar `track`
-/// selalu terlihat, sehingga tidak ada `██` mengambang).
+/// Sub-cell track (progress and volume share the same track: the `track` background
+/// is always visible, so there is no floating `██`).
 fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, loading: bool) {
     if width == 0 {
         return;
@@ -230,10 +230,10 @@ fn track_bar(buf: &mut Buffer, x: u16, y: u16, width: u16, ratio: Option<f64>, l
         put(buf, x + i, y, rest, rest_style, 1);
     }
     if loading {
-        // bilah tak tentu: blok `info` berjalan di atas jalur
+        // indeterminate bar: an `info` block moving over the track
         let blk = (width / 6).clamp(2, 12);
         let span = (width + blk) as u64;
-        // mulai sepertiga jalur agar bingkai pertama sudah terlihat bergerak
+        // start a third of the way in so the first frame already looks like it is moving
         let off = ((phase() + (width / 3 + blk) as u64) % span) as i32 - blk as i32;
         for k in 0..blk as i32 {
             let cx = off + k;
@@ -305,9 +305,9 @@ fn progress(
     hits.push(Rect::new(x, y, width, 1), Hit::Progress);
 }
 
-/// Baris progres penuh lebar: `waktu kiri` + jalur + `waktu kanan`, keduanya
-/// berlebar tetap (rata kanan di ruangnya) agar jalur tidak bergeser.
-/// Memuat: satu label di kiri jalur tak tentu, tanpa waktu kanan.
+/// Full-width progress row: `left time` + track + `right time`, both
+/// fixed width (right-aligned in their space) so the track does not shift.
+/// Loading: one label left of an indeterminate track, no right time.
 #[allow(clippy::too_many_arguments)]
 fn progress_row(
     buf: &mut Buffer,
@@ -378,7 +378,7 @@ fn volume_w(app: &App, segs: u16) -> u16 {
     1 + 1 + if segs > 0 { segs + 1 } else { 0 } + volume_label_w(app)
 }
 
-/// `−`/`⨯` + jalur kontinu + angka/`bisu`. Kembalikan lebar.
+/// `−`/`⨯` + continuous track + number/`mute`. Returns the width.
 fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hits) -> u16 {
     let t = th();
     let bg = t.get(Tok::BarBg);
@@ -425,7 +425,7 @@ fn volume(buf: &mut Buffer, app: &App, x: u16, y: u16, segs: u16, hits: &mut Hit
     cx + lw - x
 }
 
-// ---------- kontrol ----------
+// ---------- controls ----------
 
 struct Btn {
     label: String,
@@ -544,7 +544,7 @@ fn ambient_chip(app: &App) -> Option<Btn> {
     })
 }
 
-/// Chip mode, kecepatan, timer tidur, dan suara latar.
+/// Mode, speed, sleep timer, and background sound chips.
 fn chips(app: &App) -> Vec<Btn> {
     let mut v = Vec::new();
     let (mode, active) = match app.repeat_mode() {
@@ -593,7 +593,7 @@ fn chips(app: &App) -> Vec<Btn> {
     v
 }
 
-// ---------- bingkai dan judul status ----------
+// ---------- frame and status title ----------
 
 fn frame(buf: &mut Buffer, card: Rect, border: Style) {
     let a = theme::ascii();
@@ -618,9 +618,9 @@ fn frame(buf: &mut Buffer, card: Rect, border: Style) {
     }
 }
 
-/// Judul status pendek di garis atas: `╭─ ▶ Sedang diputar ───╮`.
-/// Hanya status (bukan identitas surah); detail tetap di dalam kartu.
-/// Pada kartu sempit (< 52 kolom) dipendekkan: `▶ Diputar`.
+/// Short status title on the top border: `╭─ ▶ Now playing ───╮`.
+/// Status only (not the surah identity); details stay inside the card.
+/// On narrow cards (< 52 columns) it is shortened: `▶ Playing`.
 fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
     let t = th();
     let bg = t.get(Tok::BarBg);
@@ -670,16 +670,16 @@ fn border_title(app: &App, state: BarState, short: bool) -> (String, Style) {
     }
 }
 
-/// Sisipkan judul status di garis atas, kiri, tanpa menimpa sudut.
+/// Insert the status title on the top border, left, without overwriting the corner.
 fn draw_border_title(buf: &mut Buffer, app: &App, card: Rect, state: BarState, hits: &mut Hits) {
     if card.width < 12 {
         return;
     }
-    let avail = card.width.saturating_sub(5); // ╭─ … ─╮ (napas kanan 2)
+    let avail = card.width.saturating_sub(5); // ╭─ … ─╮ (2 cells of right breathing room)
     let mut pick = None;
     for short in [card.width < 52, true] {
         let (text, st) = border_title(app, state, short);
-        let lw = w(&text) + 2; // spasi di kiri-kanan label
+        let lw = w(&text) + 2; // spaces left and right of the label
         if lw <= avail {
             pick = Some((format!(" {text} "), st, lw));
             break;
@@ -710,7 +710,7 @@ fn error_text(app: &App) -> (String, String) {
     (first, rest)
 }
 
-/// Posisi/jumlah antrean: `≡ 1/5` (diam: `≡ 0`).
+/// Queue position/count: `≡ 1/5` (idle: `≡ 0`).
 fn queue_label(app: &App) -> String {
     let n = app.queue_len();
     if n == 0 {
@@ -743,9 +743,9 @@ fn draw_queue(buf: &mut Buffer, app: &App, right: u16, y: u16, hits: &mut Hits) 
     qw
 }
 
-// ---------- lencana aliran ----------
+// ---------- stream badge ----------
 
-/// Lencana asal audio: teks (bukan tombol unduh). Pilihan dari panjang ke pendek.
+/// Audio origin badge: text (not a download button). Alternatives from long to short.
 fn badge_alts(app: &App) -> (Vec<String>, Option<Swatch>) {
     let t = th();
     let lang = app.lang;
@@ -782,7 +782,7 @@ fn badge_alts(app: &App) -> (Vec<String>, Option<Swatch>) {
     }
 }
 
-/// Gambar lencana (alternatif terpanjang yang muat dalam `max_w`). Kembalikan lebar.
+/// Draw the badge (the longest alternative that fits in `max_w`). Returns the width.
 fn draw_badge(buf: &mut Buffer, app: &App, x: u16, y: u16, max_w: u16, right_align: bool) -> u16 {
     let t = th();
     let (alts, bg) = badge_alts(app);
@@ -819,19 +819,19 @@ fn draw_badge(buf: &mut Buffer, app: &App, x: u16, y: u16, max_w: u16, right_ali
     0
 }
 
-// ---------- meta (baris bawah) ----------
+// ---------- meta (bottom row) ----------
 
 struct Part {
     alts: Vec<String>,
     pick: usize,
-    /// Prioritas buang: makin besar makin dulu dibuang.
+    /// Drop priority: higher is dropped first.
     prio: u8,
 }
 
 const SEP: &str = "  ·  ";
 
-/// Gabungkan bagian agar muat `budget`: bagian berprioritas rendah dipendekkan
-/// lalu dibuang utuh (tidak dipotong di tengah, kecuali bagian terakhir).
+/// Join parts to fit `budget`: low-priority parts are shortened,
+/// then dropped whole (never cut in the middle, except the last part).
 fn fit_meta(mut parts: Vec<Part>, budget: u16) -> String {
     let joined = |parts: &[Part]| -> String {
         parts
@@ -902,7 +902,7 @@ fn meta_parts(app: &App, state: BarState, inner_w: u16) -> Vec<Part> {
                 bits.push(format!("{} {}", s.total_verses, tr(lang, "ayat", "ayahs")));
             }
             if !bits.is_empty() {
-                // panjang → pendek: arti · tempat · jumlah ayat, lalu arti · tempat, lalu arti
+                // long → short: meaning · place · ayah count, then meaning · place, then meaning
                 let mut alts = vec![bits.join(" · ")];
                 for n in (1..bits.len()).rev() {
                     alts.push(bits[..n].join(" · "));
@@ -944,14 +944,14 @@ fn meta_parts(app: &App, state: BarState, inner_w: u16) -> Vec<Part> {
     parts
 }
 
-// ---------- gambar ----------
+// ---------- drawing ----------
 
-/// Inset 1 kolom + bingkai; isi dalam padding 2 kolom. Kembalikan (kartu, isi).
+/// 1-column inset + frame; content inside 2 columns of padding. Returns (card, content).
 fn card_geom(r: Rect) -> (Rect, Rect) {
     let inset = u16::from(r.width >= 44);
     let card = Rect::new(r.x + inset, r.y, r.width.saturating_sub(2 * inset), r.height);
     let inner = Rect::new(
-        card.x + 3, // │ + 2 kolom padding
+        card.x + 3, // │ + 2 columns of padding
         card.y + 1,
         card.width.saturating_sub(6),
         card.height.saturating_sub(2),
@@ -1022,22 +1022,22 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let narrow = inner.width < 50;
     let y0 = inner.y;
 
-    // Baris 1: transport di tengah kartu (dihitung dulu: zona kanan tidak boleh menimpa)
+    // Row 1: transport centered in the card (computed first: the right zone must not overlap it)
     let gap = hero_gap(inner.width);
     let tb = transport(app, state, !narrow);
     let tw = btns_w(&tb, gap);
     let tx = inner.x + inner.width.saturating_sub(tw) / 2;
     let cluster_end = tx + tw;
 
-    // Baris 0: identitas kiri; chip + volume kanan (atau lencana + antrean pada kartu 5 baris).
+    // Row 0: identity on the left; chips + volume on the right (or badge + queue on 5-row cards).
     let right_start = if narrow && compact_rows {
-        // 40 kolom, 5 baris: antrean di kanan atas
+        // 40 columns, 5 rows: queue at the top right
         let qw = draw_queue(buf, app, inner.right(), y0, hits);
         inner.right() - qw - 1
     } else if narrow {
         inner.right()
     } else if compact_rows {
-        // kartu 5 baris: lencana pendek + antrean di kanan atas
+        // 5-row card: short badge + queue at the top right
         let qw = draw_queue(buf, app, inner.right(), y0, hits);
         let mut rs = inner.right() - qw;
         let min_id = 18u16.min(inner.width / 2);
@@ -1060,7 +1060,7 @@ pub fn draw(buf: &mut Buffer, app: &App, r: Rect, hits: &mut Hits) {
     let y1 = y0 + 1;
     draw_btns(buf, app, tx, y1, &tb, gap, hits);
     if compact_rows && !narrow {
-        // volume (dan chip bila longgar) di sisi kanan baris kontrol, di luar zona pusat
+        // volume (and chips when roomy) on the right of the control row, outside the center zone
         draw_right(buf, app, inner, y1, state, cluster_end + 3, true, hits);
     }
     if inner.height < 3 {
@@ -1111,7 +1111,7 @@ fn draw_error(buf: &mut Buffer, app: &App, inner: Rect, hits: &mut Hits) {
             hits,
         );
     } else {
-        // satu baris isi: pil menggantikan sisa teks
+        // single content row: the pill replaces the rest of the text
         let ds_w = px.saturating_sub(inner.x + 1);
         put(buf, inner.x, inner.y, &format!("! {first}"), ds, ds_w);
         pill(
@@ -1127,8 +1127,8 @@ fn draw_error(buf: &mut Buffer, app: &App, inner: Rect, hits: &mut Hits) {
     }
 }
 
-/// Identitas kiri: `1 Al-Fatihah` tebal + Arab (emas, segmen terpisah).
-/// Diam: `Pemutar`. Sempit: Arab rata kanan.
+/// Left identity: bold `1 Al-Fatihah` + Arabic (gold, a separate segment).
+/// Idle: `Player`. Narrow: Arabic right-aligned.
 #[allow(clippy::too_many_arguments)]
 fn draw_identity(
     buf: &mut Buffer,
@@ -1160,7 +1160,7 @@ fn draw_identity(
             let right_limit = limit;
             let ar_w = w(&ar);
             let title_max = if narrow && ar_w > 0 {
-                // beri ruang Arab jika judul masih lega
+                // leave room for the Arabic if the title still has space
                 let want = max.saturating_sub(ar_w + 2);
                 if w(&title) <= want {
                     want
@@ -1188,8 +1188,8 @@ fn draw_identity(
     }
 }
 
-/// Zona kanan atas: chip (mode/kecepatan/tidur) lalu volume, rata kanan.
-/// Mengembalikan x awal zona (inner.right() bila kosong).
+/// Top-right zone: chips (mode/speed/sleep), then volume, right-aligned.
+/// Returns the zone's starting x (inner.right() when empty).
 #[allow(clippy::too_many_arguments)]
 fn draw_right(
     buf: &mut Buffer,
@@ -1262,7 +1262,7 @@ fn draw_right(
     start
 }
 
-/// Baris bawah: meta kiri, lencana aliran + posisi antrean kanan.
+/// Bottom row: meta on the left, stream badge + queue position on the right.
 fn draw_meta_row(
     buf: &mut Buffer,
     app: &App,
@@ -1286,7 +1286,7 @@ fn draw_meta_row(
         return;
     }
     if narrow {
-        // 40 kolom: lencana pendek di kiri bila muat, jika tidak meta ringkas
+        // 40 columns: short badge on the left if it fits, otherwise compact meta
         let room = right.saturating_sub(inner.x + 1);
         let bw = draw_badge(buf, app, inner.x, y, room, false);
         if bw == 0 {

@@ -1,4 +1,4 @@
-//! Teks Arab (Uthmani / simple / simple-clean) dan terjemahan dari Tanzil.
+//! Arabic text (Uthmani / simple / simple-clean) and translations from Tanzil.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ pub const TRANSLATIONS: &[(&str, &str, &str)] = &[
     (
         "id.indonesian",
         "https://tanzil.net/trans/id.indonesian",
-        "Indonesia — Kementerian Agama RI",
+        "Indonesian — Ministry of Religious Affairs (Kemenag RI)",
     ),
     (
         "en.pickthall",
@@ -43,7 +43,7 @@ pub const TRANSLATIONS: &[(&str, &str, &str)] = &[
     (
         "id.muntakhab",
         "https://tanzil.net/trans/id.muntakhab",
-        "Indonesia — Quraish Shihab (jika tersedia)",
+        "Indonesian — Quraish Shihab (if available)",
     ),
 ];
 
@@ -56,7 +56,7 @@ pub fn translation_info(id: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, u, l)| (*u, *l))
 }
 
-/// Uraikan format `surah|ayah|teks` (baris `#` diabaikan).
+/// Parse the `surah|ayah|text` format (`#` lines are ignored).
 pub fn parse_tanzil_verses(text: &str) -> Verses {
     let mut out = Verses::new();
     for line in text.lines() {
@@ -86,7 +86,7 @@ pub async fn fetch_quran_text(client: &Client, quran_type: &str) -> Result<Vec<u
 
 pub async fn fetch_translation(client: &Client, id: &str) -> Result<Vec<u8>> {
     let Some((url, _)) = translation_info(id) else {
-        bail!("Terjemahan tidak dikenal: {id}");
+        bail!("Unknown translation: {id}");
     };
     get_bytes(client, url, Duration::from_secs(90)).await
 }
@@ -103,7 +103,7 @@ pub struct SurahMeta {
     pub rukus: u32,
 }
 
-/// Uraikan `quran-data.xml` (elemen `<sura .../>` di dalam `<suras>`).
+/// Parse `quran-data.xml` (`<sura .../>` elements inside `<suras>`).
 pub fn parse_metadata(xml: &str) -> Vec<SurahMeta> {
     static TAG: OnceLock<Regex> = OnceLock::new();
     static ATTR: OnceLock<Regex> = OnceLock::new();
@@ -147,7 +147,7 @@ fn corpus_cache() -> &'static Mutex<HashMap<String, std::sync::Arc<Verses>>> {
     C.get_or_init(Default::default)
 }
 
-/// Cache negatif: jangan pindai disk tiap frame jika korpus tidak ada.
+/// Negative cache: do not scan the disk every frame when the corpus is missing.
 fn misses() -> &'static Mutex<HashMap<String, std::time::Instant>> {
     static M: OnceLock<Mutex<HashMap<String, std::time::Instant>>> = OnceLock::new();
     M.get_or_init(Default::default)
@@ -160,7 +160,7 @@ fn extra_roots() -> &'static Mutex<Vec<PathBuf>> {
     R.get_or_init(Default::default)
 }
 
-/// Daftarkan folder data teks (out_dir pengguna) agar korpus ditemukan.
+/// Register the text data folder (the user's out_dir) so the corpus is found.
 pub fn add_text_root(p: &Path) {
     let mut roots = extra_roots().lock().unwrap();
     if !roots.iter().any(|r| r == p) {
@@ -170,7 +170,7 @@ pub fn add_text_root(p: &Path) {
     }
 }
 
-/// Folder tempat `tanzil-quran-*.txt` mungkin tersimpan.
+/// Folders where `tanzil-quran-*.txt` may be stored.
 pub fn source_dirs(extra: Option<&Path>) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Some(e) = extra {
@@ -193,7 +193,7 @@ pub fn source_dirs(extra: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
-/// Korpus satu jenis naskah dari berkas lokal (tanpa jaringan).
+/// Corpus for one script from local files (no network).
 pub fn load_script_corpus(quran_type: &str, extra: Option<&Path>) -> Option<std::sync::Arc<Verses>> {
     let qt = quran_type.trim().to_lowercase();
     if !SCRIPT_TYPES.contains(&qt.as_str()) {
@@ -237,7 +237,7 @@ pub fn store_corpus(quran_type: &str, verses: Verses) {
         .insert(quran_type.to_string(), std::sync::Arc::new(verses));
 }
 
-/// Ayat dalam naskah tertentu (None untuk uthmani: teks ayahs.json sudah Uthmani).
+/// Ayahs in a given script (None for uthmani: the ayahs.json text is already Uthmani).
 pub fn lookup_script_ayah(quran_type: &str, surah: u32, ayah: u32) -> Option<String> {
     if quran_type.is_empty() || quran_type == "uthmani" {
         return None;
@@ -245,8 +245,8 @@ pub fn lookup_script_ayah(quran_type: &str, surah: u32, ayah: u32) -> Option<Str
     load_script_corpus(quran_type, None)?.get(&(surah, ayah)).cloned()
 }
 
-/// Unduh paket teks Tanzil dan tulis `ayahs.json`, `surahs.json`,
-/// `quran.json`, dan `by-surah/NNN.json` ke `<out>/text/`.
+/// Download the Tanzil text bundle and write `ayahs.json`, `surahs.json`,
+/// `quran.json`, and `by-surah/NNN.json` to `<out>/text/`.
 pub async fn write_text_bundle(
     client: &Client,
     out_dir: &Path,
@@ -259,16 +259,16 @@ pub async fn write_text_bundle(
     std::fs::create_dir_all(&sources)?;
     std::fs::create_dir_all(&by_surah)?;
 
-    log("Mengunduh teks Arab Uthmani dari Tanzil…".into());
+    log("Downloading Uthmani Arabic text from Tanzil…".into());
     let uthmani_raw = fetch_quran_text(client, "uthmani").await?;
     std::fs::write(sources.join("tanzil-quran-uthmani.txt"), &uthmani_raw)?;
     let arabic = parse_tanzil_verses(&String::from_utf8_lossy(&uthmani_raw));
 
     for (qt, label) in [
-        ("simple", "simple (disarankan untuk terminal)"),
-        ("simple-clean", "simple tanpa harakat"),
+        ("simple", "simple (recommended for terminals)"),
+        ("simple-clean", "simple without harakat"),
     ] {
-        log(format!("Mengunduh teks Arab Tanzil {label}…"));
+        log(format!("Downloading Tanzil Arabic text {label}…"));
         match fetch_quran_text(client, qt).await {
             Ok(raw) => {
                 std::fs::write(sources.join(script_source_filename(qt)), &raw)?;
@@ -278,7 +278,7 @@ pub async fn write_text_bundle(
                 }
             }
             Err(e) => log(format!(
-                "Gagal mengunduh {qt}: {e} (mode tampilan akan menormalkan Uthmani)."
+                "Failed to download {qt}: {e} (display modes will normalize the Uthmani text)."
             )),
         }
     }
@@ -286,10 +286,10 @@ pub async fn write_text_bundle(
     let mut translations: BTreeMap<String, Verses> = BTreeMap::new();
     for tid in translation_ids {
         let Some((_, label)) = translation_info(tid) else {
-            log(format!("Melewati terjemahan tidak dikenal: {tid}"));
+            log(format!("Skipping unknown translation: {tid}"));
             continue;
         };
-        log(format!("Mengunduh terjemahan {label}…"));
+        log(format!("Downloading translation {label}…"));
         let raw = fetch_translation(client, tid).await?;
         std::fs::write(sources.join(format!("tanzil-{tid}.txt")), &raw)?;
         translations.insert(tid.clone(), parse_tanzil_verses(&String::from_utf8_lossy(&raw)));
@@ -299,11 +299,11 @@ pub async fn write_text_bundle(
     let meta_raw = get_bytes(client, TANZIL_META, Duration::from_secs(60)).await?;
     std::fs::write(sources.join("tanzil-quran-data.xml"), &meta_raw)?;
     if arabic.len() != 6236 {
-        bail!("Teks Uthmani tidak lengkap ({} ayat).", arabic.len());
+        bail!("Uthmani text is incomplete ({} ayahs).", arabic.len());
     }
     let surahs = parse_metadata(&String::from_utf8_lossy(&meta_raw));
     if surahs.len() != 114 {
-        bail!("Metadata Tanzil tidak berisi 114 surah ({}).", surahs.len());
+        bail!("Tanzil metadata does not contain 114 surahs ({}).", surahs.len());
     }
     let empty = Verses::new();
     let indonesian = translations.get("id.indonesian").unwrap_or(&empty);
@@ -348,7 +348,7 @@ pub async fn write_text_bundle(
         .collect();
     let combined = json!({
         "source": {
-            "arabic": "Tanzil Project (https://tanzil.net) — Uthmani. Salinan verbatim; teks tidak boleh diubah. Cantumkan sumber dan tautan ke tanzil.net.",
+            "arabic": "Tanzil Project (https://tanzil.net) — Uthmani. Verbatim copy; the text must not be modified. Credit the source and link to tanzil.net.",
             "translations": trans_labels,
             "metadata": "Tanzil quran-data.xml (CC BY)",
         },
@@ -369,7 +369,7 @@ pub async fn write_text_bundle(
         )?;
     }
     log(format!(
-        "Teks siap: {} ayat, 114 surah → {}",
+        "Text ready: {} ayahs, 114 surahs → {}",
         ayahs.len(),
         text_dir.display()
     ));

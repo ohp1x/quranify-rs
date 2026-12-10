@@ -1,4 +1,4 @@
-//! Lokasi cache, konfigurasi, dan pengaturan (berbagi format dengan versi Python).
+//! Cache, config, and settings locations (same format as the Python version).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Nama folder aplikasi di XDG (sama dengan versi Python agar pengaturan,
-/// pustaka favorit, dan cache teks bisa dipakai bersama).
+/// App folder name under XDG (same as the Python version so settings,
+/// library favorites, and the text cache can be shared).
 pub const APP_NAME: &str = "quranify-dl";
 
 fn env_dir(var: &str) -> Option<PathBuf> {
@@ -20,7 +20,7 @@ fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// `$XDG_CACHE_HOME/quranify-dl` (atau padanan OS).
+/// `$XDG_CACHE_HOME/quranify-dl` (or the OS equivalent).
 pub fn cache_dir() -> PathBuf {
     let base = env_dir("XDG_CACHE_HOME")
         .or_else(|| directories::BaseDirs::new().map(|b| b.cache_dir().to_path_buf()))
@@ -30,7 +30,7 @@ pub fn cache_dir() -> PathBuf {
     p
 }
 
-/// `$XDG_CONFIG_HOME/quranify-dl` (atau padanan OS).
+/// `$XDG_CONFIG_HOME/quranify-dl` (or the OS equivalent).
 pub fn config_dir() -> PathBuf {
     let base = env_dir("XDG_CONFIG_HOME")
         .or_else(|| directories::BaseDirs::new().map(|b| b.config_dir().to_path_buf()))
@@ -51,23 +51,23 @@ pub struct Settings {
     pub min_free_gb: f64,
     pub lang: String,
     pub rtl_shaping: bool,
-    /// `shape` (bawaan), `auto`, atau `off`; kosong = ikuti `rtl_shaping`.
+    /// `shape` (default), `auto`, or `off`; empty = follow `rtl_shaping`.
     #[serde(default)]
     pub rtl_mode: String,
     pub arabic_script: String,
     pub show_harakat: bool,
     pub ayah_marker: String,
     pub ui_lang: String,
-    /// Tetikus di TUI (matikan agar bisa menyeleksi teks terminal).
+    /// Mouse in the TUI (turn off to select terminal text).
     #[serde(default = "default_true")]
     pub mouse: bool,
-    /// Kontrol media OS (Now Playing macOS, MPRIS Linux, SMTC Windows).
+    /// OS media controls (Now Playing macOS, MPRIS Linux, SMTC Windows).
     #[serde(default = "default_true")]
     pub media_controls: bool,
-    /// Id tema (bawaan atau kustom `themes/<id>.toml`).
+    /// Theme id (built-in or custom `themes/<id>.toml`).
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// Ikuti terang/gelap terminal (opt-in).
+    /// Follow the terminal light/dark background (opt-in).
     #[serde(default)]
     pub theme_auto: bool,
     #[serde(default = "default_theme_light")]
@@ -77,11 +77,42 @@ pub struct Settings {
 }
 
 fn default_theme() -> String {
-    "malam-madinah".into()
+    "madinah-night".into()
 }
 
 fn default_theme_light() -> String {
-    "fajar".into()
+    "dawn".into()
+}
+
+/// Built-in theme ids before QUR-7 (Indonesian) → current English ids.
+pub const LEGACY_THEME_IDS: [(&str, &str); 5] = [
+    ("malam-madinah", "madinah-night"),
+    ("fajar", "dawn"),
+    ("arang", "charcoal"),
+    ("kontras", "high-contrast"),
+    ("laut-malam", "night-sea"),
+];
+
+/// Map an old Indonesian built-in theme id (or display name such as
+/// "Malam Madinah") to its English id; anything else is returned unchanged
+/// (trimmed). Used for settings.json, `--theme`, `QURANIFY_THEME`, `extends`
+/// and custom theme file names.
+pub fn migrate_theme_id(id: &str) -> String {
+    let t = id.trim();
+    let key = t.to_lowercase().replace(' ', "-");
+    let key = if key == "kontras-tinggi" {
+        "kontras".to_string()
+    } else {
+        key
+    };
+    if let Some((_, new)) = LEGACY_THEME_IDS.iter().find(|(old, _)| *old == key) {
+        return (*new).to_string();
+    }
+    // custom themes that clashed with a built-in used to get a `-kustom` suffix
+    if let Some(base) = key.strip_suffix("-kustom") {
+        return format!("{}-custom", migrate_theme_id(base));
+    }
+    t.to_string()
 }
 
 fn default_true() -> bool {
@@ -103,7 +134,7 @@ impl Default for Settings {
             arabic_script: "simple".into(),
             show_harakat: true,
             ayah_marker: "paren".into(),
-            ui_lang: "id".into(),
+            ui_lang: "en".into(),
             mouse: true,
             media_controls: true,
             theme: default_theme(),
@@ -127,7 +158,7 @@ fn truthy(v: &Value) -> Option<bool> {
 }
 
 impl Settings {
-    /// Gabungkan nilai JSON secara longgar (nilai tak valid diabaikan).
+    /// Merge JSON values leniently (invalid values are ignored).
     pub fn merge_value(&mut self, v: &Value) {
         let Some(map) = v.as_object() else { return };
         if let Some(s) = map.get("out_dir").and_then(Value::as_str) {
@@ -184,7 +215,7 @@ impl Settings {
                 .and_then(Value::as_str)
                 .filter(|s| !s.trim().is_empty())
             {
-                *slot = s.trim().to_string();
+                *slot = migrate_theme_id(s);
             }
         }
         if let Some(b) = map.get("theme_auto").and_then(truthy) {
@@ -210,7 +241,7 @@ impl Settings {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        // Pertahankan kunci lain yang mungkin ditulis versi Python.
+        // Keep other keys the Python version may have written.
         let mut base: Value = fs::read_to_string(path)
             .ok()
             .and_then(|r| serde_json::from_str(&r).ok())
@@ -243,7 +274,7 @@ pub fn expand_tilde(p: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
-/// Baca bendera lingkungan: `0/false/no/off/tidak` = false, selain itu true.
+/// Read an environment flag: `0/false/no/off/tidak` = false, anything else true.
 pub fn env_flag(name: &str) -> Option<bool> {
     let raw = std::env::var(name).ok()?;
     Some(!matches!(
@@ -252,7 +283,7 @@ pub fn env_flag(name: &str) -> Option<bool> {
     ))
 }
 
-/// Tetikus: `--no-mouse` menang, lalu `QURANIFY_MOUSE`, lalu pengaturan.
+/// Mouse: `--no-mouse` wins, then `QURANIFY_MOUSE`, then settings.
 pub fn resolve_mouse(cli_no_mouse: bool, settings_mouse: bool) -> bool {
     if cli_no_mouse {
         return false;
@@ -260,8 +291,8 @@ pub fn resolve_mouse(cli_no_mouse: bool, settings_mouse: bool) -> bool {
     env_flag("QURANIFY_MOUSE").unwrap_or(settings_mouse)
 }
 
-/// Kontrol media OS: `--no-media-controls` menang, lalu `QURANIFY_MEDIA_CONTROLS`,
-/// lalu pengaturan.
+/// OS media controls: `--no-media-controls` wins, then `QURANIFY_MEDIA_CONTROLS`,
+/// then settings.
 pub fn resolve_media_controls(cli_no: bool, settings_on: bool) -> bool {
     if cli_no {
         return false;
@@ -301,7 +332,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(r#"{"media_controls": "off"}"#).unwrap();
         s.merge_value(&v);
         assert!(!s.media_controls);
-        // berkas lama tanpa kunci → aktif
+        // old file without the key → on
         let old: Settings = serde_json::from_str(
             &serde_json::to_string(&Settings::default())
                 .unwrap()

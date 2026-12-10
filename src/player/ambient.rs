@@ -1,4 +1,4 @@
-//! Pilihan suara latar dan sesi mpv yang mengulang satu berkas audio.
+//! Background sound choices and an mpv session that loops one audio file.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -51,10 +51,10 @@ impl Source {
     pub fn local(path: &Path) -> Result<Self> {
         let path = path
             .canonicalize()
-            .with_context(|| format!("Berkas tidak dapat dibuka: {}", path.display()))?;
-        ensure!(path.is_file(), "Pilih berkas audio: {}", path.display());
+            .with_context(|| format!("Cannot open file: {}", path.display()))?;
+        ensure!(path.is_file(), "Choose an audio file: {}", path.display());
         // mpv accepts a UTF-8 path in its JSON IPC messages.
-        ensure!(path.to_str().is_some(), "Jalur berkas harus memakai UTF-8.");
+        ensure!(path.to_str().is_some(), "The file path must be UTF-8.");
         Ok(Self::File(path))
     }
 
@@ -97,7 +97,7 @@ impl Playback {
         };
         let path = path
             .to_str()
-            .ok_or_else(|| anyhow!("Jalur berkas harus memakai UTF-8."))?;
+            .ok_or_else(|| anyhow!("The file path must be UTF-8."))?;
         let mut session = MpvSession::start_ambient(binary, ao, volume)?;
         session.set_mute(muted)?;
         session.load_with_pause(path, &[], None, paused)?;
@@ -172,7 +172,7 @@ impl Ambient {
         if let Some(playback) = self.playback.as_mut().filter(|p| Instant::now() >= p.next_check) {
             playback.next_check = Instant::now() + Duration::from_secs(1);
             if !playback.session.alive() || playback.session.get("audio-params").is_none() {
-                self.fail("mpv tidak dapat memutar audio latar.".into());
+                self.fail("mpv cannot play the background audio.".into());
             }
         }
     }

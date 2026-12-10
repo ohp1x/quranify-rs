@@ -1,15 +1,15 @@
-//! Kontrol media sistem operasi dan tombol media terminal.
+//! Operating-system media controls and terminal media keys.
 //!
-//! - **OS** (lewat [`souvlaki`]): macOS `MPNowPlayingInfoCenter` /
-//!   `MPRemoteCommandCenter` (Now Playing di Pusat Kontrol, tombol media,
-//!   AirPods), Linux MPRIS (D-Bus, zbus murni Rust), Windows SMTC.
-//! - **Terminal**: `KeyCode::Media(..)` dari protokol papan ketik kitty
-//!   (Ghostty, kitty, WezTerm, foot) dipetakan ke perintah yang sama.
+//! - **OS** (via [`souvlaki`]): macOS `MPNowPlayingInfoCenter` /
+//!   `MPRemoteCommandCenter` (Now Playing in Control Center, media keys,
+//!   AirPods), Linux MPRIS (D-Bus, pure-Rust zbus), Windows SMTC.
+//! - **Terminal**: `KeyCode::Media(..)` from the kitty keyboard protocol
+//!   (Ghostty, kitty, WezTerm, foot) is mapped to the same commands.
 //!
-//! Semua jalur gagal dengan lunak: bila platform tidak tersedia (tanpa D-Bus
-//! sesi, tanpa HWND, dsb.) statusnya [`MediaStatus::Unavailable`] dan TUI
-//! berjalan seperti biasa. Hanya metadata (judul, qari, posisi) yang
-//! diterbitkan — tidak ada URL media, sampul, atau berkas yang disimpan.
+//! Every path fails softly: when the platform is unavailable (no session
+//! D-Bus, no HWND, etc.) the status is [`MediaStatus::Unavailable`] and the TUI
+//! runs as usual. Only metadata (title, reciter, position) is
+//! published — no media URLs, artwork, or files are stored.
 
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -20,12 +20,12 @@ use souvlaki::{
     SeekDirection,
 };
 
-/// Langkah maju/mundur (detik) untuk tombol tanpa jumlah tertentu.
+/// Forward/backward step (seconds) for keys without an explicit amount.
 pub const SEEK_STEP: f64 = 10.0;
-/// Langkah volume (persen) untuk tombol volume terminal.
+/// Volume step (percent) for terminal volume keys.
 pub const VOL_STEP: i32 = 5;
 
-/// Perintah pemutar dari kontrol media (OS atau terminal).
+/// Player command from the media controls (OS or terminal).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MediaCmd {
     Play,
@@ -34,18 +34,18 @@ pub enum MediaCmd {
     Next,
     Prev,
     Stop,
-    /// Loncat relatif (detik, negatif = mundur).
+    /// Relative seek (seconds, negative = backward).
     SeekBy(f64),
-    /// Loncat ke posisi mutlak (detik).
+    /// Seek to an absolute position (seconds).
     SetPosition(f64),
-    /// Volume mutlak 0–100.
+    /// Absolute volume 0–100.
     SetVolume(u8),
-    /// Ubah volume relatif (persen).
+    /// Change the volume relatively (percent).
     VolumeBy(i32),
     ToggleMute,
 }
 
-/// Peristiwa OS → perintah. `Raise`, `Quit`, `OpenUri`, dan acak diabaikan.
+/// OS event → command. `Raise`, `Quit`, `OpenUri`, and shuffle are ignored.
 pub fn from_os_event(e: &MediaControlEvent) -> Option<MediaCmd> {
     let signed = |d: SeekDirection, secs: f64| match d {
         SeekDirection::Forward => secs,
@@ -77,7 +77,7 @@ pub fn from_os_event(e: &MediaControlEvent) -> Option<MediaCmd> {
     })
 }
 
-/// Tombol media terminal (protokol kitty) → perintah.
+/// Terminal media key (kitty protocol) → command.
 pub fn from_media_key(k: MediaKeyCode) -> Option<MediaCmd> {
     Some(match k {
         MediaKeyCode::Play => MediaCmd::Play,
@@ -95,7 +95,7 @@ pub fn from_media_key(k: MediaKeyCode) -> Option<MediaCmd> {
     })
 }
 
-/// Keadaan putar untuk OS.
+/// Playback state for the OS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayKind {
     Playing,
@@ -103,7 +103,7 @@ pub enum PlayKind {
     Stopped,
 }
 
-/// Yang diterbitkan ke OS (tanpa URL media).
+/// What is published to the OS (no media URLs).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NowPlaying {
     pub title: String,
@@ -112,12 +112,12 @@ pub struct NowPlaying {
     pub duration: Option<f64>,
     pub position: Option<f64>,
     pub state: PlayKind,
-    /// 0–100 (MPRIS saja).
+    /// 0–100 (MPRIS only).
     pub volume: Option<u8>,
 }
 
 impl NowPlaying {
-    /// Tanpa trek: kartu "Quranify" berhenti.
+    /// No track: a stopped "Quranify" card.
     pub fn idle() -> Self {
         Self {
             title: "Quranify".into(),
@@ -159,14 +159,14 @@ impl NowPlaying {
     }
 }
 
-/// Terbitan terakhir (untuk menghindari pembaruan berlebihan).
+/// Last publication (to avoid excessive updates).
 #[derive(Debug, Clone)]
 pub struct Published {
     pub np: NowPlaying,
     pub at: Instant,
 }
 
-/// Bagian yang perlu diterbitkan ulang.
+/// Parts that need to be republished.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Plan {
     pub metadata: bool,
@@ -174,12 +174,12 @@ pub struct Plan {
     pub volume: bool,
 }
 
-/// Selisih posisi (detik) yang memicu terbit ulang (loncat/seek).
+/// Position difference (seconds) that triggers a republish (jump/seek).
 const DRIFT: f64 = 2.0;
-/// Terbit ulang posisi berkala saat memutar.
+/// Periodically republish the position while playing.
 const REFRESH: Duration = Duration::from_secs(10);
 
-/// Tentukan apa yang perlu dikirim ke OS dibanding terbitan terakhir.
+/// Decide what to send to the OS compared with the last publication.
 pub fn plan(prev: Option<&Published>, cur: &NowPlaying, now: Instant) -> Plan {
     let Some(p) = prev else {
         return Plan {
@@ -218,14 +218,14 @@ pub fn plan(prev: Option<&Published>, cur: &NowPlaying, now: Instant) -> Plan {
     }
 }
 
-/// Status kontrol media OS untuk ditampilkan di Setelan/bantuan.
+/// OS media-control status shown in Settings/help.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaStatus {
-    /// Dimatikan pengguna (setelan, `--no-media-controls`, env).
+    /// Turned off by the user (settings, `--no-media-controls`, env).
     Off,
-    /// Aktif dengan backend ini.
+    /// Active with this backend.
     Active(&'static str),
-    /// Diminta tetapi tidak tersedia (alasan singkat).
+    /// Requested but unavailable (short reason).
     Unavailable(String),
 }
 
@@ -246,7 +246,7 @@ impl MediaStatus {
     }
 }
 
-/// Nama backend OS.
+/// OS backend name.
 pub const BACKEND: &str = if cfg!(target_os = "macos") {
     "Now Playing"
 } else if cfg!(target_os = "windows") {
@@ -255,7 +255,7 @@ pub const BACKEND: &str = if cfg!(target_os = "macos") {
     "MPRIS"
 };
 
-/// Jembatan ke kontrol media OS. Semua metode aman dipanggil walau mati.
+/// Bridge to the OS media controls. Every method is safe to call even when off.
 pub struct Bridge {
     controls: Option<MediaControls>,
     rx: Option<Receiver<MediaCmd>>,
@@ -276,8 +276,8 @@ impl Bridge {
         }
     }
 
-    /// Daftarkan ke OS. Tidak pernah panik; kegagalan → `Unavailable`.
-    /// Harus dipanggil dari utas utama (macOS/Windows).
+    /// Register with the OS. Never panics; failure → `Unavailable`.
+    /// Must be called from the main thread (macOS/Windows).
     pub fn start() -> Self {
         let mut b = Self::off();
         match b.try_start() {
@@ -318,7 +318,7 @@ impl Bridge {
         &self.status
     }
 
-    /// Ambil perintah yang tertunda dari OS.
+    /// Take pending commands from the OS.
     pub fn drain(&mut self) -> Vec<MediaCmd> {
         let Some(rx) = &self.rx else {
             return Vec::new();
@@ -326,15 +326,15 @@ impl Bridge {
         rx.try_iter().collect()
     }
 
-    /// Jalankan loop pesan platform (macOS: NSApplication/CFRunLoop; Windows: pesan
-    /// jendela tersembunyi). Murah; panggil tiap iterasi loop TUI di utas utama.
+    /// Run the platform message loop (macOS: NSApplication/CFRunLoop; Windows: hidden
+    /// window messages). Cheap; call it on every TUI loop iteration on the main thread.
     pub fn pump(&mut self) {
         if let Some(st) = &self.platform {
             platform::pump(st);
         }
     }
 
-    /// Terbitkan metadata/keadaan bila berubah.
+    /// Publish metadata/state when it changes.
     pub fn publish(&mut self, np: &NowPlaying) {
         let Some(c) = self.controls.as_mut() else {
             return;
@@ -367,7 +367,7 @@ impl Bridge {
                 })
             }
             Err(e) => {
-                // Layanan mati (mis. utas MPRIS gagal tersambung): matikan dengan tenang.
+                // Service died (e.g. the MPRIS thread failed to connect): turn off quietly.
                 self.controls = None;
                 self.rx = None;
                 self.status = MediaStatus::Unavailable(e);
@@ -387,8 +387,8 @@ impl Drop for Bridge {
     }
 }
 
-/// Alamat D-Bus sesi tampak bisa dipakai? `unix:path=` harus menunjuk berkas yang
-/// ada; jenis lain (abstract, tcp, …) dianggap bisa.
+/// Does the session D-Bus address look usable? `unix:path=` must point at an existing
+/// file; other kinds (abstract, tcp, …) are assumed usable.
 #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 fn bus_address_usable(addr: &str) -> bool {
     let addr = addr.trim();
@@ -414,7 +414,7 @@ mod platform {
 
     pub struct State;
 
-    /// Tanpa bus sesi, utas zbus souvlaki akan panik; periksa dulu.
+    /// Without a session bus, souvlaki's zbus thread would panic; check first.
     pub fn precheck() -> Result<(), String> {
         let addr = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
         let socket = std::env::var_os("XDG_RUNTIME_DIR")
@@ -423,7 +423,7 @@ mod platform {
         if super::bus_address_usable(&addr) || (addr.is_empty() && socket) {
             Ok(())
         } else {
-            Err("D-Bus sesi tidak ada".into())
+            Err("no session D-Bus".into())
         }
     }
 
@@ -444,17 +444,17 @@ mod platform {
     pub fn pool_pop(_: *mut c_void) {}
 }
 
-// ---------- macOS: NSApplication + run loop di utas utama ----------
+// ---------- macOS: NSApplication + run loop on the main thread ----------
 
 #[cfg(target_os = "macos")]
 mod platform {
-    //! `MPRemoteCommandCenter` mengirim perintah lewat antrean utama (main
-    //! queue), jadi proses terminal perlu (1) `NSApplication` yang sudah
-    //! `finishLaunching` dan (2) run loop utas utama yang dijalankan. Kita tidak
-    //! punya loop AppKit, jadi tiap iterasi loop TUI memompa event NSApp dan
-    //! `CFRunLoopRunInMode(…, 0, true)` tanpa memblokir. Kebijakan aktivasi
-    //! `Accessory`: tanpa ikon Dock dan tanpa merebut fokus terminal
-    //! (`QURANIFY_MEDIA_MACOS_POLICY=regular` untuk uji coba).
+    //! `MPRemoteCommandCenter` delivers commands via the main queue, so a
+    //! terminal process needs (1) an `NSApplication` that has
+    //! `finishLaunching` and (2) a running main-thread run loop. We have
+    //! no AppKit loop, so every TUI loop iteration pumps NSApp events and
+    //! `CFRunLoopRunInMode(…, 0, true)` without blocking. Activation policy
+    //! `Accessory`: no Dock icon and no stealing terminal focus
+    //! (`QURANIFY_MEDIA_MACOS_POLICY=regular` for experiments).
     use std::ffi::{c_char, c_void, CStr};
 
     type Id = *mut c_void;
@@ -524,12 +524,12 @@ mod platform {
             let cls = class(c"NSApplication");
             if cls.is_null() {
                 objc_autoreleasePoolPop(pool);
-                return Err("AppKit tidak tersedia".into());
+                return Err("AppKit not available".into());
             }
             let app = send0(cls, sel(c"sharedApplication"));
             if app.is_null() {
                 objc_autoreleasePoolPop(pool);
-                return Err("NSApplication gagal".into());
+                return Err("NSApplication failed".into());
             }
             // NSApplicationActivationPolicyRegular = 0, Accessory = 1
             let regular = std::env::var("QURANIFY_MEDIA_MACOS_POLICY")
@@ -549,7 +549,7 @@ mod platform {
         None
     }
 
-    /// Kosongkan antrean event NSApp tanpa menunggu, lalu putar run loop sekali.
+    /// Drain the NSApp event queue without waiting, then spin the run loop once.
     pub fn pump(st: &State) {
         unsafe {
             let pool = objc_autoreleasePoolPush();
@@ -580,7 +580,7 @@ mod platform {
     }
 }
 
-// ---------- Windows: SMTC butuh HWND → jendela tersembunyi ----------
+// ---------- Windows: SMTC needs an HWND → hidden window ----------
 
 #[cfg(target_os = "windows")]
 mod platform {
@@ -615,10 +615,10 @@ mod platform {
         Ok(())
     }
 
-    /// Jendela tak terlihat (tidak pernah `ShowWindow`) sebagai pemilik SMTC.
+    /// Invisible window (never `ShowWindow`) that owns SMTC.
     pub fn init() -> Result<State, String> {
         unsafe {
-            // WinRT (SMTC) butuh COM di utas ini; hasil S_FALSE/RPC_E_CHANGED_MODE tidak masalah.
+            // WinRT (SMTC) needs COM on this thread; S_FALSE/RPC_E_CHANGED_MODE results are fine.
             let _ = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
             let hinst = GetModuleHandleW(null());
             let class = wide("QuranifyMediaControls");
@@ -629,7 +629,7 @@ mod platform {
                 lpszClassName: class.as_ptr(),
                 ..std::mem::zeroed()
             };
-            // 0 = sudah terdaftar (mis. setelan dinyalakan ulang) — tetap coba buat jendela.
+            // 0 = already registered (e.g. the setting was turned on again) — still try to create the window.
             RegisterClassW(&wc);
             let hwnd = CreateWindowExW(
                 0,
@@ -646,7 +646,7 @@ mod platform {
                 null(),
             );
             if hwnd.is_null() {
-                Err("HWND gagal dibuat".into())
+                Err("failed to create HWND".into())
             } else {
                 Ok(State { hwnd })
             }
@@ -676,7 +676,7 @@ mod platform {
     pub fn pool_pop(_: *mut c_void) {}
 }
 
-// ---------- platform lain: tidak didukung ----------
+// ---------- other platforms: not supported ----------
 
 #[cfg(not(any(unix, target_os = "windows")))]
 mod platform {
@@ -685,11 +685,11 @@ mod platform {
     pub struct State;
 
     pub fn precheck() -> Result<(), String> {
-        Err("platform tidak didukung".into())
+        Err("platform not supported".into())
     }
 
     pub fn init() -> Result<State, String> {
-        Err("platform tidak didukung".into())
+        Err("platform not supported".into())
     }
 
     pub fn hwnd(_: &State) -> Option<*mut c_void> {
@@ -776,7 +776,7 @@ mod tests {
         assert_eq!(m.artist, Some("Yasser Al-Dosari"));
         assert_eq!(m.album, Some("Hafs"));
         assert_eq!(m.duration, Some(Duration::from_secs(55)));
-        assert_eq!(m.cover_url, None, "tanpa URL/sampul");
+        assert_eq!(m.cover_url, None, "no URL/artwork");
         assert_eq!(
             n.playback(),
             MediaPlayback::Playing {
@@ -804,28 +804,28 @@ mod tests {
             np: np(PlayKind::Playing, 10.0),
             at: t0,
         };
-        // posisi berjalan sesuai waktu: tidak ada yang dikirim
+        // position advances with time: nothing is sent
         let p = plan(
             Some(&prev),
             &np(PlayKind::Playing, 13.0),
             t0 + Duration::from_secs(3),
         );
         assert_eq!(p, Plan::default());
-        // seek/loncat
+        // seek/jump
         let p = plan(
             Some(&prev),
             &np(PlayKind::Playing, 40.0),
             t0 + Duration::from_secs(3),
         );
         assert!(p.playback && !p.metadata);
-        // jeda
+        // pause
         let p = plan(
             Some(&prev),
             &np(PlayKind::Paused, 10.5),
             t0 + Duration::from_millis(500),
         );
         assert!(p.playback && !p.metadata);
-        // ganti trek
+        // track change
         let mut other = np(PlayKind::Playing, 0.0);
         other.title = "2 · Al-Baqarah · البقرة".into();
         let p = plan(Some(&prev), &other, t0 + Duration::from_secs(1));
@@ -835,7 +835,7 @@ mod tests {
         v.volume = Some(40);
         let p = plan(Some(&prev), &v, t0 + Duration::from_secs(1));
         assert!(p.volume && !p.playback);
-        // segarkan berkala saat memutar
+        // periodic refresh while playing
         let p = plan(Some(&prev), &np(PlayKind::Playing, 20.0), t0 + REFRESH);
         assert!(p.playback);
     }
@@ -854,7 +854,7 @@ mod tests {
     fn status_labels() {
         assert_eq!(MediaStatus::Off.label(true), "mati");
         assert_eq!(MediaStatus::Active("MPRIS").label(true), "aktif · MPRIS");
-        assert!(MediaStatus::Unavailable("D-Bus sesi tidak ada".into())
+        assert!(MediaStatus::Unavailable("no session D-Bus".into())
             .label(true)
             .starts_with("tidak tersedia"));
         assert!(!Bridge::off().status().is_active());

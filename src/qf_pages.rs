@@ -1,9 +1,9 @@
-//! Ambil dan uraikan halaman publik Quranify (metadata/HTML saja, bukan audio).
+//! Fetch and parse public Quranify pages (metadata/HTML only, never audio).
 //!
-//! URL audio disusun seperti pemutar web: `server` moshaf + `surah_id`,
-//! `audio_URL` track koleksi, atau `free_audio_url` cuplikan cerita.
-//! Tidak memanggil `https://quranify.pro/api/` (robots.txt Disallow /api/).
-//! Berkas audio tidak pernah disimpan; yang di-cache hanya HTML/JSON metadata.
+//! Audio URLs are built like the web player: moshaf `server` + `surah_id`,
+//! a collection track's `audio_URL`, or a story preview's `free_audio_url`.
+//! Never calls `https://quranify.pro/api/` (robots.txt Disallow /api/).
+//! Audio files are never saved; only HTML/JSON metadata is cached.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -22,7 +22,7 @@ use crate::quranify::{CollectionTrack, QfMoshaf, QfReciter, Story, SurahEntry};
 
 pub const BASE: &str = "https://quranify.pro";
 pub const GATED_MESSAGE: &str = "requires quranify login/premium";
-/// Jeda minimum antar permintaan HTML (±2 req/detik).
+/// Minimum gap between HTML requests (±2 req/second).
 pub const MIN_INTERVAL: Duration = Duration::from_millis(500);
 pub const CACHE_TTL: Duration = Duration::from_secs(24 * 3600);
 
@@ -52,13 +52,13 @@ fn safe_name(s: &str) -> String {
     re.replace_all(s, "_").chars().take(120).collect()
 }
 
-/// GET halaman HTML publik Quranify (bukan /api/, bukan media), cache 24 jam.
+/// GET a public Quranify HTML page (not /api/, not media), cached for 24 hours.
 pub async fn fetch_html(client: &Client, url: &str, cache_name: Option<&str>) -> Result<String> {
     if is_quranify_api_url(url) {
-        bail!("Ditolak: endpoint /api/ Quranify tidak dipanggil (robots.txt).");
+        bail!("Refused: the Quranify /api/ endpoint is never called (robots.txt).");
     }
     if crate::player::sources::host_of(url).as_deref() != Some("quranify.pro") && is_quranify_media_url(url) {
-        bail!("Ditolak: hanya halaman HTML publik quranify.pro yang dibaca, bukan media.");
+        bail!("Refused: only public quranify.pro HTML pages are read, never media.");
     }
     let cache_path = cache_name.map(|n| meta_dir().join("html").join(format!("{}.html", safe_name(n))));
     if let Some(p) = &cache_path {
@@ -102,7 +102,7 @@ pub async fn fetch_html(client: &Client, url: &str, cache_name: Option<&str>) ->
         return Err(GatedContent.into());
     }
     if st != StatusCode::OK {
-        bail!("HTTP {} untuk {url}", st.as_u16());
+        bail!("HTTP {} for {url}", st.as_u16());
     }
     let text = resp.text().await?;
     if let Some(p) = &cache_path {
@@ -114,7 +114,7 @@ pub async fn fetch_html(client: &Client, url: &str, cache_name: Option<&str>) ->
     Ok(text)
 }
 
-/// Data flight Next.js memakai `\"` dan `\/` di dalam string skrip.
+/// Next.js flight data uses `\"` and `\/` inside script strings.
 pub fn unescape_flight(html: &str) -> String {
     html.replace("\\\"", "\"").replace("\\/", "/")
 }
@@ -147,7 +147,7 @@ fn scan_balanced(text: &str, start: usize, open: u8, close: u8) -> Option<&str> 
     None
 }
 
-/// Array JSON pertama setelah `"key":` (lewati nilai non-array).
+/// First JSON array after `"key":` (skips non-array values).
 pub fn extract_bracket_array(text: &str, key: &str) -> Option<Value> {
     let token = format!("\"{key}\":");
     let mut from = 0;
@@ -199,7 +199,7 @@ fn i64_of(v: Option<&Value>) -> Option<i64> {
     v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
 }
 
-/// Moshaf (server + surah_list) dari halaman reciter.
+/// Moshafs (server + surah_list) from a reciter page.
 pub fn parse_reciter_page(html: &str) -> Result<(Option<i64>, Option<String>, Vec<QfMoshaf>)> {
     if looks_like_login_wall(html) {
         return Err(GatedContent.into());
@@ -210,7 +210,7 @@ pub fn parse_reciter_page(html: &str) -> Result<(Option<i64>, Option<String>, Ve
     let mut id = None;
     let mut name = None;
     if let Some(mp) = moshaf_pos {
-        // objek reciter terdekat sebelum "moshaf"
+        // nearest reciter object before "moshaf"
         let window_start = mp.saturating_sub(20000);
         let window_start = (window_start..mp)
             .find(|i| text.is_char_boundary(*i))
@@ -270,7 +270,7 @@ pub fn is_clip_title(title: &str) -> bool {
     clip_re().is_match(title)
 }
 
-/// Track koleksi termasuk audio_URL (metadata; audio tidak diunduh).
+/// Collection tracks including audio_URL (metadata; audio is never downloaded).
 pub fn parse_collection_page(html: &str) -> Result<(String, String, Vec<CollectionTrack>)> {
     if looks_like_login_wall(html) {
         return Err(GatedContent.into());
@@ -312,7 +312,7 @@ pub fn parse_collection_page(html: &str) -> Result<(String, String, Vec<Collecti
     Ok((slug, title, tracks))
 }
 
-/// Daftar cerita + cuplikan gratis dari beranda.
+/// Story list + free previews from the home page.
 pub fn parse_stories_from_home(html: &str) -> Vec<Story> {
     let text = unescape_flight(html);
     let free = extract_object_after(&text, "freeStory");
@@ -396,7 +396,7 @@ pub fn home_url(lang: &str) -> String {
     format!("{BASE}/{lang}")
 }
 
-/// URL MP3 seperti pemutar web: `{server}{surah_id}.mp3`.
+/// MP3 URL like the web player: `{server}{surah_id}.mp3`.
 pub fn reciter_stream_url(server: &str, surah_id: i64) -> String {
     if server.ends_with('/') {
         format!("{server}{surah_id}.mp3")
@@ -405,7 +405,7 @@ pub fn reciter_stream_url(server: &str, surah_id: i64) -> String {
     }
 }
 
-/// Cocokkan reciter ke slug halaman dari daftar katalog.
+/// Match a reciter to a page slug from the catalog list.
 pub fn guess_reciter_slug(rec: &QfReciter, slugs: &[String]) -> Option<String> {
     if let Some(s) = rec.slug.as_ref().filter(|s| !s.is_empty()) {
         return Some(s.clone());
