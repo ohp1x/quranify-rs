@@ -1,25 +1,25 @@
-# Data publik Quranify (quranify.pro)
+# Quranify public data (quranify.pro)
 
-Dokumen ini merangkum **tipe data yang terlihat di situs publik Quranify**, cara data itu ditemukan, dan bagaimana `quranify-dl` merujuknya. Ini **bukan** dokumentasi API resmi Quranify, dan alat ini **tidak berafiliasi** dengan Quranify.
+This document summarizes the **data types visible on the public Quranify site**, how that data was found, and how `quranify-dl` refers to it. It is **not** official Quranify API documentation, and this tool is **not affiliated** with Quranify.
 
-Diperiksa ulang pada **15 November 2026 (WITA / Asia/Makassar, UTC+8)** dari halaman HTML publik, sitemap semua bahasa, halaman grup, koleksi, dan 7.365 halaman rekaman EN. Permintaan dibatasi dan hanya untuk metadata. Audio Quranify **hanya dialirkan**, tidak disimpan.
+Rechecked on **15 November 2026 (WITA / Asia/Makassar, UTC+8)** from the public HTML pages, the sitemaps for every language, and the group, collection, and 7,365 EN recording pages. Requests were rate-limited and for metadata only. Quranify audio is **only streamed**, never saved.
 
-## Batas yang sengaja dijaga
+## Limits kept on purpose
 
-- **Tidak mengunduh media** dari `media.quranify.pro`, `media-gateway.quranify.pro`, `hls.quranify.pro`, atau `*.r2.dev` Quranify: tidak ada audio, gambar, atau transkrip `*.json.gz`.
-- `robots.txt` Quranify memuat `Disallow: /api/` dan `Disallow: /api$` untuk `User-Agent: *`. Alat ini **tidak memanggil** `https://quranify.pro/api/`.
-- Host lain yang muncul di Content-Security-Policy (`api-web.quranify.pro`, `api-new.quranify.pro`) **tidak dipakai** untuk unduhan atau pencerminan.
-- Foto reciter dan sampul koleksi hanya disimpan sebagai **URL teks** (tidak diunduh).
-- Untuk setiap item katalog, alat ini mencari **padanan sumber terbuka** (terutama [MP3Quran](https://mp3quran.net/api/v3/reciters?language=eng)). Jika tidak ada, item ditandai *quranify only, view on quranify.pro* plus tautan.
+- **No media downloads** from `media.quranify.pro`, `media-gateway.quranify.pro`, `hls.quranify.pro`, or Quranify's `*.r2.dev`: no audio, images, or `*.json.gz` transcripts.
+- Quranify's `robots.txt` contains `Disallow: /api/` and `Disallow: /api$` for `User-Agent: *`. This tool **never calls** `https://quranify.pro/api/`.
+- Other hosts that appear in the Content-Security-Policy (`api-web.quranify.pro`, `api-new.quranify.pro`) are **not used** for downloads or mirroring.
+- Reciter photos and collection covers are only kept as **text URLs** (not downloaded).
+- For each catalog item, this tool looks for an **open-source equivalent** (mainly [MP3Quran](https://mp3quran.net/api/v3/reciters?language=eng)). When there is none, the item is marked *quranify only, view on quranify.pro* plus a link.
 
-Sumber metadata: sitemap, HTML prerender Next.js (`self.__next_f` / *flight data*) pada halaman publik.
+Metadata sources: the sitemaps and the Next.js prerendered HTML (`self.__next_f` / *flight data*) of public pages.
 
-## Bahasa situs (8)
+## Site languages (8)
 
-Tautan `hreflang` dan sitemap:
+From the `hreflang` links and the sitemaps:
 
-| Kode | Bahasa | URL |
-|------|--------|-----|
+| Code | Language | URL |
+|------|----------|-----|
 | ar | العربية (RTL) | https://quranify.pro/ar |
 | de | Deutsch | https://quranify.pro/de |
 | en | English | https://quranify.pro/en |
@@ -29,42 +29,42 @@ Tautan `hreflang` dan sitemap:
 | ms | Bahasa Melayu | https://quranify.pro/ms |
 | ru | Русский | https://quranify.pro/ru |
 
-## Reciter / qari
+## Reciters / qari
 
-- **72 reciter** di indeks utama `/en/reciters` dan `/en/reciters/all` (tetap 72 slug unik di sitemap; 576 URL = 72 × 8 bahasa). Semua 72 halaman punya tepat **satu moshaf publik** (server + `surah_list`): 69 Hafs A'n Assem, 2 Warsh, 1 Aldori A'n Abi Amr.
-- **89 identitas** terlihat secara keseluruhan (72 + 17 ID tambahan dari grup/koleksi/JSON-LD, bukan halaman reciter baru). **75 dapat diputar**: 72 aliran moshaf + 3 hanya koleksi (Saud Al-Jumaa 999, Ibrahim ash-Shishani 1013, Umair Shamim 1030). **14 tanpa audio publik**: Ismail Annuri (1040), Omar Bn DiaaAldeen (21198), plus 12 placeholder (`1009`, `1034–1039`, `1041–1045`) — tidak ada halaman reciter dan tidak ada `audio_URL` koleksi (kemungkinan aplikasi/premium). Tidak ada tebakan URL CDN.
-- Field metadata (dari `initialReciters` / halaman reciter): `id`, `name`, `name_other_languages`, `country_code`, `country_name`, `photo_url` (teks), `is_new`, `hls_done`. Halaman detail menambah `bio`, `letter`, `social_links`, dan `moshaf` + `surah_list` (nomor surah yang tersedia).
-- Banyak id klasik bertepatan dengan id [MP3Quran](https://mp3quran.net/) (contoh: 123 Mishary Alafasy, 54 Sudais, 92 Yasser Al-Dosari, 51 Abdul Basit, 118 Al-Husary). Pemetaan tetap memeriksa kemiripan nama agar id baru tidak tertukar.
-- URL halaman: `/{lang}/reciters/{slug}` misalnya `/en/reciters/yasser-al-dosari-sa`.
-- Foto (tidak diunduh): `https://media.quranify.pro/images/reciters/{id}/photo.jpg` atau `white_avatar.jpg`.
+- **72 reciters** in the main `/en/reciters` and `/en/reciters/all` indexes (still 72 unique slugs in the sitemap; 576 URLs = 72 × 8 languages). All 72 pages have exactly **one public moshaf** (server + `surah_list`): 69 Hafs A'n Assem, 2 Warsh, 1 Aldori A'n Abi Amr.
+- **89 identities** are visible overall (72 + 17 extra ids from groups/collections/JSON-LD, not new reciter pages). **75 are playable**: 72 moshaf streams + 3 collection-only (Saud Al-Jumaa 999, Ibrahim ash-Shishani 1013, Umair Shamim 1030). **14 have no public audio**: Ismail Annuri (1040), Omar Bn DiaaAldeen (21198), plus 12 placeholders (`1009`, `1034–1039`, `1041–1045`) — no reciter page and no collection `audio_URL` (probably app/premium only). CDN URLs are never guessed.
+- Metadata fields (from `initialReciters` / the reciter pages): `id`, `name`, `name_other_languages`, `country_code`, `country_name`, `photo_url` (text), `is_new`, `hls_done`. The detail pages add `bio`, `letter`, `social_links`, and `moshaf` + `surah_list` (the available surah numbers).
+- Many classic ids match [MP3Quran](https://mp3quran.net/) ids (e.g. 123 Mishary Alafasy, 54 Sudais, 92 Yasser Al-Dosari, 51 Abdul Basit, 118 Al-Husary). The mapping still checks name similarity so new ids are not mixed up.
+- Page URLs: `/{lang}/reciters/{slug}`, e.g. `/en/reciters/yasser-al-dosari-sa`.
+- Photos (not downloaded): `https://media.quranify.pro/images/reciters/{id}/photo.jpg` or `white_avatar.jpg`.
 
-Negara yang terlihat di indeks: AE, DZ, EG, GB, GH, IN, IQ, KW, KZ, MA, OM, RU-CE, SA, SD, SO, SY, TJ, US, UZ, YE, dan beberapa lainnya pada reciter koleksi.
+Countries seen in the index: AE, DZ, EG, GB, GH, IN, IQ, KW, KZ, MA, OM, RU-CE, SA, SD, SO, SY, TJ, US, UZ, YE, and a few more among the collection reciters.
 
-## Surah (114)
+## Surahs (114)
 
-Halaman indeks: `/{lang}/surah` dan `/{lang}/surah/{slug}`.
+Index pages: `/{lang}/surah` and `/{lang}/surah/{slug}`.
 
-Field: `id` (1–114), `nameArabic`, `transliteration`, `translation` (Inggris pada `/en`), `revelationType` (`meccan` / `medinan`), `totalVerses`.
+Fields: `id` (1–114), `nameArabic`, `transliteration`, `translation` (English on `/en`), `revelationType` (`meccan` / `medinan`), `totalVerses`.
 
-Sitemap surah: 912 URL = 114 × 8 bahasa.
+Surah sitemap: 912 URLs = 114 × 8 languages.
 
-## Rekaman reciter × surah
+## Reciter × surah recordings
 
-Sitemap `recordings-{lang}.xml` memuat halaman `/{lang}/reciters/{slug}/{surah-slug}`.
+The `recordings-{lang}.xml` sitemaps list `/{lang}/reciters/{slug}/{surah-slug}` pages.
 
-Kira-kira **7.365 halaman berbahasa Inggris** (angka sedikit berbeda antar locale, 7.362–7.368). Ini adalah ketersediaan rekaman di situs Quranify, **bukan** berkas yang diunduh alat ini. Padanan terbuka: audio per surah dari MP3Quran, atau per ayat dari Quran.com jika dibutuhkan.
+Roughly **7,365 English pages** (the count differs slightly between locales, 7,362–7,368). This is recording availability on the Quranify site, **not** files this tool downloads. Open equivalents: per-surah audio from MP3Quran, or per-ayah audio from Quran.com if needed.
 
-## Koleksi surah / playlist (11)
+## Surah collections / playlists (11)
 
-Halaman: `/{lang}/collections/{slug}`.
+Pages: `/{lang}/collections/{slug}`.
 
-| Slug | Judul (EN) | Jenis | Track (saat dicek) |
-|------|------------|-------|--------------------|
-| focus-work | Focus & Work | tematik | 8 |
-| most-beautiful-recitations | Most Beautiful Recitations | tematik | 23 |
-| sleep-mode | Sleep Mode | tematik | 4 |
-| duaa-ruqia | Duaa & Ruqia | tematik | 9 |
-| emotional-recitations | Emotional Recitations | tematik | 9 |
+| Slug | Title (EN) | Kind | Tracks (when checked) |
+|------|------------|------|-----------------------|
+| focus-work | Focus & Work | thematic | 8 |
+| most-beautiful-recitations | Most Beautiful Recitations | thematic | 23 |
+| sleep-mode | Sleep Mode | thematic | 4 |
+| duaa-ruqia | Duaa & Ruqia | thematic | 9 |
+| emotional-recitations | Emotional Recitations | thematic | 9 |
 | muhammad-al-luhaidan | Muhammad Al-Luhaidan | special set | 16 |
 | yasser-al-dosari | Yasser Al-Dosari | special set | 9 |
 | abdul-rahman-mossad | Abdul Rahman Mossad | special set | 8 |
@@ -72,19 +72,19 @@ Halaman: `/{lang}/collections/{slug}`.
 | mahdi-ash-shishani | Mahdi ash-Shishani | special set | 31 |
 | ibrahim-ash-shishani | Ibrahim ash-Shishani | special set | 13 |
 
-**159 track** total. Setiap track punya `title` (kadang rentang ayat seperti “Al-Baqarah 257-274”, “in salah version”, atau “Ayatul Kursi”), `surah_number`, dan reciter. URL audio Quranify **tidak disimpan untuk diunduh**.
+**159 tracks** in total. Each track has a `title` (sometimes an ayah range such as “Al-Baqarah 257-274”, an “in salah version”, or “Ayatul Kursi”), a `surah_number`, and a reciter. Quranify audio URLs are **not stored for downloading**.
 
-Pemetaan:
+Mapping:
 
-- Track **surah penuh** + qari yang cocok di MP3Quran → dapat diunduh dari MP3Quran.
-- Track **klip / rentang ayat / versi khusus** → *quranify only, view on quranify.pro* (padanan terbuka paling dekat hanya surah penuh, bukan klip yang sama).
+- A **full surah** track + a matching reciter on MP3Quran → can be downloaded from MP3Quran.
+- A **clip / ayah range / special version** track → *quranify only, view on quranify.pro* (the closest open equivalent is only the full surah, not the same clip).
 
-## Koleksi reciter / pengelompokan (9)
+## Reciter collections / groupings (9)
 
-Halaman: `/{lang}/reciters/collections/{slug}`.
+Pages: `/{lang}/reciters/collections/{slug}`.
 
-| Slug | Judul | Jumlah qari (saat dicek) |
-|------|-------|--------------------------|
+| Slug | Title | Reciters (when checked) |
+|------|-------|-------------------------|
 | top-reciters | Top Reciters | 13 |
 | new-reciters | New reciters | 1 |
 | from-kz | From Kazakhstan | 3 |
@@ -95,54 +95,54 @@ Halaman: `/{lang}/reciters/collections/{slug}`.
 | tajwid | Best for Tajwid | 7 |
 | other | Other reciters | 22 |
 
-“Your favourites” (`my-favourites`) muncul di beranda sebagai slot pengguna dan tidak punya keanggotaan publik tetap.
+“Your favourites” (`my-favourites`) appears on the home page as a per-user slot and has no fixed public membership.
 
-## Cerita nabi / Audio Stories (5)
+## Prophet stories / Audio Stories (5)
 
-Tidak ada di sitemap. Muncul di beranda (`audioStories`). Saat dicek:
+Not in the sitemap. They appear on the home page (`audioStories`). When checked:
 
 1. Idris (A.S.)
 2. Lut (A.S.)
 3. Ayyub (A.S.)
-4. Yunus (A.S.) — satu-satunya yang `is_free` / preview, dengan episode dan bahasa en/ar/ru
+4. Yunus (A.S.) — the only one that is `is_free` / a preview, with episodes and en/ar/ru languages
 5. Salih (A.S.)
 
-Audio, transkrip `.json.gz`, dan sampul adalah **konten proprietary Quranify**. Alat ini hanya menampilkan judul, deskripsi, dan tautan ke https://quranify.pro/en dengan status *quranify only*. Tidak ada padanan sumber terbuka yang setara.
+The audio, the `.json.gz` transcripts, and the covers are **proprietary Quranify content**. This tool only shows the title, the description, and a link to https://quranify.pro/en with the *quranify only* status. There is no equivalent open source.
 
-## Teks, terjemahan, dan tafsir
+## Text, translations, and tafsir
 
-UI web menyebutkan pembaca ayat, terjemahan, dan tafsir (`chooseTafsir`, sinkronisasi ayat). Isi tafsir Quranify tidak diambil (dan `/api/` tidak dipanggil).
+The web UI mentions an ayah reader, translations, and tafsir (`chooseTafsir`, ayah sync). Quranify's tafsir content is not fetched (and `/api/` is not called).
 
-Padanan terbuka yang dipakai alat ini:
+Open equivalents used by this tool:
 
-- Teks Arab Uthmani + metadata surah: [Tanzil](https://tanzil.net/)
-- Terjemahan Indonesia (Kemenag) dan Inggris (Saheeh International, plus opsi lain di Tanzil)
-- Tilawah per ayat / timing (jika dipakai): [Quran.com API v4](https://api.quran.com/api/v4/)
+- Uthmani Arabic text + surah metadata: [Tanzil](https://tanzil.net/)
+- Indonesian (Kemenag) and English (Saheeh International, plus other options on Tanzil) translations
+- Per-ayah recitation / timing (if used): [Quran.com API v4](https://api.quran.com/api/v4/)
 
-## Laman lain (bukan “data inti” pemutar)
+## Other pages (not core player data)
 
-- Bantuan: 48 laman `/en/help/…` (plus kategori), termasuk unduhan resmi, fitur, dan Audio Stories.
-- Blog: 11 tulisan bahasa Inggris (perbandingan aplikasi, rencana Ramadan, biografi qari, dll.).
-- Laman statis: `/about`, `/premium`, `/for-reciters`, `/influencers`, `/download`, `/landing`.
-- Fitur produk yang disebut di pusat bantuan tetapi bukan katalog yang bisa di-list secara lengkap dari halaman publik: sleep timer, background sounds, mode hafalan, statistik dengar, Premium/offline di aplikasi seluler. Tidak dicerminkan.
+- Help: 48 `/en/help/…` pages (plus categories), including the official downloads, features, and Audio Stories.
+- Blog: 11 English posts (app comparisons, Ramadan plans, reciter biographies, etc.).
+- Static pages: `/about`, `/premium`, `/for-reciters`, `/influencers`, `/download`, `/landing`.
+- Product features mentioned in the help center that are not a catalog that can be listed in full from public pages: sleep timer, background sounds, memorization mode, listening stats, Premium/offline in the mobile apps. Not mirrored.
 
-## Sitemap
+## Sitemaps
 
-Indeks: https://quranify.pro/sitemap.xml
+Index: https://quranify.pro/sitemap.xml
 
 - `pages.xml`, `reciters.xml`, `collections.xml`, `surahs.xml`, `help.xml`, `recitations.xml`
 - `recordings-{ar,de,en,es,fr,id,ms,ru}.xml`
 
-## Pemetaan ke sumber terbuka (ringkasan desain)
+## Mapping to open sources (design summary)
 
-| Tipe Quranify | Padanan terbuka | Jika tidak ada |
-|---------------|-----------------|----------------|
-| Reciter | Reciter MP3Quran (nama, kadang id yang sama) | tautan ke halaman reciter Quranify |
-| Rekaman surah penuh | `{server}NNN.mp3` MP3Quran | tautan rekaman di quranify.pro |
-| Track koleksi (surah penuh) | surah MP3Quran qari terpetakan | tautan koleksi |
-| Track klip / versi khusus | — | *quranify only, view on quranify.pro* |
-| Cerita nabi | — | *quranify only, view on quranify.pro* |
-| Teks / terjemahan / tafsir | Tanzil, Quran.com | — |
-| Bahasa UI situs | 8 locale di atas (informasional) | — |
+| Quranify type | Open equivalent | When there is none |
+|---------------|-----------------|--------------------|
+| Reciter | MP3Quran reciter (by name, sometimes the same id) | link to the Quranify reciter page |
+| Full surah recording | MP3Quran `{server}NNN.mp3` | link to the recording on quranify.pro |
+| Collection track (full surah) | the mapped reciter's MP3Quran surah | link to the collection |
+| Clip / special version track | — | *quranify only, view on quranify.pro* |
+| Prophet story | — | *quranify only, view on quranify.pro* |
+| Text / translation / tafsir | Tanzil, Quran.com | — |
+| Site UI languages | the 8 locales above (informational) | — |
 
-Snapshot katalog (tanpa URL audio Quranify) dibundel di `src/quranify_dl/data/quranify_catalog.json` agar TUI/CLI bisa menampilkan data secara luring.
+The catalog snapshot (without Quranify audio URLs) is bundled at `data/quranify_catalog.json` (in the Python version: `src/quranify_dl/data/quranify_catalog.json`) so the TUI/CLI can show the data offline.

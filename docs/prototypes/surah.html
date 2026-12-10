@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Al-Fatihah · Quranify</title>
@@ -12,23 +12,23 @@ main{max-width:1060px;margin:clamp(12px,6vh,70px) auto;padding:0 24px}.shell{bac
 </style>
 <main>
 <div class="shell">
-<header><div><span class="brand"><span class="moon">☾</span>quranify</span><span class="trail">/ Surah</span></div><button id="queueBtn" class="queue-btn">Antrean · <span id="count">0</span></button></header>
-<div class="head"><div><span class="number">Surah 001</span><h1>Al-Fatihah</h1><span class="muted">Pembukaan · Makkiyah · 7 ayat</span></div><div class="ar title-ar" lang="ar">الفاتحة</div></div>
-<nav class="tabs" aria-label="Mode surah"><button id="listenBtn" aria-pressed="true">Dengarkan</button><button id="readBtn" aria-pressed="false">Baca</button></nav>
+<header><div><span class="brand"><span class="moon">☾</span>quranify</span><span class="trail">/ Surah</span></div><button id="queueBtn" class="queue-btn">Queue · <span id="count">0</span></button></header>
+<div class="head"><div><span class="number">Surah 001</span><h1>Al-Fatihah</h1><span class="muted">The Opening · Meccan · 7 ayahs</span></div><div class="ar title-ar" lang="ar">الفاتحة</div></div>
+<nav class="tabs" aria-label="Surah mode"><button id="listenBtn" aria-pressed="true">Listen</button><button id="readBtn" aria-pressed="false">Read</button></nav>
 <div class="body">
-<section id="listen" class="listen"><div><h2>Pilih qari <small>· 5</small></h2><div class="rows" id="rows"></div></div>
-<div class="chosen"><small>Qari pilihan</small><h3 id="choice"></h3><div class="tools"><button id="play" class="primary">▶ Putar</button><button id="add" class="secondary">+ Antrean</button></div><div id="note" role="status"></div></div></section>
-<section id="reader" class="reading" hidden><div class="reader-head"><h2>Baca Al-Fatihah</h2><small>Arab · 7 ayat</small></div><div id="verses"></div></section>
-</div><div class="player"><div class="transport"><span id="playing" role="status">Belum ada yang diputar</span><button id="pause" class="secondary" hidden>Jeda</button></div></div>
+<section id="listen" class="listen"><div><h2>Choose reciter <small>· 5</small></h2><div class="rows" id="rows"></div></div>
+<div class="chosen"><small>Selected reciter</small><h3 id="choice"></h3><div class="tools"><button id="play" class="primary">▶ Play</button><button id="add" class="secondary">+ Queue</button></div><div id="note" role="status"></div></div></section>
+<section id="reader" class="reading" hidden><div class="reader-head"><h2>Read Al-Fatihah</h2><small>Arabic · 7 ayahs</small></div><div id="verses"></div></section>
+</div><div class="player"><div class="transport"><span id="playing" role="status">Nothing playing</span><button id="pause" class="secondary" hidden>Pause</button></div></div>
 <footer id="hints"></footer>
-</div><p class="demo">Prototipe interaksi · Pemutaran disimulasikan tanpa suara.</p>
-<dialog id="queue"><div class="dialog-head"><h2>Antrean berikutnya</h2><button id="close" class="secondary" autofocus>Tutup · Esc</button></div><div id="queued"></div></dialog>
+</div><p class="demo">Interaction prototype · Playback is simulated without sound.</p>
+<dialog id="queue"><div class="dialog-head"><h2>Up next</h2><button id="close" class="secondary" autofocus>Close · Esc</button></div><div id="queued"></div></dialog>
 </main>
 <script>
 const byId = id => document.getElementById(id);
 const reciters = [
-  ['Yasser Al-Dosari','Arab Saudi'], ['Mishary Rashid Alafasy','Kuwait'],
-  ['Ahmad Al-Ajmy','Arab Saudi'], ['Idris Abkar','Arab Saudi'], ['Alzain Mohamed Ahmed','Sudan']
+  ['Yasser Al-Dosari','Saudi Arabia'], ['Mishary Rashid Alafasy','Kuwait'],
+  ['Ahmad Al-Ajmy','Saudi Arabia'], ['Idris Abkar','Saudi Arabia'], ['Alzain Mohamed Ahmed','Sudan']
 ];
 const verses = [
   'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ','الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ','الرَّحْمَٰنِ الرَّحِيمِ',
@@ -58,26 +58,26 @@ function setMode(read) {
   byId('listenBtn').setAttribute('aria-pressed',String(!read));
   byId('readBtn').setAttribute('aria-pressed',String(read));
   byId('hints').innerHTML = read
-    ? '<span><kbd>↑↓</kbd> gulir</span><span><kbd>Esc</kbd> kembali</span><span><kbd>q</kbd> antrean</span>'
-    : '<span><kbd>↑↓</kbd> pilih qari</span><span><kbd>p</kbd> putar</span><span><kbd>a</kbd> +antrean</span><span><kbd>t</kbd> baca</span><span><kbd>q</kbd> antrean</span>';
+    ? '<span><kbd>↑↓</kbd> scroll</span><span><kbd>Esc</kbd> back</span><span><kbd>q</kbd> queue</span>'
+    : '<span><kbd>↑↓</kbd> choose reciter</span><span><kbd>p</kbd> play</span><span><kbd>a</kbd> +queue</span><span><kbd>t</kbd> read</span><span><kbd>q</kbd> queue</span>';
 }
 function updatePlayer() {
-  byId('playing').textContent = (paused ? 'Dijeda' : '▶ Memutar') + ' · Al-Fatihah · ' + reciters[track][0];
+  byId('playing').textContent = (paused ? 'Dijeda' : '▶ Playing') + ' · Al-Fatihah · ' + reciters[track][0];
   byId('playing').className = 'status';
   byId('pause').hidden = false;
-  byId('pause').textContent = paused ? 'Lanjutkan' : 'Jeda';
+  byId('pause').textContent = paused ? 'Resume' : 'Pause';
 }
 function play(i) {track = i; paused = false; updatePlayer();}
 function updateQueue() {
   byId('count').textContent = pending.length;
   const list = byId('queued');
   list.replaceChildren();
-  if (!pending.length) {list.textContent = 'Belum ada bacaan dalam antrean.'; return;}
+  if (!pending.length) {list.textContent = 'No recitations in the queue yet.'; return;}
   pending.forEach((id,i) => {
     const row = document.createElement('div'), button = document.createElement('button');
     row.className = 'queued';
     row.append((i+1)+'. '+reciters[id][0]);
-    button.textContent = '▶ Putar'; button.setAttribute('aria-label','Putar Al-Fatihah oleh '+reciters[id][0]);
+    button.textContent = '▶ Play'; button.setAttribute('aria-label','Play Al-Fatihah by '+reciters[id][0]);
     button.onclick = () => {play(id); pending.splice(i,1); updateQueue(); byId('queue').close();};
     row.append(button);list.append(row);
   });
@@ -86,7 +86,7 @@ byId('play').onclick = () => play(selected);
 byId('pause').onclick = () => {paused = !paused; updatePlayer();};
 byId('add').onclick = () => {
   pending.push(selected);updateQueue();
-  byId('note').textContent = 'Ditambahkan · urutan '+pending.length;
+  byId('note').textContent = 'Added · position '+pending.length;
 };
 byId('queueBtn').onclick = () => {updateQueue(); byId('queue').showModal();};
 byId('close').onclick = () => byId('queue').close();

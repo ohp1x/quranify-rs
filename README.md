@@ -1,50 +1,54 @@
 # quranify-rs
 
-Versi **Rust** dari `quranify`: satu berkas biner `quranify` berisi TUI (ratatui) dan CLI untuk
+The **Rust** version of `quranify`: a single `quranify` binary with a TUI (ratatui) and a CLI to
 
-- menjelajah katalog **Quranify** seperti di situs web (beranda, reciter, surah, koleksi, cerita nabi, grup),
-- **mengalirkan** (streaming) tilawah Quranify untuk didengar pribadi — **tidak pernah diunduh/disimpan**,
-- mendaftar & **mengunduh** audio tilawah dari sumber terbuka [MP3Quran](https://mp3quran.net/) (API v3),
-- mengunduh **teks Al-Qur'an** (Tanzil: uthmani, simple, simple-clean) + terjemahan Indonesia & Inggris,
-- memutar audio lokal/aliran lewat **mpv** (IPC JSON) dengan cadangan ffplay / mpg123 / vlc,
-- menampilkan **teks Arab RTL** dengan benar di terminal (shaping + bidi, bungkus per kata, rata kanan).
+- browse the **Quranify** catalog like the website does (home, reciters, surahs, collections, prophet stories, groups),
+- **stream** Quranify recitations for personal listening — **never downloaded or saved**,
+- list and **download** recitation audio from the open [MP3Quran](https://mp3quran.net/) source (API v3),
+- download the **Quran text** (Tanzil: uthmani, simple, simple-clean) + Indonesian and English translations,
+- play local files or streams through **mpv** (JSON IPC) with ffplay / mpg123 / vlc fallbacks,
+- show **RTL Arabic text** correctly in the terminal (shaping + bidi, word wrapping, right-aligned).
 
-> Alat ini **tidak berafiliasi** dengan Quranify (quranify.pro). Konten Quranify © Quranify / Media Content Labs, LLC — hanya untuk didengar pribadi lewat aliran, seperti pemutar web mereka.
+The interface is in **English** by default; **Bahasa Indonesia** is available (see [Language](#language)).
 
-![Beranda](docs/screenshots/home.png)
+> This tool is **not affiliated** with Quranify (quranify.pro). Quranify content © Quranify / Media Content Labs, LLC — for personal listening by streaming only, like their web player.
 
-## Instalasi
+![Home](docs/screenshots/home.png)
 
-### Biner siap pakai (GitHub Releases)
+## Installation
 
-Unduh arsip untuk platform Anda dari halaman **[Releases](https://github.com/upiksaleh/quranify-rs/releases)**. Saat ini tersedia **[v0.1.0-rc.1](https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1)** (kandidat rilis / prerilis).
+### Prebuilt binaries (GitHub Releases)
 
-| Platform | Arsip |
+Download the archive for your platform from the **[Releases](https://github.com/upiksaleh/quranify-rs/releases)** page. The current release is **[v0.1.0-rc.1](https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1)** (release candidate / prerelease).
+
+| Platform | Archive |
 | --- | --- |
-| Linux x86_64 | `quranify-<versi>-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux aarch64 | `quranify-<versi>-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS Apple Silicon | `quranify-<versi>-aarch64-apple-darwin.tar.gz` |
-| macOS Intel | `quranify-<versi>-x86_64-apple-darwin.tar.gz` |
-| Windows x86_64 | `quranify-<versi>-x86_64-pc-windows-msvc.zip` |
+| Linux x86_64 | `quranify-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux aarch64 | `quranify-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `quranify-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `quranify-<version>-x86_64-apple-darwin.tar.gz` |
+| Windows x86_64 | `quranify-<version>-x86_64-pc-windows-msvc.zip` |
 
 ```bash
-# Linux / macOS: ekstrak lalu jalankan
+# Linux / macOS: extract and run
 tar -xzf quranify-v0.1.0-rc.1-x86_64-unknown-linux-gnu.tar.gz
 ./quranify-v0.1.0-rc.1-x86_64-unknown-linux-gnu/quranify
 ```
 
-Setiap arsip berisi biner, `README.md`, `CHANGELOG.md`, dan lisensi.
+Each archive contains the binary, `README.md`, `CHANGELOG.md`, and the license.
 
-### Dari Git
+> The v0.1.0-rc.1 binaries predate the English UI: they start in Indonesian and use the old theme ids. Builds from `main` default to English.
+
+### From Git
 
 ```bash
-cargo install --git https://github.com/upiksaleh/quranify-rs              # main terbaru
+cargo install --git https://github.com/upiksaleh/quranify-rs              # latest main
 cargo install --git https://github.com/upiksaleh/quranify-rs --tag v0.1.0-rc.1
 ```
 
-### Build dari sumber
+### Build from source
 
-Butuh Rust stabil terbaru (`rustup update stable`).
+Requires the latest stable Rust (`rustup update stable`).
 
 ```bash
 git clone https://github.com/upiksaleh/quranify-rs
@@ -53,360 +57,372 @@ cargo build --release
 ./target/release/quranify --help
 ```
 
-### Persyaratan pemutar
+### Player requirements
 
-- **mpv** (disarankan, wajib untuk aliran Quranify): kontrol jeda/maju/volume/posisi lewat IPC JSON.
+- **mpv** (recommended, required for Quranify streams): pause/seek/volume/position control over JSON IPC.
   - Debian/Ubuntu: `sudo apt install mpv` · Fedora: `sudo dnf install mpv` · Arch: `sudo pacman -S mpv`
-  - macOS: `brew install mpv` · Windows: `winget install mpv` atau `scoop install mpv`
-- Cadangan untuk audio MP3Quran/lokal: `ffplay` (FFmpeg), `mpg123`, atau `vlc` (kontrol terbatas).
+  - macOS: `brew install mpv` · Windows: `winget install mpv` or `scoop install mpv`
+- Fallbacks for MP3Quran/local audio: `ffplay` (FFmpeg), `mpg123`, or `vlc` (limited control).
 
-**Suara latar (mpv).** Tekan `B`, klik **Suara latar** di bilah pemutar lebar, atau cari **Suara latar** di palet perintah. Pilih Hujan, Sungai, Api unggun, atau berkas audio lokal. Preset dari rekaman asli tersedia offline dan dipilih satu per satu. Volume latar diatur terpisah, mulai dari 15% saat dipilih, dengan ←/→ atau tombol −/+. Pilihan awal **Mati**. Suara latar berulang saat tilawah berjalan, ikut jeda dan bisu, dan berhenti saat antrean selesai. Opsi `--ambient`, `--ambient-file`, dan `--ambient-volume` tersedia untuk `play` dan `play-quranify`.
+**Background sounds (mpv).** Press `B`, click **Background sounds** in the wide player bar, or search for **Background sounds** in the command palette. Pick Rain, River, Campfire, or a local audio file. The presets come from real recordings, work offline, and are picked one at a time. The background volume is set separately, starting at 15% when picked, with ←/→ or the −/+ buttons. The default is **Off**. The background sound loops while a recitation plays, follows pause and mute, and stops when the queue ends. The `--ambient`, `--ambient-file`, and `--ambient-volume` options are available for `play` and `play-quranify`.
 
-Sumber preset suara latar:
+Background sound preset sources:
 
-| Preset | Rekaman | Lisensi |
+| Preset | Recording | License |
 | --- | --- | --- |
-| Hujan | [rain ambience](https://freesound.org/people/alex36917/sounds/524605/) oleh alex36917, versi suntingan Porrumentzio dari [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Sungai | [stream2.wav](https://freesound.org/people/gluckose/sounds/333987/) oleh gluckose, dari [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| Api unggun | [Fireplace.wav](https://freesound.org/people/inchadney/sounds/132534/) oleh inchadney, dari [AmbientSounds](https://github.com/Muges/ambientsounds) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Rain | [rain ambience](https://freesound.org/people/alex36917/sounds/524605/) by alex36917, edited version by Porrumentzio from [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| River | [stream2.wav](https://freesound.org/people/gluckose/sounds/333987/) by gluckose, from [Blanket](https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Campfire | [Fireplace.wav](https://freesound.org/people/inchadney/sounds/132534/) by inchadney, from [AmbientSounds](https://github.com/Muges/ambientsounds) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-Ketiga rekaman dipotong, disambung dengan crossfade dua detik, diseimbangkan levelnya, dan dikodekan sebagai loop Opus stereo berdurasi 56 detik.
+All three recordings were trimmed, joined with a two-second crossfade, level-matched, and encoded as 56-second stereo Opus loops.
 
-Aliran Quranify selalu memakai mpv dengan cache **di memori saja**: `--cache-on-disk=no`, `--stream-record=` kosong, tanpa simpan posisi.
+Quranify streams always use mpv with an **in-memory only** cache: `--cache-on-disk=no`, an empty `--stream-record=`, and no saved position.
 
-## Pemakaian
+## Usage
 
 ```bash
-quranify                       # buka TUI (sama dengan `quranify tui`)
+quranify                       # open the TUI (same as `quranify tui`)
+quranify --lang id             # open the TUI in Bahasa Indonesia
 
 # MP3Quran
-quranify list-qari                     # semua reciter + moshaf
-quranify list-qari alafasy --complete  # cari; hanya yang lengkap 114 surah
+quranify list-qari                     # all reciters + moshafs
+quranify list-qari alafasy --complete  # search; only complete 114-surah sets
 quranify list-qari sudais --json --lang ar
 
-# Katalog Quranify (metadata, tanpa media)
-quranify list-quranify                 # ringkasan
-quranify list-quranify reciters --map  # + pemetaan ke MP3Quran (butuh jaringan)
+# Quranify catalog (metadata, no media)
+quranify list-quranify                 # summary
+quranify list-quranify reciters --map  # + mapping to MP3Quran (needs the network)
 quranify list-quranify collections
 quranify list-quranify stories --json
 
-# Unduh audio MP3Quran: <out>/audio/<reciter>_<moshaf>_<slug>/NNN.mp3 + meta.json
+# Download MP3Quran audio: <out>/audio/<reciter>_<moshaf>_<slug>/NNN.mp3 + meta.json
 quranify download --reciter alafasy --reciter sudais --out ./quran-data
 quranify download --reciter alafasy --surah 1,36,67-114 --workers 6
 quranify download --reciter 123 --moshaf 123 --all-moshafs --min-free-gb 5
-quranify download --collection focus-work --out ./quran-data   # hanya track yang terpetakan ke MP3Quran
+quranify download --collection focus-work --out ./quran-data   # only tracks that map to MP3Quran
 quranify download --text --out ./quran-data
 
-# Teks Tanzil → <out>/text/{ayahs,surahs,quran}.json + by-surah/NNN.json
+# Tanzil text → <out>/text/{ayahs,surahs,quran}.json + by-surah/NNN.json
 quranify text --out ./quran-data
 quranify text --translation id.indonesian --translation en.sahih
 
-# Putar (lokal jika ada di --local, selain itu aliran MP3Quran)
+# Play (local when found in --local, otherwise an MP3Quran stream)
 quranify play --reciter alafasy --surah 1
 quranify play --reciter sudais --surah 1,2-5 --local ./quran-data --repeat
 quranify play --reciter alafasy --surah 108 --backend ffplay
 quranify play --reciter alafasy --surah 36 --ambient rain --ambient-volume 15
-quranify play --reciter alafasy --surah 36 --ambient-file ./hujan.ogg
+quranify play --reciter alafasy --surah 36 --ambient-file ./rain.ogg
 
-# Aliran Quranify (pribadi)
+# Quranify stream (personal)
 quranify play-quranify --reciter yasser --surah 108
 quranify play-quranify --collection sleep-mode
-quranify play-quranify --story yunus          # cuplikan gratis
+quranify play-quranify --story yunus          # free preview
 ```
 
-Unduhan bisa dilanjutkan: berkas ditulis ke `NNN.mp3.part`, diverifikasi dengan `Content-Length`, dicoba ulang, dan berhenti jika ruang disk di bawah `--min-free-gb`. Jalankan perintah yang sama untuk melanjutkan.
+Downloads can be resumed: files are written to `NNN.mp3.part`, verified against `Content-Length`, retried, and stopped when free disk space drops below `--min-free-gb`. Run the same command again to resume.
 
-Kode keluar: `0` sukses, `1` gagal, `2` argumen salah, `3` konten perlu login/premium Quranify.
+Exit codes: `0` success, `1` failure, `2` bad arguments, `3` the content needs a Quranify login/premium.
 
-Opsi global: `--theme <nama|path>` (atau `QURANIFY_THEME`, lihat [Tema](#tema)), `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (atau `QURANIFY_MOUSE=0`), `--no-media-controls` (atau `QURANIFY_MEDIA_CONTROLS=0`), `--version`.
+Global options: `--theme <name|path>` (or `QURANIFY_THEME`, see [Themes](#themes)), `--no-rtl-shaping`, `--arabic-script simple|simple-clean|uthmani`, `--no-harakat`, `--ayah-marker paren|ornament`, `--no-mouse` (or `QURANIFY_MOUSE=0`), `--no-media-controls` (or `QURANIFY_MEDIA_CONTROLS=0`), `--version`. The TUI also takes `--lang en|id` (or `QURANIFY_LANG`, see [Language](#language)).
 
-Pengaturan disimpan di `~/.config/quranify-dl/settings.json` (berbagi dengan versi Python); favorit & riwayat di `library.json` (metadata saja, tanpa URL/audio); cache di `~/.cache/quranify-dl/`.
+Settings are stored in `~/.config/quranify-dl/settings.json` (shared with the Python version); favorites and history in `library.json` (metadata only, no URLs or audio); the cache in `~/.cache/quranify-dl/`.
 
 ## TUI
 
-Desain **"Malam Madinah"** (hijau-emas di latar gelap) — plus lima tema lain, lihat [Tema](#tema). Enam bagian: **Beranda · Reciter · Surah · Koleksi · Pustaka · Setelan**, ditambah layar **Sedang diputar** (`n`, teks surah yang diputar dengan ayat aktif diikuti) dan layar **Baca** terpisah (`t`, hanya membaca teks), **laci antrean**, dan **palet perintah** `Ctrl+P`. Bilah pemutar selalu tampil di bawah. Diuji terutama di **Ghostty** dan **iTerm2**.
+The **"Madinah Night"** design (green and gold on a dark background) — plus five other themes, see [Themes](#themes). Six sections: **Home · Reciter · Surah · Collections · Library · Settings**, plus the **Now playing** screen (`n`, the text of the playing surah with the active ayah followed) and a separate **Read** screen (`t`, reading the text only), the **queue drawer**, and the `Ctrl+P` **command palette**. The player bar is always shown at the bottom. Tested mainly in **Ghostty** and **iTerm2**.
 
-Tata letak **menyesuaikan ukuran terminal** (peristiwa `Resize` digambar ulang segera):
+The layout **adapts to the terminal size** (`Resize` events are redrawn right away):
 
-- **Minimum 40×12** — lebih kecil dari itu tampil pesan *Perbesar terminal*.
-- **≥ 100 kolom**: tab bagian di baris atas, tampilan **daftar + detail** berdampingan (master–detail). **≥ 120 kolom**: antrean ikut tertempel di samping layar Sedang diputar.
-- **< 100 kolom**: satu panel sekaligus (`Enter` buka detail, `Esc` kembali), navigasi bagian di bawah.
-- **Tinggi** menentukan pemutar: kartu **6 baris** (tinggi ≥ 24), kartu ringkas **5 baris** (16–23), **1 baris** tanpa bingkai (< 16).
-- Tabel menjatuhkan kolom prioritas rendah (Arti, Tempat, Arab, …); judul dipotong dengan `…` menurut lebar Unicode (termasuk Arab). Teks Arab dibungkus ulang saat ukuran berubah. Daerah klik tetikus mengikuti tata letak.
-- Baris petunjuk di bawah berubah sesuai konteks; `?` membuka bantuan lengkap.
+- **Minimum 40×12** — anything smaller shows a *Make the terminal larger* message.
+- **≥ 100 columns**: section tabs on the top row, **list + detail** side by side (master–detail). **≥ 120 columns**: the queue is also docked next to the Now playing screen.
+- **< 100 columns**: one panel at a time (`Enter` opens the detail, `Esc` goes back), section navigation at the bottom.
+- **Height** decides the player: a **6-row** card (height ≥ 24), a compact **5-row** card (16–23), a borderless **1-row** bar (< 16).
+- Tables drop low-priority columns (Meaning, Place, Arabic, …); titles are cut with `…` by Unicode width (Arabic included). Arabic text is rewrapped when the size changes. Mouse click areas follow the layout.
+- The hint row at the bottom changes with the context; `?` opens the full help.
 
-| Tombol (global) | Aksi |
+| Key (global) | Action |
 | --- | --- |
-| `1`–`6` / `F1`–`F6` | Beranda, Reciter, Surah, Koleksi, Pustaka, Setelan |
-| `Tab` / `Shift+Tab` | pindah panel daftar ↔ detail (layar sempit: pindah bagian) |
-| `Ctrl+P` (atau `Ctrl+K`) | palet: cari apa saja — `>` perintah, `@` reciter, `#` surah, `:` ayat (mis. `:36:12`) |
-| `n` | layar **Sedang diputar** |
-| `q` | **laci antrean** (buka/tutup) |
-| `Spasi` | putar / jeda |
-| `<` / `>` | trek sebelumnya / berikutnya |
-| `←` / `→` (atau `,` / `.`) | mundur / maju 10 detik (`Shift`: 30 detik) |
+| `1`–`6` / `F1`–`F6` | Home, Reciter, Surah, Collections, Library, Settings |
+| `Tab` / `Shift+Tab` | move between the list ↔ detail panels (narrow screens: switch sections) |
+| `Ctrl+P` (or `Ctrl+K`) | palette: search anything — `>` commands, `@` reciters, `#` surahs, `:` ayahs (e.g. `:36:12`) |
+| `n` | **Now playing** screen |
+| `q` | **queue drawer** (open/close) |
+| `Space` | play / pause |
+| `<` / `>` | previous / next track |
+| `←` / `→` (or `,` / `.`) | back / forward 10 seconds (`Shift`: 30 seconds) |
 | `+` / `-` | volume |
-| `M` | bisu / suarakan |
-| `V` | kecepatan putar **1.0× → 1.25× → 1.5× → 0.75×** (hanya backend `mpv`) |
-| `B` | pilih suara latar dan atur volumenya (mpv) |
-| `T` | timer tidur: **mati → 15 → 30 → 60 menit** (lalu pemutaran dijeda) |
-| `r` | mode: **Beruntun → Ulang 1 → Mati** |
-| `s` / `S` | acak antrean berikutnya / stop |
-| `L` | bahasa antarmuka Indonesia ↔ English |
-| `Ctrl+T` / `Ctrl+Shift+T` | tema berikutnya / sebelumnya (langsung disimpan) |
-| `?` | bantuan pintasan |
-| `Q`, `Ctrl+Q`, `Ctrl+C` | keluar |
+| `M` | mute / unmute |
+| `V` | playback speed **1.0× → 1.25× → 1.5× → 0.75×** (`mpv` backend only) |
+| `B` | pick a background sound and set its volume (mpv) |
+| `T` | sleep timer: **off → 15 → 30 → 60 minutes** (then playback pauses) |
+| `r` | mode: **Continuous → Repeat 1 → Off** |
+| `s` / `S` | shuffle the upcoming queue / stop |
+| `L` | interface language English ↔ Bahasa Indonesia (saved) |
+| `Ctrl+T` / `Ctrl+Shift+T` | next / previous theme (saved right away) |
+| `?` | keyboard help |
+| `Q`, `Ctrl+Q`, `Ctrl+C` | quit |
 
-**Daftar** (Reciter, Surah, Koleksi, Pustaka):
+**Lists** (Reciter, Surah, Collections, Library):
 
-| Tombol | Aksi |
+| Key | Action |
 | --- | --- |
-| `↑` `↓` / `j` `k`, `PgUp` `PgDn`, `Home` `End` | pilih |
-| `Enter` | buka detail / putar baris |
-| `p` / `P` | putar baris / putar semua |
-| `x` | putar acak |
-| `a` / `A` | tambah baris / semua ke antrean |
-| `f` | favorit / hapus favorit |
-| `m` | ganti riwayat (moshaf) di halaman reciter |
-| `/` | filter daftar ini (`Esc` menghapus filter) |
-| chip `Semua` `Grup` `Negara` `Riwayat` (`g` `o` `w`) | filter reciter |
-| `t` | baca surah (teks Arab + terjemahan) di layar **Baca**, tanpa memutar |
-| `Esc` / `Backspace` | kembali |
+| `↑` `↓` / `j` `k`, `PgUp` `PgDn`, `Home` `End` | select |
+| `Enter` | open the detail / play the row |
+| `p` / `P` | play the row / play all |
+| `x` | shuffle play |
+| `a` / `A` | add the row / all rows to the queue |
+| `f` | favorite / unfavorite |
+| `m` | change the riwayah (moshaf) on a reciter page |
+| `/` | filter this list (`Esc` clears the filter) |
+| chips `All` `Group` `Country` `Riwayah` (`g` `o` `w`) | reciter filters |
+| `t` | read the surah (Arabic text + translation) on the **Read** screen, without playing |
+| `Esc` / `Backspace` | back |
 
-### Membaca vs mendengarkan surah
+### Reading vs listening to a surah
 
-Dua hal dipisahkan: **membaca** teks surah dan **mendengarkan** tilawah.
+Two things are kept apart: **reading** the surah text and **listening** to a recitation.
 
-- **Beranda** menampilkan dua kartu di atas: **Baca** (`t`) membuka teks surah yang dipilih (awalnya Al-Fatihah) di layar **Baca**, dan **Dengarkan** (`d`) membuka detail surah itu di bagian Surah untuk memilih qari. Kedua kartu bisa diklik. Di bawahnya ada kartu *Reciter teratas*, *Grup*, dan pintasan ke daftar Reciter/Surah.
+- **Home** shows two cards at the top: **Read** (`t`) opens the text of the selected surah (Al-Fatihah at first) on the **Read** screen, and **Listen** (`d`) opens that surah's detail in the Surah section to pick a reciter. Both cards can be clicked. Below them are the *Top reciters* and *Groups* cards and shortcuts to the Reciter/Surah lists.
 
-![Beranda dengan kartu Baca dan Dengarkan](docs/screenshots/home.png)
+- **Surah detail** has a **Listen** chip (active) and **Read t**. Pick a reciter name in the **Choose reciter** list; the **Selected reciter** panel beside it shows the reciter that will play with **▶ Play** and **+ Queue** buttons, plus a preview of ayah 1 with its translation. On narrow screens this panel sits above the list.
+  - **▶ Play** (`Enter` / `p`) — listen to the surah with the selected reciter.
+  - **+ Queue** (`a`) — add it to the queue.
+  - `P` — play the surah with every reciter.
+  - **Read** (`t` or click the chip) — open the surah text on the **Read** screen. Reading does not start, change, or stop playback; `Esc` goes back to the Surah detail.
 
-- **Detail Surah** punya chip **Dengarkan** (aktif) dan **Baca t**. Pilih nama qari di daftar **Pilih qari**; panel **Qari pilihan** di samping menampilkan qari yang akan diputar beserta tombol **▶ Putar** dan **+ Antrean**, serta cuplikan ayat 1 dengan terjemahannya. Di layar sempit panel ini berada di atas daftar.
-  - **▶ Putar** (`Enter` / `p`) — dengarkan surah dengan qari terpilih.
-  - **+ Antrean** (`a`) — tambahkan ke antrean.
-  - `P` — putar surah dengan semua qari.
-  - **Baca** (`t` atau klik chip) — buka teks surah di layar **Baca**. Membaca tidak memulai, mengganti, atau menghentikan pemutaran; `Esc` kembali ke detail Surah.
+![Reciter choice in the Surah detail](docs/screenshots/surah-listen.png)
+![Surah detail on a narrow screen](docs/screenshots/narrow-surah-listen.png)
 
-![Pilihan qari dalam detail Surah](docs/screenshots/surah-listen.png)
-![Detail Surah di layar sempit](docs/screenshots/narrow-surah-listen.png)
+- **The Read screen** uses the same text view as Now playing (chips `عربي` `ID` `EN`, `j`/`k` scroll, `[` `]` ayahs, `{` `}` other surahs), but without the `≈ Follow` chip and without highlighting the playing ayah — selecting an ayah only moves the reading position. `n` still opens **Now playing**, which follows the active track.
 
-- **Layar Baca** memakai tampilan teks yang sama dengan Sedang diputar (chip `عربي` `ID` `EN`, `j`/`k` gulir, `[` `]` ayat, `{` `}` surah lain), tetapi tanpa chip `≈ Ikuti` dan tanpa sorotan ayat yang diputar — memilih ayat hanya mengubah posisi bacaan. `n` tetap membuka **Sedang diputar**, yang mengikuti trek aktif.
+[Interactive Al-Fatihah prototype](docs/prototypes/surah.html) (an early design mockup)
 
-[Prototipe interaktif Al-Fatihah](docs/prototypes/surah.html)
+The old letter shortcuts `H R S C G T F` and the `F7`/`F8` tabs were removed — use the numbers/`F1`–`F6`, the filter chips, or the `Ctrl+P` palette.
 
-Pintasan huruf lama `H R S C G T F` dan tab `F7`/`F8` dihapus — gunakan angka/`F1`–`F6`, chip filter, atau palet `Ctrl+P`.
+**Collections** — sub-tabs `[` `]`: Collections · Groups · Audio Stories · MP3Quran · Catalog. Paid stories show **"requires quranify login/premium"** — there is no attempt to get around the login/paywall.
+**MP3Quran**: `/` search, `l` complete sets only, `Space` mark, `Enter` pick a reciter → surah list, `e` range (e.g. `1,36,67-114`), `m` moshaf, `p` play, `d` download (marked / selected), `t` read. **Catalog**: `{` `}` change the kind.
+**Library** — sub-tabs `[` `]`: Favorites & History · **Queue** (`Enter` play, `x`/`Delete` remove, `K`/`J` move up/down, `C` clear upcoming) · Downloads (progress, `x` stop).
+**Settings**: `Enter` changes a value (saved automatically) — language, **theme** (picker with preview), follow terminal light/dark, mouse, Arabic text mode (RTL), script, harakat, ayah marker, download folder and parallel downloads.
 
-**Koleksi** — sub-tab `[` `]`: Koleksi · Grup · Cerita Audio · MP3Quran · Katalog. Cerita berbayar menampilkan **"requires quranify login/premium"** — tidak ada upaya melewati login/paywall.
-**MP3Quran**: `/` cari, `l` hanya yang lengkap, `Spasi` tandai, `Enter` pilih qari → daftar surah, `e` rentang (mis. `1,36,67-114`), `m` moshaf, `p` putar, `d` unduh (yang ditandai / terpilih), `t` baca. **Katalog**: `{` `}` ganti jenis.
-**Pustaka** — sub-tab `[` `]`: Favorit & Riwayat · **Antrean** (`Enter` putar, `x`/`Delete` hapus, `K`/`J` geser naik/turun, `C` kosongkan berikutnya) · Unduhan (progres, `x` hentikan).
-**Setelan**: `Enter` ubah (tersimpan otomatis) — bahasa, **tema** (pemilih dengan pratinjau), ikuti terang/gelap terminal, tetikus, mode teks Arab (RTL), naskah, harakat, penanda ayat, folder & paralel unduhan.
+### Language
 
-### Bilah pemutar
+The interface is in **English** by default, with **Bahasa Indonesia** as the second language. Surah names, Arabic text, and catalog data are shown as they are in both.
 
-Saat antrean kosong, satu baris menampilkan **Belum ada yang diputar** dan tombol antrean. Saat ada trek, tampil kartu berbingkai bulat di bawah layar, dengan **judul status pendek** di garis bingkai atas, padding 2 kolom, dan semua detail **di dalam** kartu. Bingkai tidak memuat identitas atau waktu.
+- **Settings › Language** (`Enter`), the `L` key, or the `ID`/`EN` chip switch the language and save it to `settings.json` (`"ui_lang": "en"` or `"id"`).
+- **`--lang en|id`** (`quranify --lang id` or `quranify tui --lang id`) or **`QURANIFY_LANG=en|id`** — for one session; nothing is saved until you pick a language in the TUI.
 
-- **Judul bingkai** (aksen): `▶ Sedang diputar` · `❚❚ Dijeda` · `◌ Memuat` · `✕ Galat` · `Siap`; pada kartu sempit (< 52 kolom) `▶ Diputar` / `❚❚ Jeda`.
-- **6 baris** (tinggi ≥ 24): (1) identitas `1 Al-Fatihah` + nama Arab di kiri, chip `Beruntun` `1.0×` `tidur` dan volume di kanan; (2) transport `⇄` `‹‹` `❚❚`/`▶` `››` `↻` **tepat di tengah kartu**; (3) progres penuh lebar (sub-sel) dengan waktu berlebar tetap (`0:21` … `−0:34`); (4) meta (arti · tempat · jumlah ayat · `≈ ayat 4/7` · reciter · riwayat), lencana `☁ aliran Quranify · tidak diunduh` (teks informasi, bukan tombol unduh) dan posisi antrean `≡ 1/5`.
-- **Runtuh**: 100 kolom sama; 64 kolom tanpa chip, volume tanpa jalur, meta pendek, lencana `☁ aliran`; 40 kolom transport ringkas `‹‹` `❚❚` `››`, tanpa volume, lencana pendek + `≡ 1/5`. Bagian meta berprioritas rendah dijatuhkan utuh, tidak dipotong di tengah.
-- **5 baris** (tinggi 16–23): identitas + lencana pendek + antrean; transport di tengah (volume/chip di kanan bila longgar); progres. **1 baris** (< 16): judul, transport ringkas, antrean.
-- **Keadaan**: memutar, jeda (judul bingkai `❚❚ Dijeda`, `▶` menonjol), memuat aliran (bilah tak tentu + `◌ memuat aliran…`), siap (trek telah dimuat), galat (bingkai merah, penyebab, pil `coba lagi`), bisu (`⨯ bisu`).
-- Chip `1.0×` hanya tampil bila backend `mpv` (kecepatan tidak didukung pemutar cadangan).
+**Precedence:** `--lang` > `QURANIFY_LANG` > `settings.json` > `en`. An unknown value is skipped (the next level is used). Existing `settings.json` files that already contain `"ui_lang": "id"` keep Indonesian.
 
-Warna bilah lewat token tema semantik yang sama dengan seluruh UI (`bar.*`), jadi mengikuti [tema](#tema) aktif, termasuk tema kustom dan cadangan 256/16 warna / `NO_COLOR`.
+CLI output (non-TUI commands, help, and errors) is in English.
 
-![Bilah pemutar 140 kolom](docs/screenshots/player-bar-140.png)
-![Bilah pemutar 64 kolom](docs/screenshots/player-bar-64.png)
-![Bilah pemutar 100 kolom](docs/screenshots/player-bar-100.png)
-![Bilah pemutar 40 kolom](docs/screenshots/player-bar-40.png)
-![Kartu ringkas 5 baris](docs/screenshots/player-bar-compact.png)
-![Keadaan bilah pemutar](docs/screenshots/player-bar-states.png)
+### Player bar
 
-**Sedang diputar** (bacaan): ayat aktif disorot emas dan diikuti otomatis. Posisinya **perkiraan** (`≈`, dari panjang teks tiap ayat — audio tidak punya penanda waktu ayat). `j` `k` / `PgUp` `PgDn` gulir, `[` `]` ayat sebelumnya/berikutnya (meloncat ke perkiraan waktu jika surah itu sedang diputar), `{` `}` surah lain (teks), `t` tampilan Arab · ID · EN, `f` ikuti ayat, `Esc` kembali.
+When the queue is empty, a single row shows **Nothing playing** and the queue button. With a track, a rounded card is shown at the bottom of the screen, with a **short status title** on the top border, 2 columns of padding, and every detail **inside** the card. The border carries no identity or time.
 
-![Sedang diputar](docs/screenshots/now-playing.png)
+- **Border title** (accent): `▶ Now playing` · `❚❚ Paused` · `◌ Loading` · `✕ Error` · `Ready`; on narrow cards (< 52 columns) `▶ Playing` / `❚❚ Paused`.
+- **6 rows** (height ≥ 24): (1) identity `1 Al-Fatihah` + the Arabic name on the left, the `Continuous` `1.0×` `sleep` chips and the volume on the right; (2) the `⇄` `‹‹` `❚❚`/`▶` `››` `↻` transport **centered on the card**; (3) full-width progress (sub-cell) with fixed-width times (`0:21` … `−0:34`); (4) meta (meaning · place · ayah count · `≈ ayah 4/7` · reciter · riwayah), the `☁ Quranify stream · not downloaded` badge (information, not a download button), and the queue position `≡ 1/5`.
+- **Collapsing**: 100 columns is the same; 64 columns has no chips, a volume without a track, a short meta, and a `☁ stream` badge; 40 columns has a compact `‹‹` `❚❚` `››` transport, no volume, a short badge + `≡ 1/5`. Low-priority meta parts are dropped whole, not cut in the middle.
+- **5 rows** (height 16–23): identity + short badge + queue; the transport in the middle (volume/chips on the right when there is room); progress. **1 row** (< 16): title, compact transport, queue.
+- **States**: playing, paused (border title `❚❚ Paused`, `▶` stands out), loading a stream (an indeterminate bar + `◌ loading stream…`), ready (a track is loaded), error (red border, the cause, a `retry` pill), muted (`⨯ muted`).
+- The `1.0×` chip is only shown with the `mpv` backend (the fallback players do not support speed).
 
-### Tetikus
+The bar colors use the same semantic theme tokens as the rest of the UI (`bar.*`), so they follow the active [theme](#themes), including custom themes and the 256/16-color / `NO_COLOR` fallbacks.
 
-Tangkapan tetikus aktif secara bawaan. Yang bisa diklik:
+![Player bar at 140 columns](docs/screenshots/player-bar-140.png)
+![Player bar at 64 columns](docs/screenshots/player-bar-64.png)
+![Player bar at 100 columns](docs/screenshots/player-bar-100.png)
+![Player bar at 40 columns](docs/screenshots/player-bar-40.png)
+![Compact 5-row card](docs/screenshots/player-bar-compact.png)
+![Player bar states](docs/screenshots/player-bar-states.png)
 
-| Klik | Aksi |
+**Now playing** (reading): the active ayah is highlighted in gold and followed automatically. Its position is an **estimate** (`≈`, from the text length of each ayah — the audio has no ayah timestamps). `j` `k` / `PgUp` `PgDn` scroll, `[` `]` previous/next ayah (jumps to the estimated time if that surah is playing), `{` `}` other surahs (text), `t` Arabic · ID · EN view, `f` follow the ayah, `Esc` back.
+
+![Now playing](docs/screenshots/now-playing.png)
+
+### Mouse
+
+Mouse capture is on by default. What can be clicked:
+
+| Click | Action |
 | --- | --- |
-| Tab bagian (atas/bawah) atau logo `☾ quranify` | pindah bagian / Beranda |
-| Kotak `/ Cari reciter, surah, ayat…` | buka palet |
-| Chip `ID`/`EN` | ganti bahasa |
-| Baris daftar/tabel/kartu | pilih; klik lagi (atau klik ganda) membuka/memutar |
-| Chip filter, sub-tab, chip riwayat | ganti filter / sub-tab / moshaf |
-| Tombol `▶ Putar semua` `⇄ Acak` `+ Antrean` `☆ Favorit` `‹ Kembali` `Lihat semua ›` | sesuai label |
-| Pemutar `⇄` `‹‹` `▶`/`❚❚` `››` `↻`, `≡` antrean | acak, sebelumnya, putar/jeda, berikutnya, mode ulang, laci antrean |
-| Volume: `−`, jalur, angka/`bisu` (`⨯`) | turunkan, set tingkat, bisu/suarakan |
-| Chip `Beruntun` / `1.0×` / `tidur` | mode ulang, kecepatan, timer tidur |
-| Pil `coba lagi` (saat galat) | deteksi ulang pemutar lalu putar lagi |
-| Judul status di bingkai atau identitas trek di pemutar | buka Sedang diputar |
-| Bilah progres | klik atau seret untuk loncat (seek) |
-| Antrean `↑` `↓` `✕`, chip mode | geser / hapus trek, Beruntun · Ulang 1 · Mati |
-| Ayat di layar bacaan | pilih / loncat ke ayat |
-| Roda gulir | gulir tampilan daftar di bawah penunjuk — termasuk halaman Beranda (3 baris per takik); seleksi tidak ikut berpindah — tombol panah membawa tampilan kembali ke seleksi. Posisi gulir diingat per daftar. Di atas bilah pemutar: tidak ada efek |
-| Di luar laci/palet | menutupnya |
+| Section tabs (top/bottom) or the `☾ quranify` logo | switch section / Home |
+| The `/ Search reciter, surah, ayah…` box | open the palette |
+| The `ID`/`EN` chip | switch the language |
+| List/table/card rows | select; click again (or double-click) to open/play |
+| Filter chips, sub-tabs, riwayah chips | change the filter / sub-tab / moshaf |
+| The `▶ Play all` `⇄ Shuffle` `+ Queue` `☆ Favorite` `‹ Back` `See all ›` buttons | as labeled |
+| Player `⇄` `‹‹` `▶`/`❚❚` `››` `↻`, `≡` queue | shuffle, previous, play/pause, next, repeat mode, queue drawer |
+| Volume: `−`, the track, the number/`muted` (`⨯`) | lower, set the level, mute/unmute |
+| The `Continuous` / `1.0×` / `sleep` chips | repeat mode, speed, sleep timer |
+| The `retry` pill (on error) | detect the player again and play again |
+| The status title on the top border or the track identity in the player | open Now playing |
+| Progress bar | click or drag to seek |
+| Queue `↑` `↓` `✕`, mode chip | move / remove a track, Continuous · Repeat 1 · Off |
+| Ayahs on the reading screen | select / jump to the ayah |
+| Scroll wheel | scrolls the list under the pointer — including the Home page (3 rows per notch); the selection does not move — the arrow keys bring the view back to the selection. The scroll position is remembered per list. Over the player bar: no effect |
+| Outside the drawer/palette | closes it |
 
-Di kebanyakan terminal, **Shift+seret** tetap menyeleksi teks. Untuk menyeleksi tanpa Shift, matikan tangkapan tetikus:
+In most terminals, **Shift+drag** still selects text. To select without Shift, turn mouse capture off:
 
 ```bash
 quranify --no-mouse
 QURANIFY_MOUSE=0 quranify
 ```
 
-Atau matikan **Tetikus** di Setelan (disimpan di `settings.json`).
+Or turn **Mouse** off in Settings (saved in `settings.json`).
 
-### Tombol media & kontrol media OS
+### Media keys & OS media controls
 
-Quranify bisa dikendalikan dari luar terminal — tombol media papan ketik, Pusat Kontrol/Now Playing macOS, AirPods (ketuk/tekan), widget media desktop Linux, dan panel media Windows.
+Quranify can be controlled from outside the terminal — keyboard media keys, macOS Control Center/Now Playing, AirPods (tap/press), Linux desktop media widgets, and the Windows media flyout.
 
-**Rancangan singkat**
+**Design summary**
 
-| Lapisan | Cara kerja | Platform |
+| Layer | How it works | Platform |
 |---|---|---|
-| Kontrol media OS (utama) | crate [`souvlaki`](https://crates.io/crates/souvlaki): mendaftarkan Quranify sebagai pemutar dan menerbitkan *now playing* | macOS `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`; Linux **MPRIS** (D-Bus, zbus murni Rust — tanpa libdbus); Windows **SMTC** |
-| Tombol media terminal (cadangan) | protokol papan ketik kitty (`DISAMBIGUATE_ESCAPE_CODES`) bila terminal mendukung → `KeyCode::Media(..)` | Ghostty, kitty, WezTerm, foot, … |
+| OS media controls (main) | the [`souvlaki`](https://crates.io/crates/souvlaki) crate: registers Quranify as a player and publishes *now playing* | macOS `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`; Linux **MPRIS** (D-Bus, pure-Rust zbus — no libdbus); Windows **SMTC** |
+| Terminal media keys (fallback) | the kitty keyboard protocol (`DISAMBIGUATE_ESCAPE_CODES`) when the terminal supports it → `KeyCode::Media(..)` | Ghostty, kitty, WezTerm, foot, … |
 
-- **Perintah** yang diterima: putar, jeda, putar/jeda, berikutnya, sebelumnya, stop, maju/mundur (±10 dtk atau jumlah dari OS), atur posisi, dan volume (MPRIS; tombol volume terminal ±5, bisu).
-- **Metadata** yang diterbitkan: judul `nomor · nama Latin · nama Arab`, artis = qari, album = riwayat/mushaf (atau asal aliran), durasi, posisi, dan keadaan putar. Diperbarui saat trek/keadaan berubah, saat loncat (selisih > 2 dtk), dan tiap 10 dtk selama memutar. **Tanpa URL media atau sampul** — aturan aliran-saja tetap berlaku.
-- **macOS dari terminal**: perintah dari Pusat Kontrol dikirim lewat antrean utama, jadi Quranify membuat `NSApplication` (kebijakan *Accessory*: tanpa ikon Dock, tidak merebut fokus) dan memompa run loop utas utama di setiap putaran TUI. mpv dijalankan dengan `--input-media-keys=no` agar tidak berebut.
-- **Windows**: SMTC butuh HWND → dibuat jendela tersembunyi (tidak pernah ditampilkan) dan pesan-pesannya dipompa di loop TUI.
-- **Gagal dengan lunak**: tanpa D-Bus sesi (SSH, kontainer), HWND gagal, dsb. → status *tidak tersedia*, TUI tetap jalan. Bendera protokol kitty selalu dilepas saat keluar maupun panik.
+- **Commands** accepted: play, pause, play/pause, next, previous, stop, seek forward/back (±10 s or the amount from the OS), set position, and volume (MPRIS; terminal volume keys ±5, mute).
+- **Metadata** published: title `number · Latin name · Arabic name`, artist = reciter, album = riwayah/mushaf (or the stream origin), duration, position, and play state. Updated when the track/state changes, on seeks (a difference > 2 s), and every 10 s while playing. **No media URLs or artwork** — the stream-only rule still applies.
+- **macOS from a terminal**: Control Center commands are delivered through the main queue, so Quranify creates an `NSApplication` (the *Accessory* policy: no Dock icon, does not steal focus) and pumps the main-thread run loop on every TUI iteration. mpv runs with `--input-media-keys=no` so they do not compete.
+- **Windows**: SMTC needs an HWND → a hidden window is created (never shown) and its messages are pumped in the TUI loop.
+- **Fails gracefully**: no session D-Bus (SSH, containers), a failed HWND, etc. → the status is *unavailable* and the TUI keeps running. The kitty protocol flags are always popped on exit and on panic.
 
-**Mematikan**
+**Turning it off**
 
 ```bash
-quranify --no-media-controls          # sekali jalan
-QURANIFY_MEDIA_CONTROLS=0 quranify    # lewat lingkungan
-QURANIFY_KEYBOARD_PROTOCOL=0 quranify # jangan aktifkan protokol papan ketik kitty
+quranify --no-media-controls          # for one run
+QURANIFY_MEDIA_CONTROLS=0 quranify    # through the environment
+QURANIFY_KEYBOARD_PROTOCOL=0 quranify # do not enable the kitty keyboard protocol
 ```
 
-Atau matikan **Kontrol media OS** di Setelan (disimpan di `settings.json`). Setelan dan layar bantuan (`?`) menampilkan statusnya: `aktif · Now Playing/MPRIS/SMTC`, `mati`, atau `tidak tersedia (alasan)`, serta apakah tombol media terminal aktif.
+Or turn **OS media controls** off in Settings (saved in `settings.json`). Settings and the help screen (`?`) show the status: `active · Now Playing/MPRIS/SMTC`, `off`, or `unavailable (reason)`, and whether terminal media keys are active.
 
-> Di macOS, tombol media fisik ditangkap sistem (bukan terminal), jadi jalurnya lewat Now Playing; protokol kitty terutama berguna di Linux/terminal yang meneruskan tombol media.
+> On macOS the physical media keys are captured by the system (not the terminal), so they go through Now Playing; the kitty protocol is mostly useful on Linux/terminals that forward media keys.
 
-### Tema
+### Themes
 
-Enam tema bawaan (urutan `Ctrl+T`):
+Six built-in themes (in `Ctrl+T` order):
 
-| id | Nama | Jenis | Ciri |
+| id | Name | Kind | Character |
 | --- | --- | --- | --- |
-| `malam-madinah` | Malam Madinah *(bawaan)* | ☾ gelap | hijau tua, aksen zamrud & emas |
-| `fajar` | Fajar | ☀ terang | kertas putih hangat, tinta hijau tua |
-| `arang` | Arang | ☾ gelap | grafit netral, aksen teal redup |
-| `mushaf` | Mushaf | ☀ terang | kertas sepia, tinta cokelat, hijau & merah iluminasi |
-| `kontras` | Kontras Tinggi | ☾ gelap | hitam pekat, teks putih — semua teks ≥ 7:1 |
-| `laut-malam` | Laut Malam | ☾ gelap | biru malam tenang, biru langit & pasir |
+| `madinah-night` | Madinah Night *(default)* | ☾ dark | deep green, emerald & gold accents |
+| `dawn` | Dawn | ☀ light | warm white paper, deep green ink |
+| `charcoal` | Charcoal | ☾ dark | neutral graphite, muted teal accent |
+| `mushaf` | Mushaf | ☀ light | sepia paper, brown ink, illuminated green & red |
+| `high-contrast` | High Contrast | ☾ dark | pure black, white text — all text ≥ 7:1 |
+| `night-sea` | Night Sea | ☾ dark | calm night blue, sky-blue & sand |
 
-![Enam tema](docs/screenshots/themes-contact-sheet.png)
+**Renamed ids.** The theme ids used to be Indonesian (`malam-madinah`, `fajar`, `arang`, `kontras`, `laut-malam`). The old ids and names still work everywhere — `settings.json` (`theme`, `theme_light`, `theme_dark`), `--theme`, `QURANIFY_THEME`, and `extends` in custom themes — and are read as the new ids. A custom theme that clashed with a built-in now gets a `-custom` suffix (formerly `-kustom`).
 
-Cara memilih:
+![Six themes](docs/screenshots/themes-contact-sheet.png)
 
-- **`Ctrl+T`** — tema berikutnya, langsung disimpan ke `settings.json` (`Ctrl+Shift+T` mundur). Ditangkap sebelum `t` biasa, jadi `t` (baca surah / ganti tampilan teks) tidak berubah.
-- **Setelan › Tema** (`Enter`) — pemilih dengan **pratinjau langsung**: `↑`/`↓` mencoba, `Enter` menyimpan, `Esc` membatalkan (kembali ke tema semula). Panel kanan menampilkan kontras teks terhadap latar dan peringatan berkas kustom.
-- **Palet** `Ctrl+P` → `>tema` (pemilih, berikutnya, sebelumnya, muat ulang berkas kustom) atau `>tema fajar` untuk langsung memakai satu tema.
-- **`--theme <nama|path>`** atau **`QURANIFY_THEME=<nama|path>`** — untuk satu sesi (nama, id, atau path berkas `.toml`).
-- `quranify themes` — daftar tema (`*` = aktif) beserta peringatan; `quranify themes <nama>` — rincian token.
+How to pick one:
 
-**Prioritas:** `--theme` > `QURANIFY_THEME` > `settings.json` > `malam-madinah`. Tema yang tidak ditemukan tidak pernah menggagalkan start: dipakai Malam Madinah dengan pemberitahuan.
+- **`Ctrl+T`** — the next theme, saved right away to `settings.json` (`Ctrl+Shift+T` goes back). It is handled before a plain `t`, so `t` (read the surah / change the text view) is unchanged.
+- **Settings › Theme** (`Enter`) — a picker with **live preview**: `↑`/`↓` try, `Enter` saves, `Esc` cancels (back to the original theme). The right panel shows the text contrast against the background and warnings from custom files.
+- **Palette** `Ctrl+P` → `>theme` (picker, next, previous, reload custom files) or `>theme dawn` to use one theme directly.
+- **`--theme <name|path>`** or **`QURANIFY_THEME=<name|path>`** — for one session (name, id, or a `.toml` file path).
+- `quranify themes` — the theme list (`*` = active) with warnings; `quranify themes <name>` — token details.
 
-**Ikuti terang/gelap terminal** (Setelan, **bawaan mati**): saat start — hanya bila tidak ada `--theme`/`QURANIFY_THEME` — Quranify menanyakan warna latar terminal (OSC 11, ±200 ms; cadangan `COLORFGBG`) lalu memakai `theme_light` (bawaan `fajar`) atau `theme_dark` (bawaan `malam-madinah`) dari `settings.json`. Memilih tema secara manual mematikan opsi ini.
+**Precedence:** `--theme` > `QURANIFY_THEME` > `settings.json` > `madinah-night`. A theme that cannot be found never stops the start: Madinah Night is used with a notice.
 
-#### Tema kustom (TOML)
+**Follow terminal light/dark** (Settings, **off by default**): on start — only when there is no `--theme`/`QURANIFY_THEME` — Quranify asks the terminal for its background color (OSC 11, ±200 ms; `COLORFGBG` fallback) and uses `theme_light` (default `dawn`) or `theme_dark` (default `madinah-night`) from `settings.json`. Picking a theme manually turns this option off.
 
-Taruh berkas `.toml` di folder `themes/` di samping `settings.json` (Linux `~/.config/quranify-dl/themes/`, macOS `~/Library/Application Support/quranify-dl/themes/`, Windows `%APPDATA%\quranify-dl\themes\`). Id = nama berkas. Tema kustom muncul setelah tema bawaan di `Ctrl+T`, pemilih, dan palet; `>tema muat ulang` membaca ulang tanpa restart.
+#### Custom themes (TOML)
+
+Put `.toml` files in a `themes/` folder next to `settings.json` (Linux `~/.config/quranify-dl/themes/`, macOS `~/Library/Application Support/quranify-dl/themes/`, Windows `%APPDATA%\quranify-dl\themes\`). The id is the file name. Custom themes come after the built-in ones in `Ctrl+T`, the picker, and the palette; `>theme reload` reads them again without a restart.
 
 ```toml
-# ~/.config/quranify-dl/themes/subuh-ungu.toml
+# ~/.config/quranify-dl/themes/violet-dawn.toml
 [meta]
-name = "Subuh Ungu"            # nama tampilan (bawaan: nama berkas)
-extends = "laut-malam"         # tema dasar (bawaan: malam-madinah); boleh tema kustom lain
-kind = "dark"                  # dark | light (bawaan: dari tema dasar)
+name = "Violet Dawn"           # display name (default: the file name)
+extends = "night-sea"          # base theme (default: madinah-night); may be another custom theme
+kind = "dark"                  # dark | light (default: from the base theme)
 
-[colors]                       # hanya token yang ditimpa; sisanya dari tema dasar
+[colors]                       # only the tokens you override; the rest come from the base theme
 "bg.app"   = "#120f1c"
 "bg.card"  = "#1b1630"
 accent     = "#b48cf0"
 "accent.on" = "#140c22"
 gold       = "#f0c987"
-"sel.bg"   = { rgb = "#2e2450", ansi256 = 54 }   # bentuk lengkap: indeks 256 dipaksa
+"sel.bg"   = { rgb = "#2e2450", ansi256 = 54 }   # full form: forces the 256-color index
 "text.dim" = { rgb = "#8a80a6", ansi16 = "dark-gray" }
 
-[colors.bar]                   # tabel bersarang = awalan "bar."
+[colors.bar]                   # nested table = "bar." prefix
 border = "#7d6fa8"
 "progress.track" = "#3a3158"
 
-[hue]                          # opsional: warna monogram
-list = ["accent", "gold", "info", "#e88fb0", "warn"]   # token atau hex
+[hue]                          # optional: monogram colors
+list = ["accent", "gold", "info", "#e88fb0", "warn"]   # tokens or hex
 ```
 
-- **Token**: `bg.app` `bg.panel` `bg.card` `bg.chip` `sel.bg` `sel.fg` `border` `border.focus` `text` `text.secondary` `text.dim` `accent` `accent.soft` `accent.on` `gold` `gold.soft` `info` `warn` `danger` `danger.on` `prem` `quran.arabic` `quran.active.bg` dan bilah pemutar `bar.bg` `bar.border` `bar.shadow` `bar.pill.bg` `bar.pill.fg` `bar.pill.hover` `bar.pill.pressed` `bar.progress.fill` `bar.progress.track` `bar.badge.stream.fg` `bar.badge.stream.bg` `bar.badge.queue.fg` `bar.badge.queue.bg`. Semua UI — termasuk bilah pemutar — membaca token yang sama.
-- **Nilai**: `"#rrggbb"`, `"#rgb"`, nama token lain (alias), atau `{ rgb, ansi256, ansi16 }`. Tanpa `ansi256` → indeks xterm terdekat; tanpa `ansi16` → dari tema dasar.
-- **Turunan** dihitung setelah penimpaan: mengganti `accent` ikut mengganti `border.focus`, `bar.progress.fill`, dan warna monogram pertama, kecuali ditulis sendiri.
-- **`extends`** rekursif (maks. 4 tingkat). Id yang sama dengan tema bawaan menjadi `<id>-kustom`, kecuali `[meta] override = true`.
-- **Validasi** — tidak pernah gagal start: warna tidak valid → nilai tema dasar + peringatan; token/kunci tak dikenal → diabaikan + peringatan; `extends` tak dikenal/berputar → Malam Madinah; TOML rusak → tema ditandai `⚠`, memakai Malam Madinah; berkas tidak ada → Malam Madinah. Kontras teks < 4.5:1 diberi peringatan. Peringatan tampil di pemilih, di toast saat start, dan di `quranify themes`.
+- **Tokens**: `bg.app` `bg.panel` `bg.card` `bg.chip` `sel.bg` `sel.fg` `border` `border.focus` `text` `text.secondary` `text.dim` `accent` `accent.soft` `accent.on` `gold` `gold.soft` `info` `warn` `danger` `danger.on` `prem` `quran.arabic` `quran.active.bg` and the player bar `bar.bg` `bar.border` `bar.shadow` `bar.pill.bg` `bar.pill.fg` `bar.pill.hover` `bar.pill.pressed` `bar.progress.fill` `bar.progress.track` `bar.badge.stream.fg` `bar.badge.stream.bg` `bar.badge.queue.fg` `bar.badge.queue.bg`. The whole UI — the player bar included — reads the same tokens.
+- **Values**: `"#rrggbb"`, `"#rgb"`, another token name (alias), or `{ rgb, ansi256, ansi16 }`. Without `ansi256` → the nearest xterm index; without `ansi16` → from the base theme.
+- **Derived colors** are computed after the overrides: changing `accent` also changes `border.focus`, `bar.progress.fill`, and the first monogram color, unless they are set explicitly.
+- **`extends`** is recursive (at most 4 levels). An id equal to a built-in theme becomes `<id>-custom`, unless `[meta] override = true`.
+- **Validation** — never fails the start: an invalid color → the base theme value + a warning; an unknown token/key → ignored + a warning; an unknown/cyclic `extends` → Madinah Night; broken TOML → the theme is marked `⚠` and uses Madinah Night; a missing file → Madinah Night. Text contrast below 4.5:1 gets a warning. Warnings are shown in the picker, in a toast on start, and in `quranify themes`.
 
-### Warna & ikon
+### Colors & icons
 
-Profil warna dideteksi otomatis: **true color** (Ghostty, iTerm2, WezTerm, Kitty, Windows Terminal, `COLORTERM=truecolor`), **256 warna** (`TERM=*256color`), **16 warna** (tanpa latar, pilihan memakai video terbalik), dan **monokrom** bila `NO_COLOR` diset.
+The color profile is detected automatically: **true color** (Ghostty, iTerm2, WezTerm, Kitty, Windows Terminal, `COLORTERM=truecolor`), **256 colors** (`TERM=*256color`), **16 colors** (no backgrounds, the selection uses reverse video), and **monochrome** when `NO_COLOR` is set.
 
-- `QURANIFY_COLORS=truecolor|256|16|mono` — paksa profil.
-- Setiap tema punya padanan 256 dan 16 warna. Di **16 warna** latar milik terminal dan teks memakai warna bawaan terminal (`Reset`), jadi tema terang/gelap tetap terbaca di terminal terang maupun gelap. `NO_COLOR` mengabaikan tema.
-- `QURANIFY_ICONS=ascii` — ikon ASCII (`>` `||` `<<` …) untuk font tanpa simbol Unicode.
+- `QURANIFY_COLORS=truecolor|256|16|mono` — force a profile.
+- Every theme has 256- and 16-color equivalents. With **16 colors** the background belongs to the terminal and text uses the terminal's default color (`Reset`), so light and dark themes stay readable in light and dark terminals. `NO_COLOR` ignores the theme.
+- `QURANIFY_ICONS=ascii` — ASCII icons (`>` `||` `<<` …) for fonts without Unicode symbols.
 
-![Palet perintah](docs/screenshots/palette.png)
+![Command palette](docs/screenshots/palette.png)
 
-Layar sempit (64 kolom):
+Narrow screens (64 columns):
 
-![Reciter 64 kolom](docs/screenshots/narrow-reciter.png)
-![Sedang diputar 64 kolom](docs/screenshots/narrow-now-playing.png)
+![Reciter at 64 columns](docs/screenshots/narrow-reciter.png)
+![Now playing at 64 columns](docs/screenshots/narrow-now-playing.png)
 
-## Aliran Quranify — batasan
+## Quranify streams — limits
 
-- Hanya **aliran** seperti pemutar web (server moshaf + `surah_id.mp3`, `audio_URL` koleksi, `free_audio_url` cerita). Tidak ada unduhan, rekaman, atau cache media ke disk.
-- Semua jalur unduhan **menolak** host media Quranify.
-- Tidak memanggil `quranify.pro/api/`. Metadata berasal dari snapshot katalog yang dibundel (`data/quranify_catalog.json`) dan, bila perlu, dari HTML publik secara malas (dibatasi laju, di-cache 24 jam di `~/.cache/quranify-dl/quranify-meta`).
-- Konten yang butuh login/premium hanya menampilkan pesan, tanpa bypass.
+- **Streaming only**, like the web player (the moshaf server + `surah_id.mp3`, a collection's `audio_URL`, a story's `free_audio_url`). No downloads, recordings, or media cache on disk.
+- Every download path **refuses** Quranify media hosts.
+- `quranify.pro/api/` is never called. Metadata comes from the bundled catalog snapshot (`data/quranify_catalog.json`) and, when needed, lazily from public HTML (rate-limited, cached for 24 hours in `~/.cache/quranify-dl/quranify-meta`).
+- Content that needs a login/premium only shows a message, with no bypass.
 
-## Tampilan Arab (RTL)
+## Arabic display (RTL)
 
-Kebanyakan terminal tidak melakukan bidi/shaping, jadi huruf Arab tampak terbalik dan terpisah. quranify mereshape (bentuk presentasi Arab, ligatur lam-alif) dan menyusun ulang tiap baris (Unicode bidi), lalu rata kanan. Ayat panjang dibungkus per kata pada teks logis **sebelum** bidi, menurut lebar sel setelah shaping.
+Most terminals do no bidi/shaping, so Arabic letters look reversed and disconnected. quranify reshapes them (Arabic presentation forms, lam-alef ligatures) and reorders each line (Unicode bidi), then aligns it right. Long ayahs are word-wrapped on the logical text **before** bidi, by cell width after shaping.
 
-| Mode (`--arabic-script` / `QURANIFY_ARABIC_SCRIPT`) | Isi |
+| Mode (`--arabic-script` / `QURANIFY_ARABIC_SCRIPT`) | Contents |
 | --- | --- |
-| `simple` (bawaan) | Tanzil simple dengan harakat, tanpa tanda mushaf (U+06D6–U+06ED dibuang, alif wasla → alif) |
-| `simple-clean` | tanpa harakat |
-| `uthmani` | naskah Uthmani lengkap (butuh font mushaf) |
+| `simple` (default) | Tanzil simple with harakat, without mushaf marks (U+06D6–U+06ED removed, alef wasla → alef) |
+| `simple-clean` | without harakat |
+| `uthmani` | full Uthmani script (needs a mushaf font) |
 
-- `--no-harakat` / `QURANIFY_HARAKAT=0` — sembunyikan harakat.
-- `--ayah-marker ornament` / `QURANIFY_AYAH_MARKER=ornament` — penanda ﴿١﴾ (bawaan `(١)`).
-- **Mode RTL** (Setelan › *Teks Arab (RTL)*, `rtl_mode` di `settings.json`, atau `QURANIFY_RTL`):
-  - **Bentuk** (bawaan, `QURANIFY_RTL=1`) — quranify selalu mereshape + menyusun bidi sendiri. Cocok untuk Ghostty dan iTerm2: di layar alternatif TUI keduanya tidak menyusun bidi sendiri.
-  - **Otomatis** (`QURANIFY_RTL=auto`) — deteksi terminal: Ghostty/iTerm2/umum → dibentuk; Konsole/mlterm → bidi terminal. Paksa hasil deteksi dengan `QURANIFY_TERM_BIDI=1` (terminal punya bidi asli) atau `QURANIFY_TERM_BIDI=0`. Setelan menampilkan hasil deteksinya.
-  - **Mati** (`--no-rtl-shaping` / `QURANIFY_RTL=0`) — untuk terminal dengan bidi asli (mlterm, Konsole dengan bidi, sebagian VTE).
-- Teks berukuran ganda Kitty (OSC 66) belum dipakai (eksperimental, tidak aktif).
+- `--no-harakat` / `QURANIFY_HARAKAT=0` — hide harakat.
+- `--ayah-marker ornament` / `QURANIFY_AYAH_MARKER=ornament` — the ﴿١﴾ marker (default `(١)`).
+- **RTL mode** (Settings › *Arabic text (RTL)*, `rtl_mode` in `settings.json`, or `QURANIFY_RTL`):
+  - **Shape** (default, `QURANIFY_RTL=1`) — quranify always reshapes + reorders bidi itself. Right for Ghostty and iTerm2: in the TUI's alternate screen neither of them does bidi itself.
+  - **Auto** (`QURANIFY_RTL=auto`) — detect the terminal: Ghostty/iTerm2/others → shaped; Konsole/mlterm → terminal bidi. Force the detection result with `QURANIFY_TERM_BIDI=1` (the terminal has native bidi) or `QURANIFY_TERM_BIDI=0`. Settings shows the detection result.
+  - **Off** (`--no-rtl-shaping` / `QURANIFY_RTL=0`) — for terminals with native bidi (mlterm, Konsole with bidi, some VTE terminals).
+- Kitty double-size text (OSC 66) is not used yet (experimental, off).
 
-Font yang disarankan: Noto Naskh Arabic / Noto Sans Arabic / Amiri / Scheherazade New sebagai fallback font mono (Kitty, WezTerm, iTerm2, Windows Terminal).
+Recommended fonts: Noto Naskh Arabic / Noto Sans Arabic / Amiri / Scheherazade New as a fallback for the mono font (Kitty, WezTerm, iTerm2, Windows Terminal).
 
-## Pengembangan
+## Development
 
 ```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo run --example screenshot -- /tmp/quranify-rs   # PNG dari TestBackend
+cargo run --example screenshot -- /tmp/quranify-rs   # PNGs from the TestBackend
 ```
 
-**Rilis** (`.github/workflows/release.yml`): mendorong tag `v*` membangun 5 target (Linux x86_64/aarch64, macOS arm64/x86_64, Windows x86_64) lalu menerbitkan GitHub Release; tag dengan `-rc`, `-beta`, atau `-alpha` diterbitkan sebagai prerilis. *Actions › Release › Run workflow* (`workflow_dispatch`) = uji kering: semua target dibangun dan dikemas sebagai artifact, tanpa rilis. Lihat [CHANGELOG.md](CHANGELOG.md).
+**Releases** (`.github/workflows/release.yml`): pushing a `v*` tag builds 5 targets (Linux x86_64/aarch64, macOS arm64/x86_64, Windows x86_64) and publishes a GitHub Release; tags with `-rc`, `-beta`, or `-alpha` are published as prereleases. *Actions › Release › Run workflow* (`workflow_dispatch`) = a dry run: every target is built and packaged as an artifact, with no release. See [CHANGELOG.md](CHANGELOG.md).
 
-Struktur: `src/cli.rs` (clap), `src/tui/` (ratatui), `src/player/` (mpv IPC, cadangan, playlist, sumber), `src/mp3quran.rs`, `src/download.rs`, `src/tanzil.rs`, `src/textcache.rs`, `src/rtl.rs`, `src/quranify.rs` + `src/qf_pages.rs` (katalog Quranify), `src/mapping.rs` (pemetaan Quranify → MP3Quran).
+Layout: `src/cli.rs` (clap), `src/tui/` (ratatui), `src/labels.rs` (UI strings and language selection), `src/player/` (mpv IPC, fallbacks, playlist, sources), `src/mp3quran.rs`, `src/download.rs`, `src/tanzil.rs`, `src/textcache.rs`, `src/rtl.rs`, `src/quranify.rs` + `src/qf_pages.rs` (Quranify catalog), `src/mapping.rs` (Quranify → MP3Quran mapping).
 
-## Atribusi
+## Attribution
 
-- **Kode:** lisensi [MIT](LICENSE).
-- **Teks Arab:** [Tanzil Project](https://tanzil.net) — salinan verbatim, teks tidak diubah; pemberitahuan hak cipta disimpan di `text/sources/`.
-- **Terjemahan (via Tanzil):** Kementerian Agama RI (id), Saheeh International (en).
-- **Audio unduhan:** [MP3Quran](https://mp3quran.net/) API v3 — hormati ketentuan mereka jika menyebarkan audio.
-- **Quran.com / Quran Foundation:** referensi metadata surah.
-- **Quranify:** konten © Quranify / Media Content Labs, LLC. Hanya metadata publik dan aliran untuk didengar pribadi; bukan bagian dari lisensi MIT alat ini.
+- **Code:** [MIT](LICENSE) license.
+- **Arabic text:** [Tanzil Project](https://tanzil.net) — verbatim copy, the text is not modified; the copyright notice is kept in `text/sources/`.
+- **Translations (via Tanzil):** Ministry of Religious Affairs of Indonesia / Kementerian Agama RI (id), Saheeh International (en).
+- **Downloaded audio:** [MP3Quran](https://mp3quran.net/) API v3 — respect their terms if you redistribute audio.
+- **Quran.com / Quran Foundation:** surah metadata reference.
+- **Quranify:** content © Quranify / Media Content Labs, LLC. Only public metadata and streaming for personal listening; not part of this tool's MIT license.
