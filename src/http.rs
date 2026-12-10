@@ -16,7 +16,7 @@ use crate::player::sources::{is_quranify_media_url, FORBIDDEN_DOWNLOAD_MSG};
 pub const USER_AGENT: &str = concat!(
     "quranify-rs/",
     env!("CARGO_PKG_VERSION"),
-    " (open educational downloader; +https://mp3quran.net; +https://tanzil.net)"
+    " (open educational downloader; +https://github.com/upiksaleh/quranify-rs; +https://mp3quran.net; +https://tanzil.net)"
 );
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_RETRIES: u32 = 5;

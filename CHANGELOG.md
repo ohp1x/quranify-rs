@@ -4,7 +4,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 
 ## [0.1.0] — belum dirilis
 
-Rilis final belum terbit. Kandidat rilis pertama: **[v0.1.0-rc.1](https://github.com/ohp1x/quranify-rs/releases/tag/v0.1.0-rc.1)** (2026-12-09, prerilis).
+Rilis final belum terbit. Kandidat rilis pertama: **[v0.1.0-rc.1](https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1)** (2026-12-09, prerilis).
 
 ## [0.1.0-rc.1] — 2026-12-09
 
@@ -32,5 +32,5 @@ Kandidat rilis (prerilis) dari 0.1.0.
 - **Teks Al-Qur'an Tanzil** (simple, simple-clean, uthmani) + terjemahan Indonesia (Kemenag) dan Inggris (Saheeh International); tampilan Arab RTL dengan shaping + bidi, harakat opsional, penanda ayat `(١)` / `﴿١﴾`.
 - **Tetikus**: klik tab, baris, kartu, chip, tombol pemutar, progres (seek), volume, dan antrean; roda menggulir daftar di bawah penunjuk (seleksi tetap, posisi diingat per daftar). `--no-mouse` untuk seleksi teks terminal biasa.
 
-[0.1.0]: https://github.com/ohp1x/quranify-rs/releases/latest
-[0.1.0-rc.1]: https://github.com/ohp1x/quranify-rs/releases/tag/v0.1.0-rc.1
+[0.1.0]: https://github.com/upiksaleh/quranify-rs/releases/latest
+[0.1.0-rc.1]: https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1

@@ -17,7 +17,7 @@ Versi **Rust** dari `quranify`: satu berkas biner `quranify` berisi TUI (ratatui
 
 ### Biner siap pakai (GitHub Releases)
 
-Unduh arsip untuk platform Anda dari halaman **[Releases](https://github.com/ohp1x/quranify-rs/releases)**. Saat ini tersedia **[v0.1.0-rc.1](https://github.com/ohp1x/quranify-rs/releases/tag/v0.1.0-rc.1)** (kandidat rilis / prerilis).
+Unduh arsip untuk platform Anda dari halaman **[Releases](https://github.com/upiksaleh/quranify-rs/releases)**. Saat ini tersedia **[v0.1.0-rc.1](https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1)** (kandidat rilis / prerilis).
 
 | Platform | Arsip |
 | --- | --- |
@@ -38,8 +38,8 @@ Setiap arsip berisi biner, `README.md`, `CHANGELOG.md`, dan lisensi.
 ### Dari Git
 
 ```bash
-cargo install --git https://github.com/ohp1x/quranify-rs              # main terbaru
-cargo install --git https://github.com/ohp1x/quranify-rs --tag v0.1.0-rc.1
+cargo install --git https://github.com/upiksaleh/quranify-rs              # main terbaru
+cargo install --git https://github.com/upiksaleh/quranify-rs --tag v0.1.0-rc.1
 ```
 
 ### Build dari sumber
@@ -47,7 +47,7 @@ cargo install --git https://github.com/ohp1x/quranify-rs --tag v0.1.0-rc.1
 Butuh Rust stabil terbaru (`rustup update stable`).
 
 ```bash
-git clone https://github.com/ohp1x/quranify-rs
+git clone https://github.com/upiksaleh/quranify-rs
 cd quranify-rs
 cargo build --release
 ./target/release/quranify --help
