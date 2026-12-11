@@ -13,6 +13,8 @@ Set one environment variable before starting the CLI or TUI.
 | `QURANIFY_CATALOG_FILE` | Path to a local JSON catalog |
 | `QURANIFY_CATALOG_URL` | Direct HTTPS URL for an authorized feed served as JSON |
 
+Set `QURANIFY_CATALOG_FILE` to `data/quranify_catalog.json` to use the legacy snapshot from the repository. [Legacy catalog JSON](https://github.com/upiksaleh/quranify-rs/blob/main/data/quranify_catalog.json)
+
 The local file takes precedence if both variables are set. Use a direct HTTPS URL without credentials, a query, or a fragment. The response must have a JSON media type, such as `application/json`. Catalogs can be up to 8 MiB.
 
 ```sh

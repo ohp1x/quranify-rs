@@ -13,13 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Changed
 
 - Home shows surah shortcuts from the Tanzil index and loads MP3Quran reciters when a Quranify catalog is unavailable.
+- The legacy Quranify catalog is available at `data/quranify_catalog.json` for local catalog configuration.
 - English is the default interface language. Switch to Bahasa Indonesia with **Settings → Language**, `L`, or `--lang id`.
 - Settings are saved to `settings.toml` with fallback support for existing `settings.json` files. Built-in theme IDs use English names and retain their previous aliases.
 - Release archives include the guides and attribution notices, with a separate `SHA256SUMS` manifest. The README uses a single screenshot rendered offline.
 
 ### Removed
 
-- The bundled Quranify snapshot and automated retrieval from the Quranify website. MP3Quran remains the source for downloadable audio.
+- Automated retrieval from the Quranify website. MP3Quran remains the source for downloadable audio.
 
 ## [0.1.0-rc.1] — 2026-12-09
 
