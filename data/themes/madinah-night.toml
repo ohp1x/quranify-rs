@@ -1,0 +1,30 @@
+[meta]
+name = "Madinah Night"
+kind = "dark"
+
+[colors]
+"bg.app" = { rgb = "#0e1411", ansi256 = 233, ansi16 = "none" }
+"bg.panel" = { rgb = "#131b17", ansi256 = 234, ansi16 = "none" }
+"bg.card" = { rgb = "#1a2420", ansi256 = 235, ansi16 = "none" }
+"bg.chip" = { rgb = "#223029", ansi256 = 236, ansi16 = "none" }
+"sel.bg" = { rgb = "#1d4a3a", ansi256 = 22, ansi16 = "green" }
+border = { rgb = "#2a3832", ansi256 = 238, ansi16 = "dark-gray" }
+text = { rgb = "#e8eee9", ansi256 = 255, ansi16 = "reset" }
+"text.secondary" = { rgb = "#aab7b0", ansi256 = 145, ansi16 = "gray" }
+"text.dim" = { rgb = "#7f8f87", ansi256 = 244, ansi16 = "dark-gray" }
+accent = { rgb = "#2ec48b", ansi256 = 42, ansi16 = "green" }
+"accent.soft" = { rgb = "#16372c", ansi256 = 236, ansi16 = "none" }
+gold = { rgb = "#e8c06a", ansi256 = 179, ansi16 = "yellow" }
+"gold.soft" = { rgb = "#2a2515", ansi256 = 237, ansi16 = "none" }
+info = { rgb = "#6cb6ff", ansi256 = 75, ansi16 = "cyan" }
+warn = { rgb = "#f0b34a", ansi256 = 215, ansi16 = "yellow" }
+danger = { rgb = "#f0716b", ansi256 = 203, ansi16 = "red" }
+prem = { rgb = "#c792ea", ansi256 = 176, ansi16 = "magenta" }
+"accent.on" = { rgb = "#06150f", ansi256 = 232, ansi16 = "black" }
+"danger.on" = { rgb = "#1a0806", ansi256 = 232, ansi16 = "black" }
+"bar.border" = { rgb = "#7a9086", ansi256 = 102, ansi16 = "gray" }
+"bar.shadow" = { rgb = "#080c0a", ansi256 = 232, ansi16 = "none" }
+"bar.pill.hover" = { rgb = "#3d5348", ansi256 = 239, ansi16 = "none" }
+"bar.pill.pressed" = { rgb = "#121a17", ansi256 = 234, ansi16 = "none" }
+"bar.progress.track" = { rgb = "#3a4a43", ansi256 = 238, ansi16 = "none" }
+"bar.badge.stream.bg" = { rgb = "#1a2830", ansi256 = 236, ansi16 = "none" }

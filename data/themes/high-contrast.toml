@@ -1,0 +1,30 @@
+[meta]
+name = "High Contrast"
+kind = "dark"
+
+[colors]
+"bg.app" = { rgb = "#000000", ansi256 = 16, ansi16 = "none" }
+"bg.panel" = { rgb = "#000000", ansi256 = 16, ansi16 = "none" }
+"bg.card" = { rgb = "#0b0b0b", ansi256 = 232, ansi16 = "none" }
+"bg.chip" = { rgb = "#1c1c1c", ansi256 = 234, ansi16 = "none" }
+"sel.bg" = { rgb = "#0b3d91", ansi256 = 24, ansi16 = "green" }
+border = { rgb = "#8a8a8a", ansi256 = 245, ansi16 = "gray" }
+text = { rgb = "#ffffff", ansi256 = 231, ansi16 = "reset" }
+"text.secondary" = { rgb = "#e6e6e6", ansi256 = 254, ansi16 = "reset" }
+"text.dim" = { rgb = "#c4c4c4", ansi256 = 251, ansi16 = "gray" }
+accent = { rgb = "#22e58a", ansi256 = 42, ansi16 = "light-green" }
+"accent.soft" = { rgb = "#00331f", ansi256 = 234, ansi16 = "none" }
+gold = { rgb = "#ffd54a", ansi256 = 221, ansi16 = "light-yellow" }
+"gold.soft" = { rgb = "#332a00", ansi256 = 234, ansi16 = "none" }
+info = { rgb = "#6fd0ff", ansi256 = 81, ansi16 = "light-cyan" }
+warn = { rgb = "#ffb020", ansi256 = 214, ansi16 = "light-yellow" }
+danger = { rgb = "#ff7a7a", ansi256 = 210, ansi16 = "light-red" }
+prem = { rgb = "#e6a8ff", ansi256 = 183, ansi16 = "light-magenta" }
+"accent.on" = { rgb = "#000000", ansi256 = 16, ansi16 = "black" }
+"danger.on" = { rgb = "#000000", ansi256 = 16, ansi16 = "black" }
+"bar.border" = { rgb = "#ffffff", ansi256 = 231, ansi16 = "white" }
+"bar.shadow" = { rgb = "#000000", ansi256 = 16, ansi16 = "none" }
+"bar.pill.hover" = { rgb = "#3a3a3a", ansi256 = 237, ansi16 = "none" }
+"bar.pill.pressed" = { rgb = "#000000", ansi256 = 16, ansi16 = "none" }
+"bar.progress.track" = { rgb = "#5c5c5c", ansi256 = 59, ansi16 = "none" }
+"bar.badge.stream.bg" = { rgb = "#002033", ansi256 = 234, ansi16 = "none" }

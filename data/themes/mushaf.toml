@@ -1,0 +1,30 @@
+[meta]
+name = "Mushaf"
+kind = "light"
+
+[colors]
+"bg.app" = { rgb = "#f3e9d2", ansi256 = 230, ansi16 = "none" }
+"bg.panel" = { rgb = "#ede2c7", ansi256 = 224, ansi16 = "none" }
+"bg.card" = { rgb = "#e6d9b9", ansi256 = 223, ansi16 = "none" }
+"bg.chip" = { rgb = "#dccca7", ansi256 = 187, ansi16 = "none" }
+"sel.bg" = { rgb = "#cfdcbf", ansi256 = 194, ansi16 = "green" }
+border = { rgb = "#cdbb92", ansi256 = 180, ansi16 = "dark-gray" }
+text = { rgb = "#2b2116", ansi256 = 234, ansi16 = "reset" }
+"text.secondary" = { rgb = "#54442f", ansi256 = 238, ansi16 = "dark-gray" }
+"text.dim" = { rgb = "#6e5c45", ansi256 = 240, ansi16 = "dark-gray" }
+accent = { rgb = "#2a6449", ansi256 = 29, ansi16 = "green" }
+"accent.soft" = { rgb = "#d5dfc3", ansi256 = 151, ansi16 = "none" }
+gold = { rgb = "#7e500f", ansi256 = 94, ansi16 = "yellow" }
+"gold.soft" = { rgb = "#ecd9a8", ansi256 = 223, ansi16 = "none" }
+info = { rgb = "#2a5a86", ansi256 = 24, ansi16 = "blue" }
+warn = { rgb = "#8c4d00", ansi256 = 94, ansi16 = "yellow" }
+danger = { rgb = "#9a2a1f", ansi256 = 88, ansi16 = "red" }
+prem = { rgb = "#6b3a78", ansi256 = 60, ansi16 = "magenta" }
+"accent.on" = { rgb = "#fdf8ec", ansi256 = 255, ansi16 = "white" }
+"danger.on" = { rgb = "#fdf8ec", ansi256 = 255, ansi16 = "white" }
+"bar.border" = { rgb = "#857350", ansi256 = 95, ansi16 = "dark-gray" }
+"bar.shadow" = { rgb = "#d5c59f", ansi256 = 187, ansi16 = "none" }
+"bar.pill.hover" = { rgb = "#d1bf94", ansi256 = 180, ansi16 = "none" }
+"bar.pill.pressed" = { rgb = "#ece1c8", ansi256 = 224, ansi16 = "none" }
+"bar.progress.track" = { rgb = "#cdbb92", ansi256 = 180, ansi16 = "none" }
+"bar.badge.stream.bg" = { rgb = "#dbe1da", ansi256 = 253, ansi16 = "none" }

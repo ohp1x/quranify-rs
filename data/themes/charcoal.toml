@@ -1,0 +1,30 @@
+[meta]
+name = "Charcoal"
+kind = "dark"
+
+[colors]
+"bg.app" = { rgb = "#141516", ansi256 = 233, ansi16 = "none" }
+"bg.panel" = { rgb = "#1a1b1d", ansi256 = 234, ansi16 = "none" }
+"bg.card" = { rgb = "#212326", ansi256 = 235, ansi16 = "none" }
+"bg.chip" = { rgb = "#2a2d31", ansi256 = 236, ansi16 = "none" }
+"sel.bg" = { rgb = "#2f3d48", ansi256 = 238, ansi16 = "green" }
+border = { rgb = "#34373c", ansi256 = 237, ansi16 = "dark-gray" }
+text = { rgb = "#e6e6e6", ansi256 = 254, ansi16 = "reset" }
+"text.secondary" = { rgb = "#b0b3b8", ansi256 = 249, ansi16 = "gray" }
+"text.dim" = { rgb = "#868b92", ansi256 = 245, ansi16 = "dark-gray" }
+accent = { rgb = "#5fb3a1", ansi256 = 73, ansi16 = "cyan" }
+"accent.soft" = { rgb = "#1e3430", ansi256 = 236, ansi16 = "none" }
+gold = { rgb = "#d9b66f", ansi256 = 179, ansi16 = "yellow" }
+"gold.soft" = { rgb = "#2c281d", ansi256 = 235, ansi16 = "none" }
+info = { rgb = "#7fa9e0", ansi256 = 110, ansi16 = "cyan" }
+warn = { rgb = "#e5a95a", ansi256 = 179, ansi16 = "yellow" }
+danger = { rgb = "#e57373", ansi256 = 167, ansi16 = "red" }
+prem = { rgb = "#b99be0", ansi256 = 140, ansi16 = "magenta" }
+"accent.on" = { rgb = "#0b1413", ansi256 = 233, ansi16 = "black" }
+"danger.on" = { rgb = "#1a0a0a", ansi256 = 233, ansi16 = "black" }
+"bar.border" = { rgb = "#737880", ansi256 = 243, ansi16 = "gray" }
+"bar.shadow" = { rgb = "#0a0b0c", ansi256 = 232, ansi16 = "none" }
+"bar.pill.hover" = { rgb = "#3b3f45", ansi256 = 238, ansi16 = "none" }
+"bar.pill.pressed" = { rgb = "#18191b", ansi256 = 234, ansi16 = "none" }
+"bar.progress.track" = { rgb = "#3b3e43", ansi256 = 237, ansi16 = "none" }
+"bar.badge.stream.bg" = { rgb = "#1f2833", ansi256 = 235, ansi16 = "none" }

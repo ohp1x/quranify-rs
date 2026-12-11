@@ -1,0 +1,30 @@
+[meta]
+name = "Night Sea"
+kind = "dark"
+
+[colors]
+"bg.app" = { rgb = "#0d1320", ansi256 = 233, ansi16 = "none" }
+"bg.panel" = { rgb = "#121a2a", ansi256 = 234, ansi16 = "none" }
+"bg.card" = { rgb = "#182235", ansi256 = 235, ansi16 = "none" }
+"bg.chip" = { rgb = "#1f2b42", ansi256 = 236, ansi16 = "none" }
+"sel.bg" = { rgb = "#23406b", ansi256 = 24, ansi16 = "green" }
+border = { rgb = "#2a3650", ansi256 = 237, ansi16 = "dark-gray" }
+text = { rgb = "#e6ecf5", ansi256 = 255, ansi16 = "reset" }
+"text.secondary" = { rgb = "#a9b6cc", ansi256 = 146, ansi16 = "gray" }
+"text.dim" = { rgb = "#7f8ca3", ansi256 = 103, ansi16 = "dark-gray" }
+accent = { rgb = "#5aa9e6", ansi256 = 74, ansi16 = "cyan" }
+"accent.soft" = { rgb = "#16304a", ansi256 = 236, ansi16 = "none" }
+gold = { rgb = "#e3c27a", ansi256 = 180, ansi16 = "yellow" }
+"gold.soft" = { rgb = "#2b2618", ansi256 = 235, ansi16 = "none" }
+info = { rgb = "#7fd1c7", ansi256 = 116, ansi16 = "light-blue" }
+warn = { rgb = "#f0b35a", ansi256 = 215, ansi16 = "yellow" }
+danger = { rgb = "#f07878", ansi256 = 210, ansi16 = "red" }
+prem = { rgb = "#c3a0f0", ansi256 = 147, ansi16 = "magenta" }
+"accent.on" = { rgb = "#06101c", ansi256 = 233, ansi16 = "black" }
+"danger.on" = { rgb = "#1a0808", ansi256 = 233, ansi16 = "black" }
+"bar.border" = { rgb = "#7387a6", ansi256 = 67, ansi16 = "gray" }
+"bar.shadow" = { rgb = "#070b13", ansi256 = 232, ansi16 = "none" }
+"bar.pill.hover" = { rgb = "#34456a", ansi256 = 239, ansi16 = "none" }
+"bar.pill.pressed" = { rgb = "#101827", ansi256 = 234, ansi16 = "none" }
+"bar.progress.track" = { rgb = "#33425e", ansi256 = 238, ansi16 = "none" }
+"bar.badge.stream.bg" = { rgb = "#1a2e3a", ansi256 = 236, ansi16 = "none" }
