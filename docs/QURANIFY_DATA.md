@@ -1,6 +1,8 @@
 # Authorized Quranify catalogs
 
-The optional Quranify integration starts disabled. Use a feed and recordings you have permission to access. Quranify's terms restrict automated access and collection of its content. This independent project has no official affiliation with Quranify. [Quranify Terms of Use](https://quranify.pro/en/terms)
+The app loads a configured Quranify feed at startup and keeps a local cache of validated metadata. Home offers surah shortcuts and loads MP3Quran reciters whenever the Quranify catalog has no reciters.
+
+The Quranify web player offers free recitations and may prompt for sign-in during listening. Quranify's terms restrict automated access and collection of its content. Use a feed and recordings you have permission to access. [First listen](https://quranify.pro/en/help/first-listen) · [Quranify Terms of Use](https://quranify.pro/en/terms)
 
 ## Configure a source
 

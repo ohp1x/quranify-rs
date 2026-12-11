@@ -65,21 +65,14 @@ pub(in crate::tui) fn draw_home(buf: &mut Buffer, app: &App, area: Rect, hits: &
         y += 2;
     }
     let groups = home_groups(&b.rows);
-    let titles: Vec<String> = b
-        .rows
-        .iter()
-        .filter(|r| r.section)
-        .map(|r| r.cells[0].trim_matches(|c| c == '─' || c == ' ').to_string())
-        .collect();
-    let fav_title = translate("library.favorites", app.lang);
-    let recent_title = translate("library.recent", app.lang);
-    for (gi, (s, e)) in groups.iter().enumerate() {
-        let title = titles.get(gi).cloned().unwrap_or_default();
-        let see_all = title != fav_title && title != recent_title;
+    let headings = b.rows.iter().filter(|r| r.section);
+    for (gi, ((s, e), heading)) in groups.iter().zip(headings).enumerate() {
+        let title = heading.cells[0].trim_matches(|c| c == '─' || c == ' ');
+        let see_all = matches!(heading.action, RowAction::Goto(_));
         els.push(HomeEl {
             y,
             h: 1,
-            kind: HomeKind::Title(gi, title, see_all),
+            kind: HomeKind::Title(gi, title.into(), see_all),
         });
         y += 1 + u16::from(!compact);
         for (k, idx) in (*s..*e).enumerate() {
@@ -200,6 +193,13 @@ fn card_icon(app: &App, a: &RowAction, idx: usize) -> (String, Tok) {
             Some(r) => (initials(&r.name), theme::hue(*id as u64)),
             None => (icon(Icon::Dot).into(), Tok::Acc),
         },
+        RowAction::OpenMp3Reciter(id) => app
+            .mp3
+            .as_ref()
+            .and_then(|catalog| catalog.reciters.iter().find(|reciter| reciter.id == *id))
+            .map(|reciter| (initials(&reciter.name), theme::hue(*id as u64)))
+            .unwrap_or_else(|| (icon(Icon::Dot).into(), Tok::Acc)),
+        RowAction::OpenSurah(number) => (number.to_string(), Tok::Gold),
         RowAction::OpenCollection(_) | RowAction::PlayCollection(..) => {
             (icon(Icon::Note).into(), theme::hue(idx as u64 + 1))
         }
@@ -228,7 +228,7 @@ fn draw_card(buf: &mut Buffer, app: &App, row: &Row, idx: usize, sel: bool, r: R
     let sub = row.cells.get(1).cloned().unwrap_or_default();
     let meta = row.cells.get(2).cloned().unwrap_or_default();
     let playing = match (&row.action, app.current_track()) {
-        (RowAction::OpenReciter(id), Some(tr_)) => tr_.reciter_id == *id,
+        (RowAction::OpenReciter(id) | RowAction::OpenMp3Reciter(id), Some(track)) => track.reciter_id == *id,
         _ => false,
     };
     let name_st = theme::on(Tok::Text, bg).add_modifier(Modifier::BOLD);

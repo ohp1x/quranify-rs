@@ -51,6 +51,7 @@ pub enum RowAction {
     None,
     Goto(View),
     OpenReciter(i64),
+    OpenMp3Reciter(i64),
     OpenSurah(u32),
     OpenCollection(String),
     OpenGroup(String),
@@ -84,6 +85,13 @@ impl Row {
             cells: vec![format!("── {title} ──")],
             action: RowAction::None,
             section: true,
+        }
+    }
+
+    fn browse_section(title: &str, view: View) -> Self {
+        Self {
+            action: RowAction::Goto(view),
+            ..Self::section(title.into())
         }
     }
 }
@@ -182,6 +190,88 @@ pub fn usable_moshafs(r: &QfReciter) -> Vec<&QfMoshaf> {
     r.moshafs.iter().filter(|m| !m.surah_list.is_empty()).collect()
 }
 
+fn home_reciters(rows: &mut Vec<Row>, ctx: &Ctx) {
+    let cat = ctx.cat;
+    let lang = ctx.lang;
+    rows.push(Row::browse_section(t("catalog.top", lang), View::Reciters));
+    let featured: Vec<_> = cat
+        .group("top-reciters")
+        .into_iter()
+        .flat_map(|group| &group.reciter_ids)
+        .filter_map(|id| cat.reciter(*id))
+        .collect();
+    let featured = if featured.is_empty() {
+        cat.reciters.iter().take(6).collect()
+    } else {
+        featured
+    };
+    for reciter in featured {
+        rows.push(Row::new(
+            vec![
+                reciter.name.clone(),
+                country(reciter),
+                if reciter.playable() {
+                    reciter.riwayah()
+                } else {
+                    access_label(reciter, lang)
+                },
+            ],
+            RowAction::OpenReciter(reciter.id),
+        ));
+    }
+    rows.push(Row::new(
+        vec![format!(
+            "» {} ({})",
+            t("catalog.reciters", lang),
+            cat.reciters.len()
+        )],
+        RowAction::Goto(View::Reciters),
+    ));
+    rows.push(Row::new(
+        vec![format!("» {} ({})", t("catalog.surahs", lang), cat.surahs.len())],
+        RowAction::Goto(View::Surahs),
+    ));
+}
+
+fn home_fallback(rows: &mut Vec<Row>, ctx: &Ctx) {
+    let lang = ctx.lang;
+    if !ctx.cat.surahs.is_empty() {
+        rows.push(Row::browse_section(t("catalog.surahs", lang), View::Surahs));
+        for surah in ctx.cat.surahs.iter().take(6) {
+            rows.push(Row::new(
+                vec![
+                    surah.transliteration.clone(),
+                    surah_meaning(ctx.cat, surah.id, lang),
+                    rtl::shape_arabic(&surah.name_arabic, ctx.rtl),
+                ],
+                RowAction::OpenSurah(surah.id),
+            ));
+        }
+    }
+
+    rows.push(Row::browse_section(
+        t("catalog.mp3_reciters", lang),
+        View::Reciters,
+    ));
+    rows.push(Row::new(
+        vec![t("catalog.reciters", lang).into(), "MP3Quran".into()],
+        RowAction::Goto(View::Reciters),
+    ));
+    if let Some(catalog) = ctx.mp3 {
+        for (reciter, moshaf) in catalog
+            .reciters
+            .iter()
+            .filter_map(|reciter| preferred_moshaf(reciter).map(|moshaf| (reciter, moshaf)))
+            .take(6)
+        {
+            rows.push(Row::new(
+                vec![reciter.name.clone(), moshaf.riwayah.clone(), moshaf.style.clone()],
+                RowAction::OpenMp3Reciter(reciter.id),
+            ));
+        }
+    }
+}
+
 impl Browse {
     pub fn new() -> Self {
         Browse {
@@ -263,6 +353,7 @@ impl Browse {
     pub fn current_action(&self) -> RowAction {
         self.rows
             .get(self.selected)
+            .filter(|row| !row.section)
             .map(|r| r.action.clone())
             .unwrap_or(RowAction::None)
     }
@@ -381,42 +472,14 @@ impl Browse {
                         ));
                     }
                 }
-                rows.push(Row::section(t("catalog.top", lang).into()));
-                if let Some(g) = cat.group("top-reciters") {
-                    for id in &g.reciter_ids {
-                        if let Some(r) = cat.reciter(*id) {
-                            rows.push(Row::new(
-                                vec![
-                                    r.name.clone(),
-                                    country(r),
-                                    if r.playable() {
-                                        r.riwayah()
-                                    } else {
-                                        access_label(r, lang)
-                                    },
-                                ],
-                                RowAction::OpenReciter(r.id),
-                            ));
-                        }
-                    }
+                if cat.reciters.is_empty() {
+                    home_fallback(&mut rows, ctx);
+                } else {
+                    home_reciters(&mut rows, ctx);
                 }
-                rows.push(Row::new(
-                    vec![
-                        format!("» {} ({})", t("catalog.reciters", lang), cat.reciters.len()),
-                        String::new(),
-                        String::new(),
-                    ],
-                    RowAction::Goto(View::Reciters),
-                ));
-                rows.push(Row::new(
-                    vec![
-                        format!("» {} (114)", t("catalog.surahs", lang)),
-                        String::new(),
-                        String::new(),
-                    ],
-                    RowAction::Goto(View::Surahs),
-                ));
-                rows.push(Row::section(t("catalog.groups", lang).into()));
+                if !cat.reciter_collections.is_empty() {
+                    rows.push(Row::browse_section(t("catalog.groups", lang), View::Groups));
+                }
                 for g in &cat.reciter_collections {
                     rows.push(Row::new(
                         vec![
@@ -427,7 +490,12 @@ impl Browse {
                         RowAction::OpenGroup(g.slug.clone()),
                     ));
                 }
-                rows.push(Row::section(t("catalog.collections", lang).into()));
+                if !cat.surah_collections.is_empty() {
+                    rows.push(Row::browse_section(
+                        t("catalog.collections", lang),
+                        View::Collections,
+                    ));
+                }
                 for c in &cat.surah_collections {
                     rows.push(Row::new(
                         vec![
@@ -438,7 +506,9 @@ impl Browse {
                         RowAction::OpenCollection(c.slug.clone()),
                     ));
                 }
-                rows.push(Row::section(t("catalog.stories", lang).into()));
+                if !cat.audio_stories.is_empty() {
+                    rows.push(Row::browse_section(t("catalog.stories", lang), View::Stories));
+                }
                 for s in &cat.audio_stories {
                     let st = if s.is_free_preview() {
                         t("catalog.free_preview", lang)

@@ -1233,26 +1233,15 @@ impl App {
 
     /// "See all ›" for the `gi`-th Home section (section heading order).
     fn home_see_all(&mut self, gi: usize) {
-        let titles: Vec<String> = self
+        let action = self
             .b(BrowseId::Home)
             .rows
             .iter()
             .filter(|r| r.section)
-            .map(|r| r.cells.first().cloned().unwrap_or_default())
-            .collect();
-        let title = titles.get(gi).cloned().unwrap_or_default();
-        let has = |k: &str| title.contains(t(k, self.lang));
-        if has("catalog.top") {
-            self.open_view(View::Reciters)
-        } else if has("catalog.groups") {
-            self.show_coll(COLL_GROUPS)
-        } else if has("catalog.collections") {
-            self.show_coll(COLL_COLLECTIONS)
-        } else if has("catalog.stories") {
-            self.show_coll(COLL_STORIES)
-        } else {
-            self.set_tab(Tab::Library);
-            self.lib_sub = LIB_LIBRARY;
+            .nth(gi)
+            .map(|heading| heading.action.clone());
+        if let Some(RowAction::Goto(view)) = action {
+            self.open_view(view);
         }
     }
 

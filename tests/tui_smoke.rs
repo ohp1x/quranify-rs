@@ -13,6 +13,16 @@ fn chapters_and_mp3quran_browsing_work_without_a_quranify_feed() {
     let mut a = app_with_catalog(dir.path(), Default::default());
     assert_eq!(a.b(BrowseId::SurList).track_rows(), 114);
     assert!(a.catalog().reciters.is_empty());
+    let chapter = a.catalog().surah(1).unwrap().transliteration.clone();
+    let home = screen(&mut a, 140, 42);
+    assert!(
+        home.contains(&chapter) && home.contains("MP3Quran reciters"),
+        "{home}"
+    );
+    assert_eq!(a.b(BrowseId::Home).current_action(), RowAction::OpenSurah(1));
+    key(&mut a, KeyCode::Enter);
+    assert_eq!(a.tab, Tab::Surah);
+    a.set_tab(Tab::Home);
 
     let reciter = quranify::mp3quran::Mp3Reciter {
         id: 1,
@@ -38,6 +48,20 @@ fn chapters_and_mp3quran_browsing_work_without_a_quranify_feed() {
     })))
     .unwrap();
     a.drain_messages();
+    let home = screen(&mut a, 140, 42);
+    assert!(home.contains("Example MP3Quran"), "{home}");
+    let reciter = a
+        .b(BrowseId::Home)
+        .rows
+        .iter()
+        .position(|row| row.action == RowAction::OpenMp3Reciter(1))
+        .unwrap();
+    a.b_mut(BrowseId::Home).selected = reciter;
+    key(&mut a, KeyCode::Enter);
+    assert_eq!(a.tab, Tab::Reciter);
+    assert_eq!(a.surah.reciter, Some(1));
+    assert_eq!(a.cur_focus(), Focus::Detail);
+
     a.show_surah(1);
     assert_eq!(
         a.b(BrowseId::SurDetail).current_action(),

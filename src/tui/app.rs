@@ -572,6 +572,11 @@ impl App {
             || (self.tab == Tab::Collections && self.coll_sub == COLL_MP3)
     }
 
+    pub(super) fn needs_mp3_catalog(&self) -> bool {
+        self.browsing_mp3()
+            || (matches!(self.tab, Tab::Home | Tab::Surah) && self.catalog.reciters.is_empty())
+    }
+
     pub fn ctx(&self) -> Ctx<'_> {
         ctx_of(
             &self.catalog,
@@ -689,7 +694,7 @@ impl App {
             return;
         }
         self.tab = tab;
-        if self.browsing_mp3() || (tab == Tab::Surah && self.catalog.reciters.is_empty()) {
+        if self.needs_mp3_catalog() {
             self.ensure_mp3();
         }
         if tab == Tab::Surah {
@@ -835,7 +840,11 @@ impl App {
     }
 
     pub(super) fn show_mp3_reciter(&mut self, id: i64) {
-        self.set_tab(Tab::Reciter);
+        if self.catalog.reciters.is_empty() {
+            self.set_tab(Tab::Reciter);
+        } else {
+            self.show_coll(COLL_MP3);
+        }
         self.surah.reciter = Some(id);
         self.surah.selected = 0;
         self.surah.moshaf_idx = 0;
@@ -876,6 +885,12 @@ impl App {
                     self.show_reciter(id)
                 }
             }
+            RowAction::OpenMp3Reciter(id) => {
+                self.show_mp3_reciter(id);
+                if let (true, Some(moshaf)) = (play, self.surah_moshaf()) {
+                    self.play_mp3(moshaf.surah_list.clone(), 0);
+                }
+            }
             RowAction::OpenSurah(n) => {
                 if play {
                     let first = self
@@ -886,6 +901,8 @@ impl App {
                         .map(|r| r.id);
                     if let Some(id) = first {
                         self.play_surah_all_reciters(n, id);
+                    } else if self.catalog.reciters.is_empty() {
+                        self.play_mp3_surah(n, None, false);
                     }
                 } else {
                     self.show_surah(n)
@@ -1137,6 +1154,9 @@ impl App {
                         &[("count", &cat.reciters.len().to_string())],
                     );
                     self.mp3 = Some(Arc::new(cat));
+                    if self.catalog.reciters.is_empty() {
+                        self.rebuild(BrowseId::Home);
+                    }
                     self.rebuild(BrowseId::SurDetail);
                 }
                 AppMsg::Mp3Loaded(Err(e)) => {

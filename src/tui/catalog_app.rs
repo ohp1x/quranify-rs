@@ -2,7 +2,7 @@
 
 use crate::catalog::{CatalogError, CatalogSnapshot, CatalogStatus, CatalogStore, QfCatalog};
 
-use super::app::{App, AppMsg, BrowseId, Tab};
+use super::app::{App, AppMsg, BrowseId};
 use super::qf::RowAction;
 
 #[derive(Default)]
@@ -73,7 +73,7 @@ impl App {
                 self.catalog_state = CatalogState::Unavailable(error);
             }
         }
-        if self.browsing_mp3() || (self.tab == Tab::Surah && self.catalog().reciters.is_empty()) {
+        if self.needs_mp3_catalog() {
             self.ensure_mp3();
         }
     }
@@ -85,7 +85,11 @@ impl App {
             self.rebuild(id);
             let browse = self.b_mut(id);
             if selected != RowAction::None {
-                if let Some(index) = browse.rows.iter().position(|row| row.action == selected) {
+                if let Some(index) = browse
+                    .rows
+                    .iter()
+                    .position(|row| !row.section && row.action == selected)
+                {
                     browse.selected = index;
                 }
             }

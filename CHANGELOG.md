@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Changed
 
-- MP3Quran recitations and the Tanzil surah index are available independently of the optional Quranify integration.
+- Home shows surah shortcuts from the Tanzil index and loads MP3Quran reciters when a Quranify catalog is unavailable.
 - English is the default interface language. Switch to Bahasa Indonesia with **Settings → Language**, `L`, or `--lang id`.
 - Settings are saved to `settings.toml` with fallback support for existing `settings.json` files. Built-in theme IDs use English names and retain their previous aliases.
 - Release archives include the guides and attribution notices, with a separate `SHA256SUMS` manifest. The README uses a single screenshot rendered offline.
