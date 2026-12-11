@@ -1,13 +1,13 @@
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use super::normalize::normalize;
 use super::remote::Validators;
-use super::{CatalogError, QfCatalog, CACHE_TTL, MAX_CATALOG_BYTES};
+use super::{CatalogError, QfCatalog, MAX_CATALOG_BYTES};
 
 const CACHE_VERSION: u32 = 1;
 const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
@@ -33,10 +33,10 @@ impl CacheEntry {
         }
     }
 
-    pub(super) fn is_fresh(&self) -> bool {
+    pub(super) fn is_fresh(&self, ttl: Duration) -> bool {
         now()
             .checked_sub(self.verified_at)
-            .is_some_and(|age| age < CACHE_TTL.as_secs())
+            .is_some_and(|age| age < ttl.as_secs())
     }
 
     pub(super) fn read(path: &Path, source_key: &str) -> Result<Self, CatalogError> {

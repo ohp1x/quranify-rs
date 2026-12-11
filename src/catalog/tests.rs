@@ -144,6 +144,83 @@ async fn offline_cache_is_scoped_to_the_configured_source() {
 }
 
 #[test]
+fn default_feed_cache_expires_before_a_custom_feed_cache() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let directory = tempfile::tempdir().unwrap();
+    let catalog = decode_catalog(br#"{"surahs":[{"id":1}]}"#).unwrap();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    for (url, should_refresh) in [
+        (DEFAULT_CATALOG_URL, true),
+        ("https://feed.example.invalid/catalog.json", false),
+    ] {
+        let store = CatalogStore::new(directory.path().into(), None, Some(url)).unwrap();
+        let configured = store.configured.as_ref().unwrap();
+        assert_eq!(store.is_default_feed(), should_refresh);
+        let mut entry = serde_json::to_value(CacheEntry::new(
+            &configured.key,
+            catalog.clone(),
+            Validators::default(),
+        ))
+        .unwrap();
+        entry["verified_at"] = json!(now - DEFAULT_CATALOG_TTL.as_secs() - 1);
+        fs::write(&configured.cache_path, entry.to_string()).unwrap();
+
+        let snapshot = store.cached().unwrap();
+        assert_eq!(
+            matches!(snapshot.status, CatalogStatus::Stale { .. }),
+            should_refresh
+        );
+        assert!(snapshot.catalog.surah(1).is_some());
+    }
+}
+
+#[tokio::test]
+async fn remote_json_refresh_revalidates_and_replaces_a_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = CatalogStore::new(directory.path().into(), None, Some(DEFAULT_CATALOG_URL)).unwrap();
+    let configured = store.configured.as_ref().unwrap();
+
+    for (response, expected_surah, expected_etag) in [
+        (
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nETag: \"first\"\r\nConnection: close\r\n\r\n{\"surahs\":[{\"id\":1}]}",
+            1,
+            None,
+        ),
+        (
+            "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n",
+            1,
+            Some("first"),
+        ),
+        (
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nETag: \"second\"\r\nConnection: close\r\n\r\n{\"surahs\":[{\"id\":2}]}",
+            2,
+            Some("first"),
+        ),
+    ] {
+        let cached = CacheEntry::read(&configured.cache_path, &configured.key).ok();
+        let validators = cached.as_ref().map(|entry| &entry.validators);
+        let (result, request) = remote::tests::local_response(response, validators).await;
+        assert_eq!(
+            request.lines().find_map(|line| line.strip_prefix("if-none-match: ")),
+            expected_etag.map(|etag| format!("\"{etag}\"")).as_deref(),
+        );
+        let (catalog, cache) = SourceUpdate::from_remote(result.unwrap())
+            .await
+            .unwrap()
+            .resolve(cached)
+            .unwrap();
+        let updated = configured.finish_refresh(catalog, cache);
+        assert!(updated.cache_warning.is_none());
+
+        let saved = store.load_offline().await.unwrap();
+        assert_eq!(saved.status, CatalogStatus::Cached);
+        assert_eq!(saved.catalog.surahs.len(), 1);
+        assert_eq!(saved.catalog.surahs[0].id, expected_surah);
+    }
+}
+
+#[test]
 fn rejects_unrelated_payloads_and_ambiguous_metadata() {
     for bytes in [
         br#"{"response":"ok"}"#.as_slice(),

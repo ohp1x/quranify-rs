@@ -34,7 +34,7 @@ quranify doctor                # Check paths, catalog, and audio players
 
 English is the default. Switch languages with `L` or in **Settings → Language**. On Home, press `t` to read or `d` to choose a reciter. Use `n` to open Now playing, `Ctrl+P` to search, and `?` for keyboard help.
 
-Home offers surah shortcuts and loads MP3Quran reciters when a Quranify catalog is unavailable. [Catalog setup](docs/QURANIFY_DATA.md)
+Home loads the project’s Quranify catalog from GitHub and saves it for future sessions. If the catalog is unavailable, Home offers surah shortcuts and loads MP3Quran reciters. [Catalog setup](docs/QURANIFY_DATA.md)
 
 ### Take it offline
 
@@ -54,6 +54,6 @@ Start the interface with `quranify --offline` to use downloaded media and cached
 - Settings, Arabic display, and custom themes. [Configuration](docs/CONFIGURATION.md)
 - Build, test, reproduce the screenshot, and package releases. [Development](docs/DEVELOPMENT.md)
 
-This independent project has no official affiliation with Quranify. Set an authorized Quranify feed to browse its reciters, collections, and story previews. The app loads the feed at startup and plays its audio through mpv with memory-only buffering. MP3Quran supplies the downloadable recitations. [Authorized Quranify feeds](docs/QURANIFY_DATA.md)
+This independent project has no official affiliation with Quranify. You can choose a local catalog file or an authorized HTTPS feed. Quranify streams play through mpv with memory-only buffering. MP3Quran supplies the downloadable recitations. [Quranify catalogs](docs/QURANIFY_DATA.md)
 
 The code is MIT-licensed. Credits and licenses for the audio and text sources are available with each release. [License](LICENSE) · [Attributions](docs/ATTRIBUTIONS.md)

@@ -8,12 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 - `--offline` for local recitations and cached Quran text. Downloaded recitations can be found by reciter and surah using their saved metadata.
 - `quranify doctor` reports local paths, catalog state, and the detected playback backend.
-- Optional authorized Quranify catalogs from a local JSON file or HTTPS feed, with `quranify catalog status` and `quranify catalog refresh`.
+- The default Quranify catalog loads from the project's `main` branch on GitHub and updates its local cache. Use `quranify catalog status` to inspect it or `quranify catalog refresh` to check for updates immediately. A local file or HTTPS feed can override the default.
 
 ### Changed
 
 - Home shows surah shortcuts from the Tanzil index and loads MP3Quran reciters when a Quranify catalog is unavailable.
-- The legacy Quranify catalog is available at `data/quranify_catalog.json` for local catalog configuration.
 - English is the default interface language. Switch to Bahasa Indonesia with **Settings → Language**, `L`, or `--lang id`.
 - Settings are saved to `settings.toml` with fallback support for existing `settings.json` files. Built-in theme IDs use English names and retain their previous aliases.
 - Release archives include the guides and attribution notices, with a separate `SHA256SUMS` manifest. The README uses a single screenshot rendered offline.

@@ -25,17 +25,45 @@ fn stdout(output: &Output) -> String {
 }
 
 #[test]
-fn catalog_commands_validate_and_reuse_the_same_source() {
+fn catalog_defaults_to_github_and_honors_an_https_override() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let result = quranify(root).args(["catalog", "status"]).output().unwrap();
-    assert!(stdout(&result).contains("no source configured"));
+    let status = stdout(&result);
+    assert!(status.contains("Source: GitHub (default)"));
+    assert!(status.contains("Cache is empty"));
+    let result = quranify(root)
+        .env(
+            "QURANIFY_CATALOG_URL",
+            "https://feed.example.invalid/catalog.json",
+        )
+        .args(["catalog", "status"])
+        .output()
+        .unwrap();
+    let custom = stdout(&result);
+    assert!(custom.contains("Source: HTTPS feed"));
+    assert_ne!(
+        status.lines().find(|line| line.starts_with("Cache:")),
+        custom.lines().find(|line| line.starts_with("Cache:")),
+    );
+    let result = quranify(root)
+        .args(["--offline", "catalog", "refresh"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("requires a network connection"));
+}
 
+#[test]
+fn catalog_commands_validate_and_reuse_the_same_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
     let feed = root.join("feed.json");
     fs::write(&feed, br#"{"reciters":[{"id":7,"name":"Example Reciter"}],"audio_stories":[{"id":1,"title":"Locked Story","access":"gated"}]}"#).unwrap();
     let mut command = quranify(root);
     let result = command
         .env("QURANIFY_CATALOG_FILE", &feed)
+        .env("QURANIFY_CATALOG_URL", "http://ignored.invalid/catalog.json")
         .args(["--offline", "catalog", "refresh"])
         .output()
         .unwrap();

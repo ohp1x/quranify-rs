@@ -12,7 +12,7 @@ volume = "Background volume"
 
 [catalog]
 cache_write_failed = "Could not save catalog cache: {error}"
-source_unconfigured = "Configure an authorized Quranify feed to browse its collections and stories."
+cache_empty = "Connect once to load the Quranify catalog."
 source_unavailable = "Quranify catalog unavailable: {error}"
 stale_cache = "Showing the last saved Quranify catalog."
 access_collection = "StreamCollection"

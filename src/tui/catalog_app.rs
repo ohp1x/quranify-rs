@@ -104,8 +104,8 @@ impl App {
                 Some(self.translate("catalog.stale_cache").into())
             }
             CatalogState::Ready(_) => None,
-            CatalogState::Unavailable(CatalogError::Unconfigured) => {
-                Some(self.translate("catalog.source_unconfigured").into())
+            CatalogState::Unavailable(CatalogError::CacheMiss) => {
+                Some(self.translate("catalog.cache_empty").into())
             }
             CatalogState::Unavailable(error) => {
                 Some(self.format_message("catalog.source_unavailable", &[("error", &error.to_string())]))

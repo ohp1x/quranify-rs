@@ -160,9 +160,10 @@ pub(super) async fn fetch(
     if !content_type.as_deref().is_some_and(|media_type| {
         media_type == "application/json"
             || (media_type.starts_with("application/") && media_type.ends_with("+json"))
+            || (media_type == "text/plain" && url.path().ends_with(".json"))
     }) {
         return Err(CatalogError::InvalidCatalog(
-            "The catalog URL must serve JSON with a JSON Content-Type.".into(),
+            "The catalog URL must serve JSON or a plain-text .json file.".into(),
         ));
     }
     if response

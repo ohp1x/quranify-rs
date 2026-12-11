@@ -28,13 +28,10 @@ pub(super) fn status() -> i32 {
             return 1;
         }
     };
-    if !store.is_configured() {
-        println!("Quranify catalog: no source configured.");
-        println!("Set QURANIFY_CATALOG_FILE or QURANIFY_CATALOG_URL to an authorized catalog feed.");
-        return 0;
-    }
     let source = if store.is_local() {
         "local file"
+    } else if store.is_default_feed() {
+        "GitHub (default)"
     } else {
         "HTTPS feed"
     };
@@ -68,7 +65,7 @@ pub(super) fn status() -> i32 {
 pub(super) async fn refresh(offline: bool) -> i32 {
     let result = async {
         let store = CatalogStore::from_env()?;
-        if offline && store.is_configured() && !store.is_local() {
+        if offline && !store.is_local() {
             eprintln!("Refreshing an HTTPS feed requires a network connection.");
             return Ok(1);
         }

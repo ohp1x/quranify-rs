@@ -12,7 +12,7 @@ volume = "Volume latar"
 
 [catalog]
 cache_write_failed = "Cache katalog gagal disimpan: {error}"
-source_unconfigured = "Atur sumber Quranify berizin untuk menjelajahi koleksi dan cerita."
+cache_empty = "Sambungkan ke internet sekali untuk memuat katalog Quranify."
 source_unavailable = "Katalog Quranify tidak tersedia: {error}"
 stale_cache = "Menampilkan katalog Quranify terakhir yang tersimpan."
 access_collection = "Koleksi"

@@ -1,4 +1,4 @@
-//! Runtime Quranify catalog from an authorized local file or HTTPS feed.
+//! Runtime Quranify catalog from the project repository, a local file, or an HTTPS feed.
 
 mod cache;
 pub(crate) mod model;
@@ -25,6 +25,9 @@ pub use model::{
 
 const CATALOG_FILE_ENV: &str = "QURANIFY_CATALOG_FILE";
 const CATALOG_URL_ENV: &str = "QURANIFY_CATALOG_URL";
+const DEFAULT_CATALOG_URL: &str =
+    "https://raw.githubusercontent.com/upiksaleh/quranify-rs/refs/heads/main/data/quranify_catalog.json";
+const DEFAULT_CATALOG_TTL: Duration = Duration::from_secs(5 * 60);
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CATALOG_BYTES: usize = 8 * 1024 * 1024;
 
@@ -81,6 +84,18 @@ enum Source {
 }
 
 impl Source {
+    fn is_default_feed(&self) -> bool {
+        matches!(self, Self::Url(url) if url.as_str() == DEFAULT_CATALOG_URL)
+    }
+
+    fn cache_ttl(&self) -> Duration {
+        if self.is_default_feed() {
+            DEFAULT_CATALOG_TTL
+        } else {
+            CACHE_TTL
+        }
+    }
+
     fn key(&self) -> String {
         let mut digest = Sha256::new();
         match self {
@@ -179,7 +194,7 @@ pub struct CatalogStore {
 }
 
 impl CatalogStore {
-    /// Read source configuration from the environment. A local file takes precedence.
+    /// Prefer a local file or HTTPS override, then the catalog in the project repository.
     pub fn from_env() -> Result<Self, CatalogError> {
         let file = std::env::var_os(CATALOG_FILE_ENV)
             .filter(|value| !value.is_empty())
@@ -196,7 +211,11 @@ impl CatalogStore {
         } else {
             None
         };
-        Self::new(cache_dir().join("quranify-meta"), file, url.as_deref())
+        Self::new(
+            cache_dir().join("quranify-meta"),
+            file,
+            Some(url.as_deref().unwrap_or(DEFAULT_CATALOG_URL)),
+        )
     }
 
     /// Use the given cache directory and source configuration.
@@ -239,6 +258,12 @@ impl CatalogStore {
             .is_some_and(|configured| matches!(configured.source, Source::File(_)))
     }
 
+    pub(crate) fn is_default_feed(&self) -> bool {
+        self.configured
+            .as_ref()
+            .is_some_and(|configured| configured.source.is_default_feed())
+    }
+
     pub fn cache_path(&self) -> Option<&Path> {
         self.configured
             .as_ref()
@@ -248,7 +273,8 @@ impl CatalogStore {
     /// Read the last validated snapshot for the configured source from disk.
     pub fn cached(&self) -> Result<CatalogSnapshot, CatalogError> {
         let configured = self.configured.as_ref().ok_or(CatalogError::Unconfigured)?;
-        CacheEntry::read(&configured.cache_path, &configured.key).map(cached_snapshot)
+        CacheEntry::read(&configured.cache_path, &configured.key)
+            .map(|entry| cached_snapshot(entry, configured.source.cache_ttl()))
     }
 
     /// Read a configured local file or use the saved snapshot of an HTTPS source.
@@ -264,11 +290,12 @@ impl CatalogStore {
     /// Read a local file or refresh a remote catalog when its cache has expired.
     pub async fn load(&self, force_refresh: bool) -> Result<CatalogSnapshot, CatalogError> {
         let configured = self.configured.as_ref().ok_or(CatalogError::Unconfigured)?;
+        let ttl = configured.source.cache_ttl();
         let cache_path = configured.cache_path.clone();
         let cache_key = configured.key.clone();
         let cached = match background(move || CacheEntry::read(&cache_path, &cache_key)).await {
-            Ok(entry) if !force_refresh && !self.is_local() && entry.is_fresh() => {
-                return Ok(cached_snapshot(entry));
+            Ok(entry) if !force_refresh && !self.is_local() && entry.is_fresh(ttl) => {
+                return Ok(cached_snapshot(entry, ttl));
             }
             result => result.ok(),
         };
@@ -302,8 +329,8 @@ impl CatalogStore {
     }
 }
 
-fn cached_snapshot(entry: CacheEntry) -> CatalogSnapshot {
-    let status = if entry.is_fresh() {
+fn cached_snapshot(entry: CacheEntry, ttl: Duration) -> CatalogSnapshot {
+    let status = if entry.is_fresh(ttl) {
         CatalogStatus::Cached
     } else {
         CatalogStatus::Stale {

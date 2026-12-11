@@ -19,7 +19,7 @@ const EXAMPLES: &str = "Examples:
   quranify text --out ./quran-data
   quranify play --reciter alafasy --surah 1
   quranify play --reciter sudais --surah 1,2-5 --local ./quran-data --repeat
-  Quranify catalog commands require an authorized feed.
+  Quranify catalog commands use the project catalog by default.
   quranify play-quranify --reciter 1 --surah 108
   quranify play-quranify --collection example-collection
   quranify play-quranify --story example-story";
@@ -87,11 +87,11 @@ pub enum Cmd {
     Text(TextArgs),
     /// Play recitations (local files or MP3Quran streams)
     Play(PlayArgs),
-    /// Play streams from a configured Quranify catalog (memory-only audio)
+    /// Play streams from the Quranify catalog (memory-only audio)
     PlayQuranify(PlayQuranifyArgs),
     /// List themes (built-in + custom) with validation warnings
     Themes(ThemesArgs),
-    /// Inspect or refresh the configured Quranify catalog
+    /// Inspect or refresh the Quranify catalog
     #[command(subcommand)]
     Catalog(CatalogCommand),
     /// Check player availability and local configuration

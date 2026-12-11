@@ -75,7 +75,7 @@ quranify --offline play --reciter alafasy --surah 1 --local ./quran-data
 
 ## Optional Quranify feeds
 
-The Quranify listing and streaming commands work with an authorized catalog supplied by you. They support reciters, collections, and story previews when present in the feed. [Feed setup and playback](QURANIFY_DATA.md)
+The Quranify listing and streaming commands use the project catalog from GitHub by default. They support reciters, collections, and story previews when present in the feed. You can choose a local catalog file or another HTTPS feed. [Feed setup and playback](QURANIFY_DATA.md)
 
 ## Files and settings
 

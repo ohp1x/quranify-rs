@@ -1,21 +1,19 @@
-# Authorized Quranify catalogs
+# Quranify catalogs
 
-The app loads a configured Quranify feed at startup and keeps a local cache of validated metadata. Home offers surah shortcuts and loads MP3Quran reciters whenever the Quranify catalog has no reciters.
+The app loads `data/quranify_catalog.json` from the project's `main` branch on GitHub and keeps a local cache of validated metadata. Publishing a new version of the file to `main` updates the default catalog for existing installations. Home offers surah shortcuts and loads MP3Quran reciters when the Quranify catalog is unavailable. [Default catalog JSON](https://github.com/upiksaleh/quranify-rs/blob/main/data/quranify_catalog.json)
 
 The Quranify web player offers free recitations and may prompt for sign-in during listening. Quranify's terms restrict automated access and collection of its content. Use a feed and recordings you have permission to access. [First listen](https://quranify.pro/en/help/first-listen) · [Quranify Terms of Use](https://quranify.pro/en/terms)
 
-## Configure a source
+## Override the default source
 
-Set one environment variable before starting the CLI or TUI.
+Set either environment variable before starting the CLI or TUI.
 
 | Variable | Source |
 | --- | --- |
 | `QURANIFY_CATALOG_FILE` | Path to a local JSON catalog |
 | `QURANIFY_CATALOG_URL` | Direct HTTPS URL for an authorized feed served as JSON |
 
-Set `QURANIFY_CATALOG_FILE` to `data/quranify_catalog.json` to use the legacy snapshot from the repository. [Legacy catalog JSON](https://github.com/upiksaleh/quranify-rs/blob/main/data/quranify_catalog.json)
-
-The local file takes precedence if both variables are set. Use a direct HTTPS URL without credentials, a query, or a fragment. The response must have a JSON media type, such as `application/json`. Catalogs can be up to 8 MiB.
+The local file takes precedence, followed by the custom HTTPS URL and the default GitHub feed. Use a direct HTTPS URL without credentials, a query, or a fragment. The response can use a JSON media type such as `application/json`, or `text/plain` for a URL ending in `.json`. Catalogs can be up to 8 MiB.
 
 ```sh
 export QURANIFY_CATALOG_FILE="$PWD/authorized-catalog.json"
@@ -26,7 +24,11 @@ quranify list-quranify reciters
 
 On PowerShell set `$env:QURANIFY_CATALOG_FILE = "C:\path\to\authorized-catalog.json"` before running the commands.
 
-`catalog status` reports the configured source and cache state. Quranify validates the file on load. It revalidates an HTTPS feed after 24 hours using HTTP cache validators when the server provides them. `catalog refresh` checks the configured source immediately. A validated copy of the catalog is cached per source under `quranify-meta/` in the cache directory. Feeds served with `Cache-Control: no-store` are kept in memory for the current session. After a transient fetch or validation error, browsing can continue with the last usable copy from the same source. With `--offline` you can browse a local feed or an available cached catalog. [Cache paths](CONFIGURATION.md#configuration)
+## Cache and updates
+
+`catalog status` reports the source and cache state. The app validates local files on load. When you open the TUI or run a command that loads the catalog online, the app checks the default feed if the cache is at least five minutes old. Custom HTTPS feeds use a 24-hour refresh interval. `catalog refresh` checks for an update immediately. When the server provides an ETag or Last-Modified header, the app sends it to reuse the saved content until the source changes.
+
+A validated copy of the catalog is cached per source under `quranify-meta/` in the cache directory. The TUI can show the saved catalog while it checks for updates in the background. After a transient fetch or validation error, browsing can continue with the last usable copy from the same source. With `--offline` you can browse a local file or an available cached catalog. Feeds served with `Cache-Control: no-store` are kept in memory for the current session. [Cache paths](CONFIGURATION.md#configuration)
 
 ## Feed format
 

@@ -339,8 +339,11 @@ if pid == 0:
     os.environ["HOME"] = home
     os.environ["XDG_CONFIG_HOME"] = home
     os.environ["XDG_DATA_HOME"] = home
+    os.environ["XDG_CACHE_HOME"] = home
     os.environ.pop("QURANIFY_LANG", None)
-    os.execv(bin, [bin])
+    os.environ.pop("QURANIFY_CATALOG_FILE", None)
+    os.environ.pop("QURANIFY_CATALOG_URL", None)
+    os.execv(bin, [bin, "--offline"])
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
 out = b""
 def pump(secs, until=None):
