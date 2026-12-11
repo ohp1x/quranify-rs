@@ -6,6 +6,18 @@ Read and listen to the Quran in your terminal. Browse surahs, read right-to-left
 
 ## Install
 
+### Linux and macOS
+
+```sh
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/upiksaleh/quranify-rs/main/install.sh | bash'
+```
+
+The installer detects your platform, shows download progress, and verifies the archive against `SHA256SUMS` before installing `quranify` to `~/.local/bin`. It runs without `sudo` and prints a command to update your `PATH` when needed. It picks the latest stable release if available, or the newest published prerelease. Run the same command to update.
+
+Prefix the command with `QURANIFY_INSTALL_DIR="$HOME/bin"` to choose another directory or `QURANIFY_VERSION=v0.1.0-rc.2` to pin a release that includes `SHA256SUMS`.
+
+### Manual install (including Windows)
+
 Download and extract the archive for your platform. Put the executable (`quranify.exe` on Windows) on your `PATH`. Each release includes a README for that version. [GitHub Releases](https://github.com/upiksaleh/quranify-rs/releases)
 
 | Platform | Archive suffix |
@@ -16,7 +28,11 @@ Download and extract the archive for your platform. Put the executable (`quranif
 | macOS Intel | `x86_64-apple-darwin.tar.gz` |
 | Windows x86-64 | `x86_64-pc-windows-msvc.zip` |
 
-Install **mpv** and make it available on your `PATH` for playback controls and background sounds. You can use `sudo apt install mpv` on Debian or Ubuntu, `brew install mpv` on macOS, or the Windows packages in the mpv installation guide. [mpv installation guide](https://mpv.io/installation/)
+### Audio playback
+
+Install **mpv** and make it available on your `PATH` for Quranify streams, playback controls, and background sounds. You can use `sudo apt install mpv` on Debian or Ubuntu, `brew install mpv` on macOS, or the Windows packages in the mpv installation guide. [mpv installation guide](https://mpv.io/installation/)
+
+### Build from source
 
 For the features on `main`, build the current source with stable Rust.
 
