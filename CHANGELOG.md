@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.1.0-rc.2] — 2026-12-11
+
 ### Added
 
 - `--offline` for local recitations and cached Quran text. Downloaded recitations can be found by reciter and surah using their saved metadata.
@@ -15,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Home shows surah shortcuts from the Tanzil index and loads MP3Quran reciters when a Quranify catalog is unavailable.
 - English is the default interface language. Switch to Bahasa Indonesia with **Settings → Language**, `L`, or `--lang id`.
 - Settings are saved to `settings.toml` with fallback support for existing `settings.json` files. Built-in theme IDs use English names and retain their previous aliases.
+- The Rust project groups the CLI, TUI, catalog, providers, player, and Quran text into dedicated modules.
 - Release archives include the guides and attribution notices, with a separate `SHA256SUMS` manifest. The README uses a single screenshot rendered offline.
 
 ### Removed
@@ -47,5 +50,6 @@ Release candidate (prerelease) of 0.1.0. This build's UI is in Indonesian and us
 - **Tanzil Quran text** (simple, simple-clean, uthmani) + Indonesian (Kemenag) and English (Saheeh International) translations; RTL Arabic display with shaping + bidi, optional harakat, `(١)` / `﴿١﴾` ayah markers.
 - **Mouse**: click tabs, rows, cards, chips, player buttons, progress (seek), volume, and the queue; the wheel scrolls the list under the pointer (the selection stays, the position is remembered per list). `--no-mouse` for normal terminal text selection.
 
-[Unreleased]: https://github.com/upiksaleh/quranify-rs/commits/main/
+[Unreleased]: https://github.com/upiksaleh/quranify-rs/compare/v0.1.0-rc.2...main
+[0.1.0-rc.2]: https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/upiksaleh/quranify-rs/releases/tag/v0.1.0-rc.1

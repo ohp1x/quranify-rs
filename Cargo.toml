@@ -1,6 +1,6 @@
 [package]
 name = "quranify"
-version = "0.2.0"
+version = "0.1.0-rc.2"
 edition = "2021"
 description = "Read the Quran and stream, download, or play recitations from your terminal"
 license = "MIT"

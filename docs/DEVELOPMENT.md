@@ -35,7 +35,7 @@ cp target/screenshots/narrow-now-playing.png docs/screenshot.png
 
 ## Releases
 
-The **Release** workflow builds five targets across Linux, macOS, and Windows. Use **Actions → Release → Run workflow** to build archives and a checksum manifest as artifacts. Pushing a `v*` tag that matches the crate version publishes the archives and `SHA256SUMS` to GitHub Releases. Prerelease tags such as `v0.2.0-rc.1` publish as prereleases. [Supported platforms](../README.md#install)
+The **Release** workflow builds five targets across Linux, macOS, and Windows. Use **Actions → Release → Run workflow** to build archives and a checksum manifest as artifacts. Pushing a `v*` tag that matches the crate version publishes the archives and `SHA256SUMS` to GitHub Releases. Prerelease tags such as `v0.1.0-rc.2` publish as prereleases. [Supported platforms](../README.md#install)
 
 Each archive includes the executable, README, changelog, MIT license, and guides with third-party attributions. The background sounds are embedded in the executable.
 
