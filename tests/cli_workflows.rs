@@ -75,6 +75,7 @@ fn cli_plays_a_download_with_no_network_or_cached_catalog() {
     .unwrap();
     let path = audio.join("001.mp3");
     fs::write(&path, b"playback fixture").unwrap();
+    let path = path.canonicalize().unwrap();
 
     let player = root.join("ffplay");
     let arguments = root.join("player-arguments");
@@ -107,10 +108,8 @@ fn cli_plays_a_download_with_no_network_or_cached_catalog() {
             .output()
             .unwrap();
         assert!(stdout(&result).contains("Source: local files."));
-        assert!(fs::read_to_string(&arguments)
-            .unwrap()
-            .lines()
-            .any(|line| Path::new(line) == path));
+        let received = fs::read_to_string(&arguments).unwrap();
+        assert!(received.lines().any(|line| Path::new(line) == path), "{received}");
         fs::remove_file(&arguments).unwrap();
     }
 }
