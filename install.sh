@@ -121,7 +121,7 @@ main() {
         version=$(latest_release)
     fi
     [[ $version =~ ^v[0-9][A-Za-z0-9.+_-]*$ ]] \
-        || fail 'Expected a release tag such as v0.1.0-rc.2. Check QURANIFY_VERSION or GitHub Releases.'
+        || fail 'Expected a release tag such as v0.1.0. Check QURANIFY_VERSION or GitHub Releases.'
     if [[ $version == *-* ]]; then
         detail "$version (prerelease)"
     else

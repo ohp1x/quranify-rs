@@ -2122,7 +2122,7 @@ dependencies = [
 
 [[package]]
 name = "quranify"
-version = "0.1.0-rc.2"
+version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "anyhow",

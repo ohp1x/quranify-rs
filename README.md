@@ -14,7 +14,7 @@ bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/upiksaleh/qura
 
 The installer detects your platform, shows download progress, and verifies the archive against `SHA256SUMS` before installing `quranify` to `~/.local/bin`. It runs without `sudo` and prints a command to update your `PATH` when needed. It picks the latest stable release if available, or the newest published prerelease. Run the same command to update.
 
-Prefix the command with `QURANIFY_INSTALL_DIR="$HOME/bin"` to choose another directory or `QURANIFY_VERSION=v0.1.0-rc.2` to pin a release that includes `SHA256SUMS`.
+Prefix the command with `QURANIFY_INSTALL_DIR="$HOME/bin"` to choose another directory or `QURANIFY_VERSION=v0.1.0` to pin a release that includes `SHA256SUMS`.
 
 ### Manual install (including Windows)
 
