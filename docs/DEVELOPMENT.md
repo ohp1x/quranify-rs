@@ -1,0 +1,31 @@
+# Development
+
+Install stable Rust, then build and test from the repository root.
+
+```sh
+cargo build --release --locked
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked --all-targets
+```
+
+The executable is under `target/release/`. Run it with `--help` to see its CLI.
+
+The CLI lives in `src/cli/` and the TUI screens in `src/tui/ui/`. `src/catalog/` handles the authorized Quranify feed and its cache. `data/locales/` contains the English and Indonesian interface strings, and `data/themes/` contains the six built-in TOML palettes.
+
+## Screenshot
+
+The README screenshot is rendered by the TUI with sample playback state. The example uses DejaVu Sans Mono and Noto Sans Arabic. Set `QURANIFY_FONT_MONO` and `QURANIFY_FONT_ARABIC` to the corresponding font paths on your system.
+
+```sh
+cargo run --locked --example screenshot -- target/screenshots/
+cp target/screenshots/narrow-now-playing.png docs/screenshot.png
+```
+
+## Releases
+
+The **Release** workflow builds five targets across Linux, macOS, and Windows. Use **Actions → Release → Run workflow** to build archives and a checksum manifest as artifacts. Pushing a `v*` tag that matches the crate version publishes the archives and `SHA256SUMS` to GitHub Releases. Prerelease tags such as `v0.2.0-rc.1` publish as prereleases. [Supported platforms](../README.md#install)
+
+Each archive includes the executable, README, changelog, MIT license, and guides with third-party attributions. The background sounds are embedded in the executable.
+
+Compare the checksum for the downloaded archive with its line in `SHA256SUMS`. Use `sha256sum <archive>` on Linux, `shasum -a 256 <archive>` on macOS, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell.

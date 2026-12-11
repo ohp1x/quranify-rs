@@ -1,0 +1,20 @@
+# Save in the themes directory or use --theme path/to/violet-dawn.toml.
+[meta]
+name = "Violet Dawn"
+extends = "night-sea"
+kind = "dark"
+
+[colors]
+"bg.app" = "#120f1c"
+"bg.card" = "#1b1630"
+accent = "#b48cf0"
+"accent.on" = "#140c22"
+gold = "#f0c987"
+"sel.bg" = { rgb = "#2e2450", ansi256 = 54 }
+
+[colors.bar]
+border = "#7d6fa8"
+"progress.track" = "#3a3158"
+
+[hue]
+list = ["accent", "gold", "info", "#e88fb0", "warn"]

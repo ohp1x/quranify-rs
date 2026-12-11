@@ -1,0 +1,25 @@
+# Copy to the configuration directory as settings.toml.
+# All keys are optional.
+
+# Download directory and MP3Quran catalog language
+out_dir = "~/quran-data"
+workers = 4
+min_free_gb = 5.0
+lang = "eng"
+
+# Terminal interface
+ui_lang = "en" # en or id
+mouse = true
+media_controls = true
+
+# Arabic text
+rtl_mode = "shape" # shape, auto, or off
+arabic_script = "simple" # simple, simple-clean, or uthmani
+show_harakat = true
+ayah_marker = "paren" # paren or ornament
+
+# Theme
+theme = "madinah-night"
+theme_auto = false
+theme_light = "dawn"
+theme_dark = "madinah-night"
