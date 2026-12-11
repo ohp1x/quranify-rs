@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use super::{ListQariArgs, ListQuranifyArgs};
-use crate::http::client;
-use crate::mapping::{build_reciter_maps, coverage_summary, map_track, ReciterMap};
-use crate::mp3quran::{self, reciter_hits};
-use crate::quranify::{self, canonical_type};
-use crate::rtl;
+use crate::catalog::{canonical_type, items_json, Access, TYPES};
+use crate::providers::http::client;
+use crate::providers::mapping::{build_reciter_maps, coverage_summary, map_track, ReciterMap};
+use crate::providers::mp3quran::{self, reciter_hits};
+use crate::text::rtl;
 
 pub(super) async fn cmd_list_qari(a: ListQariArgs, offline: bool) -> i32 {
     let cat = match mp3quran::load_catalog_for(&client(), &a.lang, offline).await {
@@ -63,7 +63,7 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
         eprintln!(
             "Unknown catalog type: {}. Choose: {} or all",
             a.r#type,
-            quranify::TYPES.join(", ")
+            TYPES.join(", ")
         );
         return 2;
     };
@@ -89,7 +89,7 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
             if let Some((m, mp3)) = &maps {
                 stats["mapping"] = serde_json::to_value(coverage_summary(cat, m, mp3)).unwrap_or_default();
             }
-            serde_json::json!({"stats": stats, "types": quranify::TYPES})
+            serde_json::json!({"stats": stats, "types": TYPES})
         } else if typ == "reciters" && maps.is_some() {
             let (m, _) = maps.as_ref().unwrap();
             serde_json::Value::Array(
@@ -103,7 +103,7 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
                     .collect(),
             )
         } else {
-            quranify::items_json(cat, typ)
+            items_json(cat, typ)
         };
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
         return 0;
@@ -126,7 +126,7 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
                     }
                 }
             }
-            println!("\nListable types: {}", quranify::TYPES.join(", "));
+            println!("\nListable types: {}", TYPES.join(", "));
         }
         "reciters" => {
             println!("reciters: {} item", cat.reciters.len());
@@ -142,9 +142,9 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
                     None => String::new(),
                 };
                 let access = match r.access() {
-                    quranify::Access::Stream => "stream",
-                    quranify::Access::StreamCollection => "collection",
-                    quranify::Access::NoAudio => "no audio",
+                    Access::Stream => "stream",
+                    Access::StreamCollection => "collection",
+                    Access::NoAudio => "no audio",
                 };
                 println!(
                     "{:>6}  {:5}  {:<34} [{}]{}",
@@ -232,7 +232,7 @@ pub(super) async fn cmd_list_quranify(a: ListQuranifyArgs, offline: bool) -> i32
             }
         }
         _ => {
-            let items = quranify::items_json(cat, typ);
+            let items = items_json(cat, typ);
             let arr = items.as_array().cloned().unwrap_or_default();
             println!("{typ}: {} item", arr.len());
             for it in arr {

@@ -7,19 +7,20 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 
 use super::{runtime, AmbientArgs, PlayArgs, PlayQuranifyArgs};
-use crate::http::client;
-use crate::local_audio::LocalAudio;
-use crate::mp3quran::{self, match_reciters, select_moshafs, Moshaf, Mp3Catalog, Mp3Reciter};
-use crate::names::parse_surah_spec;
+use crate::catalog::{find_reciter, find_story};
 use crate::paths::Settings;
 use crate::player::ambient::Source as AmbientSource;
 use crate::player::backends::{detect_backend, install_hints};
 use crate::player::engine::{Engine, PlayState};
+use crate::player::local_audio::LocalAudio;
 use crate::player::playlist::Controller;
 use crate::player::sources::{resolve_track, Origin, Track};
 use crate::player::{fmt_time, progress_bar};
-use crate::quranify::{self, ResStatus, GATED_MESSAGE};
-use crate::surah;
+use crate::providers::http::client;
+use crate::providers::mp3quran::{self, match_reciters, select_moshafs, Moshaf, Mp3Catalog, Mp3Reciter};
+use crate::providers::quranify::{self, ResStatus, GATED_MESSAGE};
+use crate::text::names::parse_surah_spec;
+use crate::text::surah;
 
 impl AmbientArgs {
     fn configure(self, engine: &mut Engine) -> anyhow::Result<()> {
@@ -175,7 +176,7 @@ pub(super) fn cmd_play_quranify(a: PlayQuranifyArgs, offline: bool) -> i32 {
     };
     let catalog = &snapshot.catalog;
     let res = if let Some(query) = &a.reciter {
-        let Some(reciter) = quranify::find_reciter(query, catalog) else {
+        let Some(reciter) = find_reciter(query, catalog) else {
             eprintln!("Quranify reciter not found: {query:?}");
             return 1;
         };
@@ -188,7 +189,7 @@ pub(super) fn cmd_play_quranify(a: PlayQuranifyArgs, offline: bool) -> i32 {
         quranify::resolve_collection_offline(collection, catalog)
     } else {
         let query = a.story.as_deref().unwrap_or_default();
-        let Some(story) = quranify::find_story(query, &catalog.audio_stories) else {
+        let Some(story) = find_story(query, &catalog.audio_stories) else {
             eprintln!("Quranify story not found: {query:?}");
             return 1;
         };

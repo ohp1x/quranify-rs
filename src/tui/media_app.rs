@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use super::app::App;
 use super::mouse::Ctrl;
-use crate::media::{MediaCmd, NowPlaying, PlayKind};
 use crate::player::engine::PlayState;
+use crate::player::media::{MediaCmd, NowPlaying, PlayKind};
 use crate::player::sources::Origin;
 
 impl App {

@@ -3,7 +3,7 @@
 use anyhow::{anyhow, ensure, Context, Result};
 use toml::{Table, Value};
 
-use crate::labels::{t, Lang};
+use crate::text::labels::{t, Lang};
 
 use super::theme::{Kind, Theme, Tok, DEFAULT_THEME};
 use super::theme_file::parse_swatch;

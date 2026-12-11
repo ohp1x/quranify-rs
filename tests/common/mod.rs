@@ -1,14 +1,15 @@
 //! Shared helpers for TUI tests (TestBackend, no network/audio).
 #![allow(dead_code)]
 
+use quranify::catalog::QfCatalog;
 use quranify::paths::Settings;
-use quranify::quranify::{resolve_reciter_offline, QfCatalog};
+use quranify::providers::quranify::resolve_reciter_offline;
 use quranify::rtl::RtlOverrides;
 use quranify::textcache::Verse;
 use quranify::tui::app::{App, Tab};
 use quranify::tui::layout::display_width;
 use quranify::tui::mouse::{HitKind, Hits};
-use quranify::tui::ui::draw;
+use quranify::tui::render::draw;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};

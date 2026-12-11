@@ -103,7 +103,7 @@ pub(super) fn doctor(settings: &Settings) -> i32 {
     println!("Downloads: {}", settings.out_path().display());
     println!(
         "Language: {}",
-        crate::labels::Lang::parse(&settings.ui_lang).native_name()
+        crate::text::labels::Lang::parse(&settings.ui_lang).native_name()
     );
     println!("Theme: {}", settings.theme);
     match detect_backend(None) {

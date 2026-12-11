@@ -176,7 +176,7 @@ pub struct Region {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hits {
     pub regions: Vec<Region>,
-    /// Scroll position (viewport) per list. Survives between frames: `ui::draw`
+    /// Scroll position (viewport) per list. Survives between frames: `render::draw`
     /// carries it into the new `Hits`, the mouse wheel changes it, the selection does not.
     pub views: HashMap<ListId, View>,
 }

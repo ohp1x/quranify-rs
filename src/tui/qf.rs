@@ -5,13 +5,13 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use crate::labels::{self, t, Lang};
+use crate::catalog::{Access, QfCatalog, QfMoshaf, QfReciter};
 use crate::library::Library;
-use crate::mapping::preferred_moshaf;
-use crate::mp3quran::{Moshaf, Mp3Catalog, Mp3Reciter};
-use crate::names::names_match;
-use crate::quranify::{Access, QfCatalog, QfReciter};
-use crate::rtl::{self, RtlOptions};
+use crate::providers::mapping::preferred_moshaf;
+use crate::providers::mp3quran::{Moshaf, Mp3Catalog, Mp3Reciter};
+use crate::text::labels::{self, t, Lang};
+use crate::text::names::names_match;
+use crate::text::rtl::{self, RtlOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
@@ -178,7 +178,7 @@ pub fn reciter_surahs(r: &QfReciter, moshaf_idx: usize) -> Vec<u32> {
     Vec::new()
 }
 
-pub fn usable_moshafs(r: &QfReciter) -> Vec<&crate::quranify::QfMoshaf> {
+pub fn usable_moshafs(r: &QfReciter) -> Vec<&QfMoshaf> {
     r.moshafs.iter().filter(|m| !m.surah_list.is_empty()).collect()
 }
 
@@ -676,7 +676,7 @@ impl Browse {
                 if rows.is_empty() {
                     if let Some(mp3) = ctx.mp3 {
                         rows.extend(
-                            crate::mp3quran::reciter_hits(mp3, &self.query)
+                            crate::providers::mp3quran::reciter_hits(mp3, &self.query)
                                 .into_iter()
                                 .filter_map(|reciter| {
                                     let moshaf = moshaf_for_surah(reciter, n)?;

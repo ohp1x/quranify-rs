@@ -8,9 +8,10 @@ use super::app::*;
 use super::mouse::{Act, Ctrl, HitKind, ListId, DOUBLE_CLICK_MS, WHEEL_ROWS};
 use super::palette::{self, PalKind};
 use super::qf::{RowAction, View};
-use crate::labels::t;
-use crate::names::parse_surah_spec;
+use super::screens::catalog::catalog_rows;
 use crate::player::engine::PlayState;
+use crate::text::labels::t;
+use crate::text::names::parse_surah_spec;
 
 fn key(c: char) -> KeyEvent {
     KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
@@ -65,7 +66,7 @@ impl App {
         }
         // Terminal media keys (kitty protocol: Ghostty, kitty, WezTerm, foot).
         if let KeyCode::Media(m) = k.code {
-            if let Some(cmd) = crate::media::from_media_key(m) {
+            if let Some(cmd) = crate::player::media::from_media_key(m) {
                 self.media_cmd(cmd);
             }
             return;
@@ -853,7 +854,7 @@ impl App {
     }
 
     fn catalog_key(&mut self, k: KeyEvent) -> bool {
-        let len = super::ui::catalog_rows(self).len();
+        let len = catalog_rows(self).len();
         if list_nav(k.code, &mut self.catalog_sel, len) {
             return true;
         }
@@ -1314,7 +1315,7 @@ impl App {
                 self.set_focus(Focus::Detail);
             }
             ListId::PlayQueue | ListId::Drawer if index < self.queue_len() => self.play_sel = index,
-            ListId::Catalog if index < super::ui::catalog_rows(self).len() => self.catalog_sel = index,
+            ListId::Catalog if index < catalog_rows(self).len() => self.catalog_sel = index,
             ListId::Downloads if index < self.queue.items.len() => self.queue.selected = index,
             ListId::Settings if index < SETTING_KEYS.len() => self.settings_sel = index,
             ListId::Palette => self.palette.selected = index,

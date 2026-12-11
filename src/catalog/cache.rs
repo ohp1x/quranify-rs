@@ -7,8 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::normalize::normalize;
 use super::remote::Validators;
-use super::{CatalogError, CACHE_TTL, MAX_CATALOG_BYTES};
-use crate::quranify::QfCatalog;
+use super::{CatalogError, QfCatalog, CACHE_TTL, MAX_CATALOG_BYTES};
 
 const CACHE_VERSION: u32 = 1;
 const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;

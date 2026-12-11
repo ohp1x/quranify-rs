@@ -10,10 +10,10 @@ use reqwest::Client;
 use serde_json::json;
 use tokio::sync::{mpsc, Semaphore};
 
-use crate::http::{download_resumable, free_bytes, DlStatus};
-use crate::mp3quran::{Moshaf, Mp3Reciter};
-use crate::names::slugify;
 use crate::player::sources::is_quranify_media_url;
+use crate::providers::http::{download_resumable, free_bytes, DlStatus};
+use crate::providers::mp3quran::{Moshaf, Mp3Reciter};
+use crate::text::names::slugify;
 
 /// `<reciter_id>_<moshaf_id>_<slug>` (same as the Python version).
 pub fn folder_name(reciter: &Mp3Reciter, moshaf: &Moshaf) -> String {
@@ -279,7 +279,7 @@ pub async fn run_jobs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mp3quran::tests::sample_catalog;
+    use crate::providers::mp3quran::tests::sample_catalog;
 
     #[test]
     fn plan_layout_and_reject() {

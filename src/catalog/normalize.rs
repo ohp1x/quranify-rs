@@ -4,9 +4,8 @@ use std::hash::Hash;
 use reqwest::Url;
 use serde_json::Value;
 
-use super::CatalogError;
+use super::{Access, CatalogError, CollectionTrack, QfCatalog};
 use crate::player::sources::is_quranify_api_url;
-use crate::quranify::{Access, CollectionTrack, QfCatalog};
 
 const SECTIONS: &[&str] = &[
     "site_languages",

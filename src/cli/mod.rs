@@ -10,7 +10,7 @@ mod themes;
 use clap::Parser;
 
 use crate::paths::Settings;
-use crate::rtl::{self, MarkerStyle, RtlOptions, RtlOverrides, Script};
+use crate::text::rtl::{self, MarkerStyle, RtlOptions, RtlOverrides, Script};
 
 pub use args::*;
 
@@ -92,10 +92,13 @@ mod tests {
         let t = Cli::try_parse_from(["quranify", "tui", "--lang", "id"]).unwrap();
         assert!(matches!(t.command, Some(Cmd::Tui(TuiArgs { ui_lang: Some(ref l) })) if l == "id"));
         // The flag wins over the env and settings.toml.
-        let (lang, src) = crate::labels::resolve(c.ui_lang.as_deref(), Some("id"), "id");
+        let (lang, src) = crate::text::labels::resolve(c.ui_lang.as_deref(), Some("id"), "id");
         assert_eq!(
             (lang, src),
-            (crate::labels::Lang::En, crate::labels::LangSource::Flag)
+            (
+                crate::text::labels::Lang::En,
+                crate::text::labels::LangSource::Flag
+            )
         );
     }
 

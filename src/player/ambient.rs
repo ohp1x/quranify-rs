@@ -22,7 +22,7 @@ impl Preset {
     pub const ALL: [Self; 3] = [Self::Rain, Self::River, Self::Campfire];
 
     pub fn label(self, indonesian: bool) -> &'static str {
-        use crate::labels::{t, Lang};
+        use crate::text::labels::{t, Lang};
         let lang = if indonesian { Lang::Id } else { Lang::En };
         let key = match self {
             Self::Rain => "ambient.rain",

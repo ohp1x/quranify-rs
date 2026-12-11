@@ -229,14 +229,14 @@ fn custom_shell(base: &Theme, id: &str, name: &str, path: &Path) -> Theme {
     th.path = Some(path.to_path_buf());
     th.extends = Some(base.id.clone());
     th.description = (
-        crate::labels::format(
+        crate::text::labels::format(
             "theme.custom_description",
-            crate::labels::Lang::Id,
+            crate::text::labels::Lang::Id,
             &[("base", &base.name)],
         ),
-        crate::labels::format(
+        crate::text::labels::format(
             "theme.custom_description",
-            crate::labels::Lang::En,
+            crate::text::labels::Lang::En,
             &[("base", &base.name)],
         ),
     );

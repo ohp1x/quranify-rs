@@ -4,6 +4,8 @@ pub mod ambient;
 pub mod backends;
 pub mod engine;
 pub mod fallback;
+pub(crate) mod local_audio;
+pub mod media;
 pub mod mpv;
 pub mod playlist;
 pub mod sources;

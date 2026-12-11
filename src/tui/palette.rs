@@ -3,9 +3,9 @@
 //! Prefixes: `>` commands, `@` reciters, `#` surahs, `:` jump to surah[:ayah].
 
 use super::app::{App, Tab};
-use crate::labels::{self, t as translate, Lang};
-use crate::names::names_match;
-use crate::rtl;
+use crate::text::labels::{self, t as translate, Lang};
+use crate::text::names::names_match;
+use crate::text::rtl;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PalKind {
@@ -172,7 +172,7 @@ pub fn items(app: &App, query: &str) -> Vec<PalItem> {
     if want('@') {
         if cat.reciters.is_empty() {
             if let Some(mp3) = app.mp3.as_deref() {
-                for reciter in crate::mp3quran::reciter_hits(mp3, rest)
+                for reciter in crate::providers::mp3quran::reciter_hits(mp3, rest)
                     .into_iter()
                     .take(MAX.saturating_sub(out.len()))
                 {
@@ -266,7 +266,7 @@ pub fn items(app: &App, query: &str) -> Vec<PalItem> {
 mod tests {
     use super::*;
     use crate::paths::Settings;
-    use crate::rtl::RtlOverrides;
+    use crate::text::rtl::RtlOverrides;
 
     fn app() -> (tempfile::TempDir, App) {
         let dir = tempfile::tempdir().unwrap();

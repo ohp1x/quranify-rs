@@ -1,6 +1,7 @@
 //! Runtime Quranify catalog from an authorized local file or HTTPS feed.
 
 mod cache;
+pub(crate) mod model;
 mod normalize;
 mod remote;
 
@@ -12,11 +13,15 @@ use reqwest::{StatusCode, Url};
 use sha2::{Digest, Sha256};
 
 use crate::paths::cache_dir;
-use crate::quranify::QfCatalog;
 
 use self::cache::{read_catalog_file, remove_cache, CacheEntry};
 use self::normalize::{decode_catalog, stable_https};
 use self::remote::{CachePolicy, RemoteCatalog, Validators};
+
+pub use model::{
+    canonical_type, find_reciter, find_story, items_json, Access, CollectionTrack, QfCatalog, QfMoshaf,
+    QfReciter, QfSurah, ReciterCollection, SiteLanguage, Story, SurahCollection, SurahEntry, TYPES,
+};
 
 const CATALOG_FILE_ENV: &str = "QURANIFY_CATALOG_FILE";
 const CATALOG_URL_ENV: &str = "QURANIFY_CATALOG_URL";

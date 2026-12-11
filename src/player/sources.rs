@@ -7,7 +7,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::download::folder_name;
-use crate::mp3quran::{Moshaf, Mp3Reciter};
+use crate::providers::mp3quran::{Moshaf, Mp3Reciter};
 
 pub const FORBIDDEN_HOSTS: &[&str] = &[
     "quranify.pro",
@@ -101,12 +101,12 @@ pub struct Track {
 impl Track {
     /// English label (CLI).
     pub fn label(&self) -> String {
-        self.label_in(crate::labels::Lang::En)
+        self.label_in(crate::text::labels::Lang::En)
     }
 
     /// Label in the UI language (TUI toasts).
-    pub fn label_in(&self, lang: crate::labels::Lang) -> String {
-        use crate::labels;
+    pub fn label_in(&self, lang: crate::text::labels::Lang) -> String {
+        use crate::text::labels;
         let origin = match self.origin {
             Origin::Local => "player.local",
             Origin::Quranify => "player.quranify_stream",

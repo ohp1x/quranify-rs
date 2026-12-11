@@ -14,22 +14,22 @@ use serde_json::json;
 use super::catalog_app::{with_chapter_index, CatalogState};
 use super::mouse::{Hits, ListId};
 use super::qf::{Browse, Ctx, RowAction, View};
-use crate::catalog::{CatalogError, CatalogSnapshot, CatalogStatus};
+use crate::catalog::{CatalogError, CatalogSnapshot, CatalogStatus, QfCatalog};
 use crate::download::{dedup_jobs, plan_moshaf_jobs, run_jobs, Counts, Progress};
-use crate::http::{client, DlStatus};
-use crate::labels::{self, t, Lang};
 use crate::library::{library_path, Library};
-use crate::local_audio::LocalAudio;
-use crate::mapping::preferred_moshaf;
-use crate::mp3quran::{self, reciter_hits, Moshaf, Mp3Catalog, Mp3Reciter};
-use crate::names::shuffle;
 use crate::paths::Settings;
 use crate::player::engine::{Engine, PlayState, PlaybackStatus};
+use crate::player::local_audio::LocalAudio;
 use crate::player::playlist::Controller;
 use crate::player::sources::{resolve_track, Origin, Track};
-use crate::quranify::{self, QfCatalog, ResStatus, StreamResolution};
-use crate::rtl::{self, MarkerStyle, RtlMode, RtlOptions, RtlOverrides, Script};
-use crate::textcache::{self, Verse};
+use crate::providers::http::{client, DlStatus};
+use crate::providers::mapping::preferred_moshaf;
+use crate::providers::mp3quran::{self, reciter_hits, Moshaf, Mp3Catalog, Mp3Reciter};
+use crate::providers::quranify::{self, ResStatus, StreamResolution};
+use crate::text::cache::{self, Verse};
+use crate::text::labels::{self, t, Lang};
+use crate::text::names::shuffle;
+use crate::text::rtl::{self, MarkerStyle, RtlMode, RtlOptions, RtlOverrides, Script};
 
 /// Main sections + the "Now playing" screen (full layer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,7 +406,7 @@ pub struct App {
     /// the bridge on or off to match this value.
     pub media_controls: bool,
     /// Last OS media-control status (for Settings/help).
-    pub media_status: crate::media::MediaStatus,
+    pub media_status: crate::player::media::MediaStatus,
     /// The kitty keyboard protocol is on (media keys from the terminal).
     pub kb_media: bool,
     /// Theme catalog (built-in + custom).
@@ -538,7 +538,7 @@ impl App {
             hits: Hits::new(),
             mouse,
             media_controls: settings_media,
-            media_status: crate::media::MediaStatus::Off,
+            media_status: crate::player::media::MediaStatus::Off,
             kb_media: false,
             themes,
             theme_id: super::theme::current().id.clone(),
@@ -1095,7 +1095,7 @@ impl App {
             return;
         }
         let out = self.settings.out_path();
-        if let Some(v) = textcache::load_surah_verses(surah, Some(&out)) {
+        if let Some(v) = cache::load_surah_verses(surah, Some(&out)) {
             self.verses.insert(surah, v);
             self.text.error = None;
             return;
@@ -1111,7 +1111,7 @@ impl App {
         self.text.loading = true;
         let tx = self.tx.clone();
         rt.spawn(async move {
-            let r = textcache::fetch_and_cache(&client(), surah)
+            let r = cache::fetch_and_cache(&client(), surah)
                 .await
                 .map_err(|e| format!("{e:#}"));
             let _ = tx.send(AppMsg::Verses(surah, r));
@@ -1664,7 +1664,7 @@ impl App {
 
     // ---------- MP3Quran ----------
 
-    pub fn qari_list(&self) -> Vec<&crate::mp3quran::Mp3Reciter> {
+    pub fn qari_list(&self) -> Vec<&crate::providers::mp3quran::Mp3Reciter> {
         let Some(cat) = self.mp3.as_deref() else {
             return vec![];
         };
@@ -1675,12 +1675,12 @@ impl App {
         v
     }
 
-    pub fn surah_reciter(&self) -> Option<&crate::mp3quran::Mp3Reciter> {
+    pub fn surah_reciter(&self) -> Option<&crate::providers::mp3quran::Mp3Reciter> {
         let id = self.surah.reciter?;
         self.mp3.as_deref()?.reciters.iter().find(|r| r.id == id)
     }
 
-    pub fn surah_moshaf(&self) -> Option<&crate::mp3quran::Moshaf> {
+    pub fn surah_moshaf(&self) -> Option<&crate::providers::mp3quran::Moshaf> {
         let r = self.surah_reciter()?;
         if r.moshafs.is_empty() {
             return None;
@@ -1749,7 +1749,7 @@ impl App {
         if let Some(track) = local.and_then(|index| index.track(reciter, moshaf, number)) {
             return Some(track);
         }
-        let (name, arabic) = crate::surah::names(number);
+        let (name, arabic) = crate::text::surah::names(number);
         let track = resolve_track(reciter, moshaf, number, Some(root), name, arabic).ok()?;
         (track.origin == Origin::Local || (!self.offline && !moshaf.server.is_empty())).then_some(track)
     }
@@ -1882,7 +1882,7 @@ impl App {
     pub fn set_lang_override(&mut self, lang: Option<Lang>) {
         self.lang_override = lang;
         self.lang = lang.unwrap_or_else(|| Lang::parse(&self.settings.ui_lang));
-        textcache::clear_memory_cache();
+        cache::clear_memory_cache();
         self.refresh_all();
     }
 
@@ -1909,7 +1909,7 @@ impl App {
         } else {
             self.flash(self.translate("settings.saved"));
         }
-        textcache::clear_memory_cache();
+        cache::clear_memory_cache();
         self.refresh_all();
         self.after_track_change();
     }
@@ -2075,7 +2075,7 @@ fn ayah_weights(verses: &[Verse], _surah: u32) -> Vec<f64> {
         .map(|v| {
             v.arabic
                 .chars()
-                .filter(|c| c.is_alphabetic() && !crate::rtl::is_mark(*c))
+                .filter(|c| c.is_alphabetic() && !crate::text::rtl::is_mark(*c))
                 .count() as f64
                 + 6.0
         })

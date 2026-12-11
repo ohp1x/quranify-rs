@@ -9,12 +9,12 @@ use tokio::sync::mpsc;
 
 use super::{DownloadArgs, TextArgs};
 use crate::download::{dedup_jobs, plan_moshaf_jobs, run_jobs, Progress};
-use crate::http::{client, fmt_bytes};
-use crate::mapping::{build_reciter_maps, map_track, TrackMap};
-use crate::mp3quran::{self, match_reciters, select_moshafs};
-use crate::names::parse_surah_spec;
 use crate::paths::Settings;
-use crate::tanzil;
+use crate::providers::http::{client, fmt_bytes};
+use crate::providers::mapping::{build_reciter_maps, map_track, TrackMap};
+use crate::providers::mp3quran::{self, match_reciters, select_moshafs};
+use crate::text::bundle::write_text_bundle;
+use crate::text::names::parse_surah_spec;
 
 fn resolve_out(out: &Option<PathBuf>, settings: &Settings) -> PathBuf {
     let p = out.clone().unwrap_or_else(|| settings.out_path());
@@ -33,7 +33,7 @@ pub(super) async fn cmd_text(a: TextArgs, settings: &Settings, offline: bool) ->
     } else {
         a.translation
     };
-    match tanzil::write_text_bundle(&client(), &out, &trans, &|m| println!("{m}")).await {
+    match write_text_bundle(&client(), &out, &trans, &|m| println!("{m}")).await {
         Ok(_) => 0,
         Err(e) => {
             eprintln!("Failed to download text: {e:#}");
@@ -53,7 +53,7 @@ pub(super) async fn cmd_download(a: DownloadArgs, settings: &Settings, offline: 
     let client = client();
     if a.text {
         let trans = vec!["id.indonesian".to_string(), "en.sahih".to_string()];
-        if let Err(e) = tanzil::write_text_bundle(&client, &out, &trans, &|m| println!("{m}")).await {
+        if let Err(e) = write_text_bundle(&client, &out, &trans, &|m| println!("{m}")).await {
             eprintln!("Failed to download text: {e:#}");
             return 1;
         }

@@ -6,7 +6,7 @@ use unicode_width::UnicodeWidthStr;
 use super::app::{
     App, Focus, Overlay, Tab, COLL_CATALOG, COLL_MP3, COLL_STORIES, LIB_DOWNLOADS, LIB_LIBRARY, LIB_QUEUE,
 };
-use crate::labels::{self, t, Lang};
+use crate::text::labels::{self, t, Lang};
 
 /// Minimum width before the "enlarge the terminal" screen.
 pub const MIN_COLS: u16 = 40;

@@ -1,7 +1,6 @@
 //! Background catalog loading and browse state updates.
 
-use crate::catalog::{CatalogError, CatalogSnapshot, CatalogStatus, CatalogStore};
-use crate::quranify::QfCatalog;
+use crate::catalog::{CatalogError, CatalogSnapshot, CatalogStatus, CatalogStore, QfCatalog};
 
 use super::app::{App, AppMsg, BrowseId, Tab};
 use super::qf::RowAction;
@@ -15,7 +14,7 @@ pub(super) enum CatalogState {
 }
 
 pub(super) fn with_chapter_index(mut catalog: QfCatalog) -> QfCatalog {
-    crate::surah::complete_index(&mut catalog.surahs);
+    crate::text::surah::complete_index(&mut catalog.surahs);
     catalog
 }
 

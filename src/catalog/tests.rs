@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::player::sources::Origin;
-use crate::quranify::{resolve_reciter_offline, resolve_story_offline, ResStatus};
+use crate::providers::quranify::{resolve_reciter_offline, resolve_story_offline, ResStatus};
 
 #[tokio::test]
 async fn local_catalog_preserves_valid_last_good_and_stable_streams() {
